@@ -3,10 +3,128 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#141416">
+<meta name="theme-color" content="#000000">
 <meta name="description" content="How HTF stores local training and profile data, and the terms for using the tracker.">
 <title>HTF | Privacy &amp; Terms</title>
-<link rel="stylesheet" href="/styles.css">
+<style>
+  :root {
+    color-scheme: dark;
+    --page: #000000;
+    --surface: #171717;
+    --surface-raised: #262626;
+    --border: #373737;
+    --text: #f5f5f5;
+    --muted: #a3a3a3;
+    --accent: #f5f5f5;
+    --accent-ink: #0a0a0a;
+  }
+  @media (prefers-color-scheme: light) {
+    :root {
+      color-scheme: light;
+      --page: #ffffff;
+      --surface: #fafafa;
+      --surface-raised: #f5f5f5;
+      --border: #d4d4d4;
+      --text: #171717;
+      --muted: #737373;
+      --accent: #171717;
+      --accent-ink: #ffffff;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    background: var(--page);
+    color: var(--text);
+    font-family: "Geist", "Inter", "Segoe UI", Arial, sans-serif;
+    line-height: 1.55;
+  }
+  .legal-page {
+    max-width: 44rem;
+    margin: 0 auto;
+    padding: 24px 16px 56px;
+  }
+  .legal-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 24px;
+  }
+  .legal-brand {
+    color: var(--text);
+    font-size: 1.5rem;
+    font-weight: 900;
+    letter-spacing: -0.08em;
+    text-decoration: none;
+  }
+  .legal-header a:last-child, .legal-footer a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 38px;
+    padding: 0 14px;
+    border-radius: 999px;
+    background: var(--surface-raised);
+    border: 1px solid var(--border);
+    color: var(--text);
+    font-size: 0.82rem;
+    font-weight: 700;
+    text-decoration: none;
+  }
+  h1, h2 {
+    font-family: "Plus Jakarta Sans", "Geist", "Segoe UI", sans-serif;
+    letter-spacing: -0.03em;
+  }
+  h1 { margin: 0 0 10px; font-size: 1.9rem; line-height: 1.1; }
+  h2 { margin: 0 0 10px; font-size: 1.1rem; }
+  p { margin: 0 0 12px; color: var(--muted); font-size: 0.92rem; }
+  .legal-lede { color: var(--text); font-size: 1rem; margin-bottom: 20px; }
+  .legal-summary, .legal-section {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 18px;
+    padding: 16px;
+    margin-bottom: 14px;
+  }
+  .legal-summary strong { display: block; margin-bottom: 8px; font-size: 0.92rem; }
+  .legal-nav {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 18px;
+  }
+  .legal-nav a {
+    padding: 6px 12px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: var(--surface);
+    color: var(--text);
+    font-size: 0.78rem;
+    font-weight: 700;
+    text-decoration: none;
+  }
+  ul {
+    margin: 0;
+    padding-left: 18px;
+    color: var(--muted);
+    font-size: 0.9rem;
+    display: grid;
+    gap: 8px;
+  }
+  li strong { color: var(--text); }
+  .legal-footer {
+    margin-top: 22px;
+    padding-top: 16px;
+    border-top: 1px solid var(--border);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .legal-footer p { margin: 0; flex: 1 1 260px; font-size: 0.8rem; }
+</style>
 </head>
 <body>
 <main class="legal-page">
@@ -16,14 +134,14 @@
   </header>
 
   <h1>Privacy &amp; terms</h1>
-  <p class="legal-lede">HTF is a local workout tracker. It does not create accounts or send your contact, profile, or workout data to the app server.</p>
+  <p class="legal-lede">HTF is a browser-local workout tracker. It does not create accounts, collect contact details, or send your profile or workout data to an application server.</p>
 
   <aside class="legal-summary" aria-label="Key information">
     <strong>Before you start</strong>
     <ul>
-      <li>Your profile and progress are saved in this browser on this device.</li>
-      <li>Email and mobile number are optional, are not used to sign in, and stay in this browser.</li>
-      <li>Clearing browser data or switching browsers/devices may remove or hide your saved information.</li>
+      <li>Your profile, routine, and progress are saved only in this browser on this device.</li>
+      <li>HTF does not ask for or store email addresses, phone numbers, or passwords.</li>
+      <li>Clearing browser site data or switching browsers or devices may remove or hide your saved information.</li>
       <li>Exercise guidance is general information, not medical advice.</li>
     </ul>
   </aside>
@@ -37,38 +155,38 @@
 
   <section class="legal-section" id="data">
     <h2>Data collected</h2>
-    <p>HTF stores the information you enter so it can configure your exercise plan and track progress:</p>
+    <p>HTF stores only the training information you enter locally so it can personalize and display your workout plan and progress:</p>
     <ul>
-      <li><strong>Optional contact details:</strong> email address and mobile number.</li>
-      <li><strong>Profile:</strong> age, current and goal weight, fitness goal, and selected exercise level.</li>
-      <li><strong>Training data:</strong> sessions, sets, reps, workout history, bodyweight records, push-up tests, and plan progress.</li>
+      <li><strong>Profile details:</strong> display name, gender selection, age, height, current and goal weight, preferred measurement units (cm or ft/in, kg or lbs), weekly workout frequency, fitness focus, and selected exercise level.</li>
+      <li><strong>Appearance and routine:</strong> theme preference (System, Light, or Dark) and your customized exercise list.</li>
+      <li><strong>Training data:</strong> active session sets and reps/hold times, completed workout timestamps, durations, exercise IDs, muscles worked, weekly streaks, and progression readiness.</li>
     </ul>
-    <p>The app does not use contact details for sign-in, verification, or messaging.</p>
   </section>
 
   <section class="legal-section" id="storage">
     <h2>Storage and controls</h2>
     <ul>
-      <li>Profile and workout data are saved automatically in this browser's local storage. Use <strong>Save now</strong> on the Plan page to save manually.</li>
-      <li>Data is not synchronized to the server or another browser/device. Anyone who can use this browser profile may be able to view it.</li>
-      <li>Browser settings, private browsing, or clearing site data can remove saved information. Keep this in mind before changing devices or browsers.</li>
-      <li><strong>Reset all data</strong> removes this tracker's saved profile and progress from the current browser.</li>
+      <li>Profile and workout data are saved automatically in this browser's <code>localStorage</code> (<code>bw-tracker-v2</code>) whenever you update your profile, plan, or workouts.</li>
+      <li>Preloaded 3D model assets are cached in this browser using the Cache API (<code>htf-critical-assets-v2</code>) and <code>localStorage</code> (<code>htf:critical-assets:v2</code>).</li>
+      <li>Data is not synchronized to a server or another browser/device. Anyone who can access this browser profile may be able to view it.</li>
+      <li>Private browsing, storage quotas, or clearing site data can remove or prevent saving information.</li>
+      <li>Use <strong>Log out</strong> in the Profile menu to permanently delete your saved profile, workouts, and progress from the current browser.</li>
     </ul>
   </section>
 
   <section class="legal-section" id="services">
     <h2>External services</h2>
-    <p>The adaptive coach runs in your browser and does not send workout data to an external AI service.</p>
-    <p>Opening a 3D exercise demo loads the bundled Three.js and GLB model assets from this app. These requests do not include your profile or workout history; a 2D fallback is available if they cannot load.</p>
-    <p>The hosting provider may receive ordinary technical information when your browser requests the app's static files. HTF does not send profile or training details in those requests.</p>
+    <p>Progression suggestions (such as suggesting the next exercise level when you hit target reps) are computed locally in your browser without external AI services.</p>
+    <p>Opening an exercise player loads the bundled Three.js assets and local <code>/models/push-up.glb</code> file from this app. These requests do not include your profile or workout history.</p>
+    <p>The static hosting provider may receive ordinary technical request metadata when your browser fetches app files, and font stylesheets are requested from Google Fonts as configured in the app shell. HTF does not send profile or training details in those requests.</p>
   </section>
 
   <section class="legal-section" id="terms">
     <h2>Terms</h2>
     <ul>
       <li>Use HTF as a personal workout and progress tracker. The site host may maintain, change, or stop making the app available.</li>
-      <li>Training suggestions and progress calculations are estimates, not medical diagnosis, treatment, or individualized professional advice, and they do not guarantee a result.</li>
-      <li>Choose exercises appropriate for you. Stop if an exercise causes pain and consult a qualified health professional when needed, especially if you have an injury or health condition.</li>
+      <li>Training suggestions, muscle focus estimates, and progress metrics are informational only, not medical diagnosis, treatment, or individualized professional advice.</li>
+      <li>Choose exercises appropriate for your ability. Stop if an exercise causes pain and consult a qualified health professional when needed, especially if you have an injury or health condition.</li>
     </ul>
   </section>
 

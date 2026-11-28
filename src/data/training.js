@@ -48,3 +48,121 @@ export const WARMUPS = [
   "Bodyweight squats: 10",
   "Plank: 20 seconds",
 ];
+
+export const EXERCISE_PROGRESSIONS = {
+  "push-ups": [
+    { variation: "Wall push-ups", target: "10–12" },
+    { variation: "Hands on table edge", target: "8–10" },
+    { variation: "Floor push-ups", target: "8–12" },
+    { variation: "Diamond push-ups", target: "6–10" },
+  ],
+  "table-rows": [
+    { variation: "Knees bent, high angle", target: "8–10" },
+    { variation: "Legs straight", target: "8" },
+    { variation: "Feet elevated", target: "8–12" },
+  ],
+  "chair-dips": [
+    { variation: "Knees bent", target: "6–8" },
+    { variation: "Feet close to chair", target: "6" },
+    { variation: "Legs straight", target: "8–10" },
+  ],
+  "split-squats": [
+    { variation: "Supported hand hold", target: "8" },
+    { variation: "No chair", target: "8" },
+    { variation: "Rear foot elevated", target: "8–12" },
+  ],
+  "plank": [
+    { variation: "Knees down", target: "20 sec" },
+    { variation: "Hold", target: "20 sec" },
+    { variation: "Long-lever hold", target: "30 sec" },
+  ],
+  "pull-ups": [
+    { variation: "Band-assisted or negative", target: "5–6" },
+    { variation: "Overhand grip", target: "6–8" },
+    { variation: "Chest-to-bar", target: "6–10" },
+  ],
+  "bench-press": [
+    { variation: "Light controlled tempo", target: "10–12" },
+    { variation: "Neutral grip", target: "8–10" },
+    { variation: "Paused press", target: "8–12" },
+  ],
+  "bicep-curls": [
+    { variation: "Alternating light", target: "12" },
+    { variation: "Supinated grip", target: "10–12" },
+    { variation: "Slow eccentric 3s", target: "10–14" },
+  ],
+  "tricep-extensions": [
+    { variation: "Two-arm light", target: "10–12" },
+    { variation: "Overhead", target: "10–12" },
+    { variation: "Single-arm overhead", target: "10–14" },
+  ],
+  "shoulder-press": [
+    { variation: "Seated supported", target: "8–10" },
+    { variation: "Seated or standing", target: "8–10" },
+    { variation: "Pike push-up press", target: "8–12" },
+  ],
+  "lateral-raises": [
+    { variation: "Bent-arm short lever", target: "12" },
+    { variation: "Soft elbow bend", target: "10–12" },
+    { variation: "Top-pause raises", target: "12–15" },
+  ],
+  "squats": [
+    { variation: "Box-assisted", target: "10–12" },
+    { variation: "Bodyweight", target: "10–12" },
+    { variation: "Tempo paused squats", target: "12–15" },
+  ],
+  "lunges": [
+    { variation: "Hand-supported static", target: "8 each" },
+    { variation: "Forward or static", target: "8 each" },
+    { variation: "Walking lunges", target: "10 each" },
+  ],
+  "deadlifts": [
+    { variation: "Short-range hip hinge", target: "8" },
+    { variation: "Hip hinge", target: "6–8" },
+    { variation: "Single-leg RDL", target: "8 each" },
+  ],
+  "calf-raises": [
+    { variation: "Two-leg supported", target: "12–15" },
+    { variation: "Straight knees", target: "12–15" },
+    { variation: "Single-leg deficit", target: "12 each" },
+  ],
+  "leg-extensions": [
+    { variation: "Seated bodyweight", target: "10–12" },
+    { variation: "Controlled range", target: "10–12" },
+    { variation: "Reverse Nordic lean", target: "8–10" },
+  ],
+  "crunches": [
+    { variation: "Partial curl", target: "10–12" },
+    { variation: "Short range", target: "10–15" },
+    { variation: "Hollow crunch", target: "12–18" },
+  ],
+  "leg-raises": [
+    { variation: "Bent knees", target: "8–10" },
+    { variation: "Bent or straight", target: "8–12" },
+    { variation: "Straight slow lower", target: "10–14" },
+  ],
+  "russian-twists": [
+    { variation: "Heels down", target: "10 each" },
+    { variation: "Controlled rotation", target: "10 each" },
+    { variation: "Feet elevated", target: "12 each" },
+  ],
+};
+
+export function getExerciseVariant(exercise, levelIndex) {
+  if (!exercise) return { variation: "", target: "", level: 1, maxLevel: 2, hasEasier: false, hasHarder: false };
+  const ladder = EXERCISE_PROGRESSIONS[exercise.id] || [{ variation: exercise.variation, target: exercise.target }];
+  const defaultIdx = ladder.length > 1 ? 1 : 0;
+  const maxIdx = ladder.length - 1;
+  const safeLevel = Number.isInteger(levelIndex) ? Math.min(maxIdx, Math.max(0, levelIndex)) : defaultIdx;
+  const step = ladder[safeLevel] || { variation: exercise.variation, target: exercise.target };
+  return {
+    variation: step.variation,
+    target: step.target,
+    level: safeLevel,
+    maxLevel: maxIdx,
+    hasEasier: safeLevel > 0,
+    hasHarder: safeLevel < maxIdx,
+    nextHarder: safeLevel < maxIdx ? ladder[safeLevel + 1] : null,
+    nextEasier: safeLevel > 0 ? ladder[safeLevel - 1] : null,
+  };
+}

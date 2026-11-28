@@ -7,14 +7,32 @@ export function ProfileTrigger({ profile, onOpen }) {
   </button>;
 }
 
-export function Nav({ tab, setTab }) {
-  const items = [["today", "dumbbell", "Train"], ["plan", "checks", "Plan"], ["progress", "trend", "Progress"]];
+export function TopBar({ profile, onOpenProfile, subtitle, rightSlot = null }) {
+  return (
+    <div className="app-header">
+      <header className="app-topbar">
+        <span className="app-wordmark">HTF</span>
+        <ProfileTrigger profile={profile} onOpen={onOpenProfile} />
+      </header>
+      <div className="app-subtitle-row">
+        <p className="app-subtitle">{subtitle}</p>
+        {rightSlot}
+      </div>
+    </div>
+  );
+}
+
+export function Nav({ tab, setTab, hasActiveWorkout = false }) {
+  const items = [["today", "dumbbell", "Train"], ["plan", "calendar", "Plan"], ["progress", "trend", "Progress"]];
 
   return <nav className="bottom-nav" aria-label="Primary navigation">
     {items.map(([value, icon, label]) => {
       const active = tab === value;
       return <button key={value} type="button" className={active ? "on" : ""} aria-label={label} aria-current={active ? "page" : undefined} onClick={() => setTab(value)}>
-        <Icon name={icon} />
+        <span className="nav-icon-wrap">
+          <Icon name={icon} />
+          {value === "today" && hasActiveWorkout && <i className="nav-active-dot" aria-hidden="true" />}
+        </span>
         <span>{label}</span>
       </button>;
     })}

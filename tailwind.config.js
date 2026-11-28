@@ -4,12 +4,15 @@ export default {
   theme: {
     extend: {
       colors: {
-        ink: "#f4f4f5",
-        muted: "#9b9da4",
-        canvas: "#101214",
-        panel: "#1b1d20",
-        line: "#303238",
-        accent: "#67d4df",
+        page: "var(--page)",
+        surface: "var(--surface)",
+        "surface-raised": "var(--surface-raised)",
+        "surface-muted": "var(--surface-muted)",
+        border: "var(--border)",
+        text: "var(--text)",
+        muted: "var(--muted)",
+        accent: "var(--accent)",
+        "accent-ink": "var(--accent-ink)",
       },
     },
   },

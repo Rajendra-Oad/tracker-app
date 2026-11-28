@@ -1,47 +1,72 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import gsap from "gsap";
-import { EXERCISES, WARMUPS } from "./data/training";
+import { EXERCISES, getExerciseVariant, WARMUPS } from "./data/training";
 import { ProfileSetup } from "./components/onboarding/ProfileSetup";
-import { Nav, ProfileTrigger } from "./components/navigation/AppNavigation";
+import { Nav, TopBar } from "./components/navigation/AppNavigation";
 import { Icon } from "./components/ui/Icon";
 import { HTFPreloader } from "./components/ui/HTFPreloader";
 import { PlanGenerationScreen } from "./components/onboarding/PlanGenerationScreen";
+import { ExerciseIllustration } from "./features/exercise/components/ExerciseIllustration";
+import { FullCueDialog, LeaveSessionDialog } from "./components/workout/WorkoutDialogs";
 import { hasCachedCriticalAssets, preloadCriticalAssets } from "./services/assetPreloader";
-import { BODY_PARTS, dateKey, exercisesForBodyPart, formatElapsedTime, getGreeting, getSuggestedDay, getWeekNumber, LEVEL_NAMES, matchesBodyPart, startOfWeek } from "./features/dashboard/utils/dashboardUtils";
+import { BODY_PARTS, dateKey, exercisesForBodyPart, formatElapsedTime, formatHeight, formatWeight, getGreeting, getSuggestedDay, getWeeklyStreak, getWeekNumber, isTimedExercise, KG_TO_LBS, LEVEL_NAMES, matchesBodyPart, parseTargetReps, parseUpperTargetReps, startOfWeek, TRACK_LEVELS } from "./features/dashboard/utils/dashboardUtils";
 
 const ExerciseScene = lazy(() => import("./features/exercise/three/ExerciseScene"));
 
 import { defaultState, LEGACY_STORAGE_KEY, loadState, STORAGE_KEY, STORAGE_VERSION } from "./app/appState";
 
+function formatRestShort(seconds = 90) {
+  const safe = Math.max(0, Math.round(seconds));
+  const mins = Math.floor(safe / 60);
+  const secs = safe % 60;
+  return `${mins}:${String(secs).padStart(2, "0")}`;
+}
 
-function WeekOverview({ log, target, weekNumber }) {
-  const firstDay = startOfWeek(new Date());
-  const weekEntries = log.filter((entry) => new Date(entry.d) >= firstDay);
-  const completedDays = new Set(weekEntries.map((entry) => dateKey(entry.d)));
-  const todayKey = dateKey(new Date());
-  return (
-    <section className="week-overview" aria-label="This week's training schedule">
-      <div className="week-overview-head">
-        <div><h2>Week {weekNumber}</h2><span>This week</span></div>
-        <b>{weekEntries.length}/{target} sessions</b>
-      </div>
-      <div className="week-days">
-        {Array.from({ length: 7 }, (_, index) => {
-          const date = new Date(firstDay);
-          date.setDate(firstDay.getDate() + index);
-          const key = dateKey(date);
-          const complete = completedDays.has(key);
-          return (
-            <div className={`week-day ${complete ? "complete" : ""} ${key === todayKey ? "today" : ""}`} key={key}>
-              <span>{date.toLocaleDateString(undefined, { weekday: "narrow" })}</span>
-              <b>{date.getDate()}</b>
-              <i aria-hidden="true">{complete ? <Icon name="check" size={12} /> : null}</i>
-            </div>
-          );
-        })}
-      </div>
-    </section>
-  );
+function applyPlanOverride(exercise, overrides, levels) {
+  if (!exercise) return exercise;
+  const override = overrides?.[exercise.id];
+  const variant = getExerciseVariant(exercise, levels?.[exercise.id]);
+  const timed = isTimedExercise({ target: variant.target || exercise.target });
+  const setsCount = override?.sets || 3;
+  const restSeconds = override?.rest || 90;
+  const target = override?.reps
+    ? (timed ? `${override.reps} sec` : String(override.reps))
+    : variant.target;
+  return { ...exercise, variation: variant.variation, target, setsCount, restSeconds, variant };
+}
+
+function getSessionPlanIds(sourceState, sessionIndex) {
+  const perSession = sourceState?.sessionPlans?.[sessionIndex];
+  if (Array.isArray(perSession)) return perSession;
+  return Array.isArray(sourceState?.planIds) ? sourceState.planIds : defaultState.planIds;
+}
+
+function buildExercisesForIds(ids, overrides, levels) {
+  return ids
+    .map((id) => EXERCISES.find((exercise) => exercise.id === id))
+    .filter(Boolean)
+    .map((exercise) => applyPlanOverride(exercise, overrides, levels));
+}
+
+function playTimerTone(frequency = 660, duration = 0.09) {
+  try {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = "sine";
+    osc.frequency.value = frequency;
+    gain.gain.setValueAtTime(0.08, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + duration);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start();
+    osc.stop(ctx.currentTime + duration);
+    osc.onended = () => ctx.close().catch(() => {});
+  } catch {
+    // Ignore audio context restrictions on muted or locked devices.
+  }
 }
 
 function buildSmoothPath(points) {
@@ -56,8 +81,21 @@ function buildSmoothPath(points) {
 }
 
 function ProgressCharts({ log, startedAt, onStartWorkout }) {
+  const [showFocusInfo, setShowFocusInfo] = useState(false);
+  const [chartMetric, setChartMetric] = useState("sessions");
+
+  useEffect(() => {
+    if (!showFocusInfo) return undefined;
+    const handleKeyDown = (event) => {
+      if (event.key === "Escape") setShowFocusInfo(false);
+    };
+    document.addEventListener("keydown", handleKeyDown);
+    return () => document.removeEventListener("keydown", handleKeyDown);
+  }, [showFocusInfo]);
+
   const validLog = log.filter((entry) => Number.isFinite(new Date(entry.d).getTime()));
   const hasHistory = validLog.length > 0;
+  const totalReps = validLog.reduce((sum, entry) => sum + (Number(entry.reps) || 0), 0);
   const journeyStart = startOfWeek(startedAt || validLog[0]?.d || new Date());
   const currentMonday = startOfWeek(new Date());
   const availableWeeks = Math.max(1, Math.floor((currentMonday - journeyStart) / 604800000) + 1);
@@ -69,10 +107,15 @@ function ProgressCharts({ log, startedAt, onStartWorkout }) {
     start.setDate(start.getDate() + index * 7);
     const end = new Date(start);
     end.setDate(end.getDate() + 7);
-    return { start, count: validLog.filter((entry) => new Date(entry.d) >= start && new Date(entry.d) < end).length };
+    const weekEntries = validLog.filter((entry) => new Date(entry.d) >= start && new Date(entry.d) < end);
+    const count = chartMetric === "reps"
+      ? weekEntries.reduce((sum, entry) => sum + (Number(entry.reps) || 0), 0)
+      : weekEntries.length;
+    return { start, count };
   });
   const maxCount = Math.max(1, ...weeks.map((week) => week.count));
-  const scaleMax = Math.max(3, Math.ceil(maxCount / 3) * 3);
+  const scaleStep = chartMetric === "reps" ? 10 : 3;
+  const scaleMax = Math.max(scaleStep, Math.ceil(maxCount / scaleStep) * scaleStep);
   const chart = { left: 42, right: 344, top: 18, bottom: 142 };
   const xStep = weeks.length > 1 ? (chart.right - chart.left) / (weeks.length - 1) : 0;
   const points = weeks.map((week, index) => [chart.left + index * xStep, chart.bottom - (week.count / scaleMax) * (chart.bottom - chart.top)]);
@@ -86,36 +129,88 @@ function ProgressCharts({ log, startedAt, onStartWorkout }) {
   return (
     <>
       <section className={`progress-chart ${!hasHistory ? "progress-chart-empty" : ""}`}>
-        <div className="progress-chart-head"><h2>Workout consistency</h2><span>Sessions per week</span></div>
+        <div className="progress-chart-head">
+          <div>
+            <h2>{chartMetric === "reps" && hasHistory ? "Training volume" : "Workout consistency"}</h2>
+            <span>{chartMetric === "reps" && hasHistory ? "Reps per week" : "Sessions per week"}</span>
+          </div>
+          {hasHistory && (
+            <div className="chart-metric-toggle" role="group" aria-label="Chart metric">
+              <button type="button" className={chartMetric === "sessions" ? "on" : ""} onClick={() => setChartMetric("sessions")}>Sessions</button>
+              <button type="button" className={chartMetric === "reps" ? "on" : ""} onClick={() => setChartMetric("reps")}>Reps</button>
+            </div>
+          )}
+        </div>
         {!hasHistory ? (
           <div className="chart-empty-state"><div className="chart-empty-illustration" aria-hidden="true"><span /><span /><span /></div><strong>Your fitness journey starts here</strong><p>Complete your first workout to see your progress.</p><button type="button" className="chart-start-button" onClick={onStartWorkout}>Start workout →</button></div>
         ) : (
-          <svg viewBox="0 0 370 176" role="img" aria-label={`Completed workouts per week from ${weeks[0].start.toLocaleDateString(undefined, { month: "short", day: "numeric" })} to now`}>
+          <svg viewBox="0 0 370 176" role="img" aria-label={`Completed ${chartMetric === "reps" ? "reps" : "workouts"} per week from ${weeks[0].start.toLocaleDateString(undefined, { month: "short", day: "numeric" })} to now`}>
             <defs><linearGradient id="activity-area" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor="var(--accent)" stopOpacity=".26" /><stop offset="1" stopColor="var(--accent)" stopOpacity="0" /></linearGradient></defs>
             {[0, 1, 2, 3].map((step) => { const y = chart.bottom - (step / 3) * (chart.bottom - chart.top); const label = Math.round((scaleMax / 3) * step); return <g key={step}><line x1={chart.left} x2={chart.right} y1={y} y2={y} /><text className="chart-y-label" x="3" y={y + 3}>{label}</text></g>; })}
             <path className="progress-chart-area" d={areaPath} />
             <path className="progress-chart-line" d={linePath} />
-            {weeks.map((week, index) => { const [x, y] = points[index]; return <g key={week.start.toISOString()}><circle cx={x} cy={y} r="3.5" /><text x={x} y="166">{week.start.toLocaleDateString(undefined, { month: "short", day: "numeric" })}</text><title>{week.count} session{week.count === 1 ? "" : "s"}</title></g>; })}
+            {weeks.map((week, index) => { const [x, y] = points[index]; const unit = chartMetric === "reps" ? "rep" : "session"; return <g key={week.start.toISOString()}><circle cx={x} cy={y} r="3.5" /><text x={x} y="166">{week.start.toLocaleDateString(undefined, { month: "short", day: "numeric" })}</text><title>{week.count} {unit}{week.count === 1 ? "" : "s"}</title></g>; })}
           </svg>
         )}
-        {hasHistory && <div className="chart-caption">{validLog.length} completed workout{validLog.length === 1 ? "" : "s"} recorded</div>}
+        {hasHistory && (
+          <div className="chart-caption">
+            {chartMetric === "reps"
+              ? `${totalReps} total rep${totalReps === 1 ? "" : "s"} logged`
+              : `${validLog.length} completed workout${validLog.length === 1 ? "" : "s"} recorded`}
+          </div>
+        )}
       </section>
       <section className="muscle-progress">
-        <div className="progress-chart-head"><h2>Training focus</h2><span>By completed exercises</span></div>
+        <div className="progress-chart-head">
+          <div className="progress-chart-title">
+            <h2>Training focus</h2>
+            <button
+              type="button"
+              className="chart-info-button"
+              aria-label="About training focus"
+              aria-expanded={showFocusInfo}
+              aria-controls="training-focus-tooltip"
+              onClick={() => setShowFocusInfo((value) => !value)}
+            >
+              <Icon name="info" size={14} />
+            </button>
+          </div>
+          <span>By completed exercises</span>
+        </div>
+        {showFocusInfo && (
+          <>
+            <div
+              className="chart-info-backdrop"
+              aria-hidden="true"
+              onClick={() => setShowFocusInfo(false)}
+            />
+            <div id="training-focus-tooltip" className="chart-info-tooltip" role="tooltip">
+              Training focus reflects logged exercises; it is not a measurement of muscle growth.
+            </div>
+          </>
+        )}
         {focus.length ? focus.map(([muscle, count]) => (
           <div className="focus-progress" key={muscle}>
             <div><span>{muscle}</span><b>{count} session{count === 1 ? "" : "s"}</b></div>
             <i><span style={{ width: `${(count / maxFocus) * 100}%` }} /></i>
           </div>
-        )) : <p className="muted mt-3">Muscle groups will appear here after you complete and log exercise sets.</p>}
-        <p className="chart-note">Training focus reflects logged exercises; it is not a measurement of muscle growth.</p>
+        )) : (
+          <div className="focus-preview" aria-label="Preview of muscle focus bars">
+            {[["Chest", 64], ["Back", 46], ["Legs", 32]].map(([muscle, width]) => (
+              <div className="focus-progress focus-progress-ghost" key={muscle}>
+                <div><span>{muscle}</span><b>0 sessions</b></div>
+                <i><span style={{ width: `${width}%` }} /></i>
+              </div>
+            ))}
+          </div>
+        )}
       </section>
     </>
   );
 }
 
 
-function MobileTrainDashboard({ state, log, target, weekNumber, activeSession, onOpenProfile, onOpenSession, onOpenBodyPart, onManagePlan }) {
+function MobileTrainDashboard({ state, nowMs, log, target, weekNumber, activeSession, planCount, onOpenProfile, onOpenSession, onResumeWorkout, onOpenBodyPart, onManagePlan }) {
   const firstDay = startOfWeek(new Date());
   const todayIndex = (new Date().getDay() + 6) % 7;
   const [selectedDay, setSelectedDay] = useState(todayIndex);
@@ -127,8 +222,17 @@ function MobileTrainDashboard({ state, log, target, weekNumber, activeSession, o
     .find((index) => getSuggestedDay(index, target) === selectedDay);
   const selectedDate = new Date(firstDay);
   selectedDate.setDate(firstDay.getDate() + selectedDay);
-  const selectedSessionLog = weekEntries.find((entry) => dateKey(entry.d) === dateKey(selectedDate))
-    || (scheduledSession === undefined ? null : weekEntries.find((entry) => entry.session === scheduledSession));
+  const dayEntries = weekEntries.filter((entry) => dateKey(entry.d) === dateKey(selectedDate));
+  const scheduledLog = scheduledSession === undefined
+    ? null
+    : weekEntries.find((entry) => entry.session === scheduledSession) || null;
+  const scheduledToday = Array.from({ length: target }, (_, index) => index)
+    .find((index) => getSuggestedDay(index, target) === todayIndex);
+  const todayComplete = weekEntries.some((entry) => dateKey(entry.d) === dateKey(new Date()));
+  const activeSetsCount = Object.values(state.sets || {}).filter((val) => Number(val) > 0).length;
+  const hasActiveWorkout = Boolean(state.start || activeSetsCount > 0);
+  const workoutElapsed = state.start ? Math.max(0, Math.floor(((nowMs || Date.now()) - state.start) / 1000)) : 0;
+  const streakWeeks = getWeeklyStreak(log);
   const weeklySets = weekEntries.reduce((total, entry) => total + (entry.sets || 0), 0);
   const mix = BODY_PARTS.map((part) => ({
     ...part,
@@ -147,24 +251,40 @@ function MobileTrainDashboard({ state, log, target, weekNumber, activeSession, o
       planned: Array.from({ length: target }, (_, session) => session).some((session) => getSuggestedDay(session, target) === index),
     };
   });
-  const profileInitials = state.profile?.name?.trim()
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((part) => part[0])
-    .join("")
-    .toUpperCase();
 
   return (
-    <main className="app-shell mobile-dashboard">
-      <header className="page-head mobile-home-header">
-        <div className="mobile-title-row"><h1>Train</h1><ProfileTrigger profile={state.profile} onOpen={onOpenProfile} /></div>
-      </header>
-      <div className="mobile-greeting-block"><span className="mobile-greeting">{getGreeting(state.profile?.name)}</span></div>
+    <main className="app-shell ios-tab-enter">
+      <TopBar
+        profile={state.profile}
+        onOpenProfile={onOpenProfile}
+        subtitle={getGreeting(state.profile?.name)}
+        rightSlot={!hasActiveWorkout && scheduledToday !== undefined && !todayComplete ? (
+          <button type="button" className="mobile-reminder-pill" onClick={() => onOpenSession(scheduledToday)}>
+            Session {scheduledToday + 1} today
+          </button>
+        ) : null}
+      />
+
+      <div className="mobile-dashboard">
+        {hasActiveWorkout && (
+          <section className="mobile-resume-card" aria-label="Active workout">
+            <div>
+              <span>Workout in progress</span>
+              <strong>
+                {state.mobileBodyPartName || `Session ${(state.mobileSessionIndex ?? activeSession) + 1}`}
+                {state.start ? ` · ${formatElapsedTime(workoutElapsed)}` : ""}
+                {` · ${activeSetsCount} set${activeSetsCount === 1 ? "" : "s"}`}
+              </strong>
+            </div>
+            <button type="button" className="primary" onClick={onResumeWorkout}>Resume</button>
+          </section>
+        )}
 
       <section className="mobile-week-card" aria-label="Weekly training summary">
         <div className="mobile-week-stats">
           <div><span>This week</span><strong>{weekEntries.length}<small> / {target} sessions</small></strong></div>
           <div><span>Sets</span><strong>{weeklySets}</strong></div>
+          <div><span>Streak</span><strong>{streakWeeks}<small> wk{streakWeeks === 1 ? "" : "s"}</small></strong></div>
         </div>
         <div className="mobile-week-days" aria-label="Select a training day">
           {days.map(({ date, key, index, completed, planned }) => (
@@ -212,17 +332,29 @@ function MobileTrainDashboard({ state, log, target, weekNumber, activeSession, o
           <h2>Weekly plan</h2>
           <button type="button" className="mobile-manage-button" onClick={onManagePlan}>Manage <Icon name="right" size={16} /></button>
         </div>
-        {scheduledSession === undefined ? (
-          <div className="mobile-rest-day"><span>{selectedDate.toLocaleDateString(undefined, { weekday: "long" })}</span><strong>Rest day</strong><p>Choose a scheduled day to see its exercises.</p></div>
-        ) : selectedSessionLog ? (
+        {dayEntries.length > 0 ? (
           <div className="mobile-session-preview completed">
-            <span>Session {(selectedSessionLog.session ?? scheduledSession ?? 0) + 1} · {selectedDate.toLocaleDateString(undefined, { weekday: "long" })}</span>
+            <span>
+              {dayEntries.map((entry) => `Session ${(entry.session ?? 0) + 1}`).join(" · ")} · {selectedDate.toLocaleDateString(undefined, { weekday: "long" })}
+            </span>
+            <strong>{dayEntries.length > 1 ? `${dayEntries.length} workouts complete` : "Workout complete"}</strong>
+          </div>
+        ) : scheduledSession === undefined ? (
+          <div className="mobile-rest-day"><span>{selectedDate.toLocaleDateString(undefined, { weekday: "long" })}</span><strong>Rest day</strong><p>Choose a scheduled day to see its exercises.</p></div>
+        ) : scheduledLog ? (
+          <div className="mobile-session-preview completed">
+            <span>Session {scheduledSession + 1} · {selectedDate.toLocaleDateString(undefined, { weekday: "long" })}</span>
             <strong>Workout complete</strong>
+          </div>
+        ) : hasActiveWorkout ? (
+          <div className="mobile-session-preview scheduled">
+            <span>Session {scheduledSession + 1} · {selectedDate.toLocaleDateString(undefined, { weekday: "long" })}</span>
+            <strong>{activeSession === scheduledSession ? "In progress" : "Scheduled"} <small>{planCount} exercises</small></strong>
           </div>
         ) : (
           <button type="button" className="mobile-session-preview" onClick={() => onOpenSession(scheduledSession)}>
             <span>Session {scheduledSession + 1} · {selectedDate.toLocaleDateString(undefined, { weekday: "long" })}</span>
-            <strong>{state.start && activeSession === scheduledSession ? "Continue workout" : "Choose exercises"} <Icon name="right" size={18} /></strong>
+            <strong>Choose exercises <Icon name="right" size={18} /></strong>
           </button>
         )}
       </section>
@@ -235,20 +367,54 @@ function MobileTrainDashboard({ state, log, target, weekNumber, activeSession, o
             const sessions = log.filter((entry) => (entry.muscles || []).some((muscle) => matchesBodyPart(part, muscle))).length;
             return (
               <button type="button" className="mobile-body-part" key={part.name} onClick={() => onOpenBodyPart(part)}>
-                  <span><strong><i aria-hidden="true" data-tone={part.name.toLowerCase()} />{part.name}</strong><small>{sessions} {sessions === 1 ? "session" : "sessions"} · {exercises.length} exercises</small></span>
-                <Icon name="right" size={18} />
+                <span><strong><i aria-hidden="true" data-tone={part.name.toLowerCase()} />{part.name}</strong><small>{sessions} {sessions === 1 ? "session" : "sessions"} · {exercises.length} exercises</small></span>
+                <Icon name="right" size={16} />
               </button>
             );
           })}
         </div>
       </section>
+      </div>
       <span className="mobile-week-label" aria-hidden="true">Week {weekNumber}</span>
     </main>
   );
 }
 
-function MobileSessionExercises({ title, subtitle, exercises, onBack, onOpenExercise, onFinish }) {
+function MobileSessionExercises({ title, subtitle, exercises, sets, onBack, onOpenExercise, onFinish }) {
   const tone = BODY_PARTS.find((part) => part.name === title)?.name.toLowerCase();
+  const [warmupOpen, setWarmupOpen] = useState(false);
+  const [warmupDone, setWarmupDone] = useState({});
+  const [warmupSeconds, setWarmupSeconds] = useState(150);
+  const [warmupRunning, setWarmupRunning] = useState(false);
+  const [warmupSkipped, setWarmupSkipped] = useState(false);
+  const warmupCount = WARMUPS.filter((_, index) => warmupDone[index]).length;
+  const loggedSetsCount = Object.values(sets || {}).filter((val) => Number(val) > 0).length;
+  const isExerciseComplete = (exercise) => {
+    const count = exercise.setsCount || 3;
+    return Array.from({ length: count }, (_, idx) => idx).every((idx) => Boolean(sets?.[`${exercise.id}-${idx}`]));
+  };
+  const nextExercise = exercises.find((exercise) => !isExerciseComplete(exercise)) || null;
+
+  useEffect(() => {
+    if (!warmupRunning) return undefined;
+    const id = window.setInterval(() => {
+      setWarmupSeconds((value) => {
+        if (value <= 1) {
+          setWarmupRunning(false);
+          return 0;
+        }
+        return value - 1;
+      });
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [warmupRunning]);
+
+  const warmupFinished = warmupSkipped || warmupSeconds === 0 || warmupCount === WARMUPS.length;
+  const warmupSubtitle = warmupSkipped
+    ? "Skipped"
+    : warmupSeconds === 0 || warmupCount === WARMUPS.length
+      ? "Complete"
+      : `${formatElapsedTime(warmupSeconds)} · ${warmupCount}/${WARMUPS.length} steps`;
 
   return (
     <main className="mobile-flow-shell">
@@ -256,130 +422,1108 @@ function MobileSessionExercises({ title, subtitle, exercises, onBack, onOpenExer
         <button type="button" className="mobile-back-button" aria-label="Back to Train" onClick={onBack}><Icon name="left" size={22} /></button>
         <div><span>{subtitle}</span><h1>{title}</h1></div>
       </header>
-      <p className="mobile-flow-copy">Choose an exercise to open its timer.</p>
-      <div className="mobile-exercise-list" aria-label={`${title} exercises`}>
-        {exercises.map(({ exercise, index }) => (
-          <button type="button" className="mobile-exercise-item" key={exercise.id} onClick={() => onOpenExercise(index)}>
-            <span><strong>{tone && <i aria-hidden="true" data-tone={tone} />}{exercise.name}</strong><small>{exercise.variation} · {exercise.target}</small></span>
-            <Icon name="right" size={18} />
+      <section className={`mobile-warmup-card ${warmupFinished ? "done" : ""}`} aria-label="Warm-up checklist">
+        <div className="mobile-warmup-head">
+          <button type="button" className="mobile-warmup-toggle" aria-expanded={warmupOpen} onClick={() => setWarmupOpen((value) => !value)}>
+            <div>
+              <strong>Warm-up</strong>
+              <span>{warmupSubtitle}</span>
+            </div>
+            <Icon name="down" size={16} />
           </button>
-        ))}
-      </div>
-      <div className="mobile-flow-footer"><button type="button" className="primary full" onClick={onFinish}>Finish workout</button></div>
-    </main>
-  );
-}
-
-function MobileExercisePlayer({ exercise, exerciseIndex, sessionNumber, theme, running, elapsed, setIndex, sets, onBack, onToggleTimer, onResetTimer, onCompleteSet, onTimeline }) {
-  const completedSets = [0, 1, 2].filter((index) => sets[`${exerciseIndex}-${index}`]);
-  const isComplete = completedSets.length === 3;
-
-  return (
-    <main className="mobile-player-shell">
-      <header className="mobile-flow-header">
-        <button type="button" className="mobile-back-button" aria-label="Back to exercises" onClick={onBack}><Icon name="left" size={22} /></button>
-        <div><span>Session {sessionNumber} · Set {isComplete ? 3 : setIndex + 1} of 3</span><h1>{exercise.name}</h1></div>
-      </header>
-      <div className="mobile-player-stage">
-        <div className="stage">
-          <Suspense fallback={<div className="stage-loading">Loading exercise...</div>}>
-            <ExerciseScene exercise={exercise.name} theme={theme} playing={running} slow={false} speed={1} loop onTimeline={onTimeline} musclesVisible cameraView="front" />
-          </Suspense>
-        </div>
-      </div>
-      <section className="mobile-player-info">
-        <div className="mobile-player-target"><span>{exercise.variation}</span><strong>Target · {exercise.target}</strong></div>
-        <div className="mobile-timer" role="timer" aria-label={`Elapsed time ${formatElapsedTime(elapsed)}`} aria-live="off">{formatElapsedTime(elapsed)}</div>
-        <p>{exercise.description}</p>
-        <div className="mobile-set-progress" role="progressbar" aria-label={`${completedSets.length} of 3 sets completed`} aria-valuemin="0" aria-valuemax="3" aria-valuenow={completedSets.length}>
-          <div className="mobile-set-progress-label">
-            <span>Set progress</span>
-            <strong>{completedSets.length} of 3 complete</strong>
-          </div>
-          <div className="mobile-set-progress-track">
-            <i style={{ width: `${(completedSets.length / 3) * 100}%` }} />
+          <div className="mobile-warmup-actions">
+            {!warmupSkipped && warmupSeconds > 0 && (
+              <button type="button" onClick={() => setWarmupRunning((value) => !value)}>
+                {warmupRunning ? "Pause" : "Timer"}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                if (warmupSkipped || warmupSeconds === 0) {
+                  setWarmupSkipped(false);
+                  setWarmupRunning(false);
+                  setWarmupSeconds(150);
+                } else {
+                  setWarmupRunning(false);
+                  setWarmupSkipped(true);
+                  setWarmupOpen(false);
+                }
+              }}
+            >
+              {warmupSkipped || warmupSeconds === 0 ? "Reset" : "Skip"}
+            </button>
           </div>
         </div>
-        {isComplete ? (
-          <div className="mobile-set-complete">
-            <strong>All sets logged</strong>
-            <button type="button" className="primary full" onClick={onBack}>Back to exercises</button>
-          </div>
-        ) : (
-          <div className="mobile-player-actions">
-            <button type="button" className="primary full" onClick={onToggleTimer}><Icon name={running ? "pause" : "play"} size={18} />{running ? "Pause timer" : "Start timer"}</button>
-            <button type="button" className="secondary full" onClick={onResetTimer}>Reset timer</button>
-            <button type="button" className="mobile-complete-set" onClick={onCompleteSet}>Complete set {setIndex + 1}</button>
+        {warmupOpen && (
+          <div className="mobile-warmup-steps">
+            {WARMUPS.map((item, index) => {
+              const checked = !!warmupDone[index];
+              return (
+                <button
+                  type="button"
+                  key={item}
+                  className={`mobile-warmup-step ${checked ? "done" : ""}`}
+                  aria-pressed={checked}
+                  onClick={() => setWarmupDone((value) => ({ ...value, [index]: !value[index] }))}
+                >
+                  <i>{checked ? <Icon name="check" size={12} /> : index + 1}</i>
+                  <span>{item}</span>
+                </button>
+              );
+            })}
           </div>
         )}
       </section>
+      <div className="mobile-exercise-list" aria-label={`${title} exercises`}>
+        {exercises.length ? exercises.map((exercise) => {
+          const totalSets = exercise.setsCount || 3;
+          const doneCount = Array.from({ length: totalSets }, (_, idx) => idx).filter((idx) => sets?.[`${exercise.id}-${idx}`]).length;
+          return (
+            <button type="button" className={`mobile-exercise-item ${doneCount === totalSets ? "completed" : ""}`} key={exercise.id} onClick={() => onOpenExercise(exercise.id)}>
+              <span><strong>{tone && <i aria-hidden="true" data-tone={tone} />}{exercise.name}</strong><small>{exercise.variation} · {exercise.target}{doneCount ? ` · ${doneCount}/${totalSets} sets` : ""}</small></span>
+              <Icon name={doneCount === totalSets ? "check" : "right"} size={18} />
+            </button>
+          );
+        }) : <p className="mobile-flow-copy">No exercises in your plan yet.</p>}
+      </div>
+      <div className="mobile-flow-footer">
+        {loggedSetsCount === 0 ? (
+          exercises.length > 0 ? (
+            <>
+              <button type="button" className="primary full" onClick={() => onOpenExercise(exercises[0].id)}>
+                Start workout →
+              </button>
+              <button type="button" className="mobile-flow-secondary-link" onClick={onFinish}>
+                Cancel workout
+              </button>
+            </>
+          ) : (
+            <button type="button" className="primary full" onClick={onFinish}>
+              Cancel workout
+            </button>
+          )
+        ) : nextExercise ? (
+          <>
+            <button type="button" className="primary full" onClick={() => onOpenExercise(nextExercise.id)}>
+              Continue: {nextExercise.name} →
+            </button>
+            <button type="button" className="mobile-flow-secondary-link" onClick={onFinish}>
+              Finish workout ({loggedSetsCount} set{loggedSetsCount === 1 ? "" : "s"})
+            </button>
+          </>
+        ) : (
+          <button type="button" className="primary full" onClick={onFinish}>
+            Finish workout ({loggedSetsCount} set{loggedSetsCount === 1 ? "" : "s"})
+          </button>
+        )}
+      </div>
     </main>
   );
 }
 
-function MobilePlan({ state, target, currentWeekLogs, activeSession, onOpenProfile, onStartWorkout }) {
-  const [expandedExercise, setExpandedExercise] = useState(null);
-  const [exerciseList, setExerciseList] = useState(() => EXERCISES.slice(0, 8));
-  const completedExercises = new Set(currentWeekLogs.flatMap((entry) => entry.exercises || []));
-  const completedCount = exerciseList.filter((item) => completedExercises.has(EXERCISES.indexOf(item))).length;
-  const swapExercise = (index) => {
-    const replacement = EXERCISES.find((item) => !exerciseList.some((current) => current.id === item.id));
-    if (!replacement) return;
-    setExerciseList((items) => items.map((item, itemIndex) => itemIndex === index ? replacement : item));
+function CircularTimer({ remaining, total, label, meta, size = 216, clockLarge = false, actions }) {
+  const safeTotal = Math.max(1, total || 1);
+  const clampedRemaining = Math.max(0, Math.min(safeTotal, remaining));
+  const strokeWidth = 10;
+  const radius = (size - strokeWidth) / 2 - 4;
+  const circumference = 2 * Math.PI * radius;
+  const progress = clampedRemaining / safeTotal;
+  const dashOffset = circumference * (1 - progress);
+
+  return (
+    <div className={`circular-timer ${clockLarge ? "large" : ""}`}>
+      <div className="circular-timer-ring" style={{ width: size, height: size }}>
+        <svg viewBox={`0 0 ${size} ${size}`} width={size} height={size} aria-hidden="true">
+          <circle
+            className="circular-timer-track"
+            cx={size / 2}
+            cy={size / 2}
+            r={radius}
+            strokeWidth={strokeWidth}
+            fill="none"
+          />
+          <circle
+            className="circular-timer-progress"
+            cx={size / 2}
+            cy={size / 2}
+            r={radius}
+            strokeWidth={strokeWidth}
+            fill="none"
+            strokeLinecap="round"
+            strokeDasharray={circumference}
+            strokeDashoffset={dashOffset}
+            transform={`rotate(-90 ${size / 2} ${size / 2})`}
+          />
+        </svg>
+        <div className="circular-timer-readout">
+          <strong>{formatElapsedTime(remaining)}</strong>
+          <span>{label}</span>
+        </div>
+      </div>
+      {meta && <div className="circular-timer-meta">{meta}</div>}
+      {actions && <div className="circular-timer-actions">{actions}</div>}
+    </div>
+  );
+}
+
+function MobileExercisePlayer({
+  exercise,
+  exerciseNumber,
+  totalExercises,
+  sessionLoggedSets,
+  sessionTotalSets,
+  lastTimeSets,
+  theme,
+  running,
+  elapsed,
+  restSeconds,
+  restTotalSeconds,
+  restActiveForThis,
+  setIndex,
+  sets,
+  effortRating,
+  nextExercise,
+  backLabel,
+  navDirection,
+  undoToast,
+  onBack,
+  onExitSession,
+  onNextExercise,
+  onFinishWorkout,
+  onToggleTimer,
+  onResetTimer,
+  onCompleteSet,
+  onUndoLastSet,
+  onRateEffort,
+  onChangeLevel,
+  onAdjustRest,
+  onSkipRest,
+}) {
+  const totalSets = exercise.setsCount || 3;
+  const restDuration = Math.max(15, restTotalSeconds || exercise.restSeconds || 90);
+  const setSlots = Array.from({ length: totalSets }, (_, index) => index);
+  const completedSets = setSlots.map((index) => sets[`${exercise.id}-${index}`]).filter(Boolean);
+  const isComplete = completedSets.length >= totalSets;
+  const timed = isTimedExercise(exercise);
+  const defaultReps = parseTargetReps(exercise.target);
+  const [setReps, setSetReps] = useState(defaultReps);
+  const [demoPlaying, setDemoPlaying] = useState(true);
+  const [fullCueOpen, setFullCueOpen] = useState(false);
+  const toggleTimerRef = useRef(onToggleTimer);
+  toggleTimerRef.current = onToggleTimer;
+  const lastCueSecondRef = useRef(null);
+  const stepAmount = timed ? 5 : 1;
+  const holdRemaining = timed ? Math.max(0, setReps - elapsed) : 0;
+
+  useEffect(() => {
+    setSetReps(defaultReps);
+  }, [exercise.id, setIndex, defaultReps]);
+
+  useEffect(() => {
+    setDemoPlaying(true);
+    lastCueSecondRef.current = null;
+  }, [exercise.id]);
+
+  // Keep phone screen awake while actively training or resting inside the player.
+  useEffect(() => {
+    let sentinel = null;
+    let active = true;
+    const acquireWakeLock = async () => {
+      try {
+        if (!active || !navigator.wakeLock || document.visibilityState !== "visible") return;
+        sentinel = await navigator.wakeLock.request("screen");
+      } catch {
+        // Wake Lock unsupported or denied.
+      }
+    };
+    const handleVisibility = () => {
+      if (document.visibilityState === "visible") acquireWakeLock();
+    };
+    acquireWakeLock();
+    document.addEventListener("visibilitychange", handleVisibility);
+    return () => {
+      active = false;
+      document.removeEventListener("visibilitychange", handleVisibility);
+      sentinel?.release?.().catch(() => {});
+    };
+  }, []);
+
+  useEffect(() => {
+    if (timed && !isComplete && !restActiveForThis && running && holdRemaining === 0) {
+      toggleTimerRef.current?.();
+    }
+  }, [timed, isComplete, restActiveForThis, running, holdRemaining]);
+
+  const isRestPhase = restActiveForThis && (!isComplete || Boolean(nextExercise));
+  const mode = isRestPhase ? "rest" : isComplete ? "complete" : "active";
+  const restElapsed = Math.max(0, restDuration - restSeconds);
+  const restFinished = isRestPhase && restSeconds === 0;
+
+  // Countdown haptic + audio cues in final 3s and at 0s.
+  useEffect(() => {
+    if (mode !== "rest") {
+      lastCueSecondRef.current = null;
+      return;
+    }
+    if (lastCueSecondRef.current === restSeconds) return;
+    lastCueSecondRef.current = restSeconds;
+    if (restSeconds === 3 || restSeconds === 2 || restSeconds === 1) {
+      navigator.vibrate?.(35);
+      playTimerTone(660, 0.08);
+    } else if (restSeconds === 0) {
+      navigator.vibrate?.([140, 60, 140]);
+      playTimerTone(880, 0.18);
+    }
+  }, [mode, restSeconds]);
+
+  const isModelPlaying = mode === "active" && !timed && demoPlaying;
+  const has3DModel = exercise.id === "push-ups";
+  const cueChips = [
+    exercise.variation,
+    ...(Array.isArray(exercise.technique) ? exercise.technique.slice(0, 2) : []),
+  ].filter(Boolean);
+  const lastLoggedSetReps = completedSets[completedSets.length - 1];
+  const headerSubtitle = mode === "rest"
+    ? (isComplete ? "Rest complete" : `Rest after Set ${completedSets.length}/${totalSets}`)
+    : isComplete
+      ? `${totalSets}/${totalSets} complete`
+      : `Set ${setIndex + 1}/${totalSets}`;
+  const sessionProgressPct = sessionTotalSets > 0 ? Math.min(100, (sessionLoggedSets / sessionTotalSets) * 100) : 0;
+
+  return (
+    <main className="mobile-player-shell">
+      <header className="mobile-player-topbar">
+        <button type="button" className="mobile-back-button" aria-label={backLabel || "Back"} onClick={onBack}>
+          <Icon name="left" size={22} />
+        </button>
+        <div className="mobile-player-title-wrap">
+          <h1>{exercise.name}</h1>
+          <span>{headerSubtitle}</span>
+        </div>
+        <button type="button" className="mobile-exit-btn" aria-label="End or pause workout" onClick={onExitSession}>
+          <Icon name="close" size={18} />
+        </button>
+      </header>
+
+      <div className="mobile-session-progress-row">
+        <div
+          className="mobile-session-progress-track"
+          role="progressbar"
+          aria-label="Session progress"
+          aria-valuemin={0}
+          aria-valuemax={Math.max(1, sessionTotalSets)}
+          aria-valuenow={sessionLoggedSets}
+        >
+          <span style={{ width: `${sessionProgressPct}%` }} />
+        </div>
+        <small>{sessionLoggedSets} of {sessionTotalSets} sets</small>
+      </div>
+
+      <div className="mobile-set-pills" style={{ "--set-cols": Math.min(totalSets, 6) }}>
+        {setSlots.map((index) => {
+          const logged = sets[`${exercise.id}-${index}`];
+          const isNextDuringRest = mode === "rest" && !isComplete && index === setIndex;
+          const isActive = mode === "active" && index === setIndex;
+          return (
+            <div
+              key={index}
+              className={`mobile-set-pill ${logged ? "done" : isActive ? "current" : isNextDuringRest ? "upnext" : ""}`}
+            >
+              <span>Set {index + 1}</span>
+              <strong>
+                {logged ? `✓ ${logged}` : isActive ? "● Active" : isNextDuringRest ? "Up next" : "○ Pending"}
+              </strong>
+            </div>
+          );
+        })}
+      </div>
+
+      <div className={`mobile-player-workspace ios-step-${navDirection || "forward"}`} key={exercise.id}>
+        <div className="mobile-player-stage-slot">
+          {mode === "rest" ? (
+            <section className="mobile-rest-open" role="status" aria-live="polite" aria-label="Rest timer">
+              <CircularTimer
+                remaining={restSeconds}
+                total={restDuration}
+                size={212}
+                clockLarge
+                label={restFinished ? "READY" : "REST"}
+                meta={`Total ${formatElapsedTime(restDuration)} · Elapsed ${formatElapsedTime(restElapsed)}`}
+                actions={(
+                  <div className="mobile-rest-text-actions">
+                    <button type="button" onClick={() => onAdjustRest(-15)}>−15s</button>
+                    <button type="button" onClick={() => onAdjustRest(15)}>+15s</button>
+                  </div>
+                )}
+              />
+              <div className="mobile-rest-next-meta">
+                <strong>
+                  {isComplete && nextExercise
+                    ? `Next: ${nextExercise.name} · ${isTimedExercise(nextExercise) ? nextExercise.target : `${nextExercise.target} reps`}`
+                    : `Next: Set ${setIndex + 1} · ${exercise.target} ${timed ? "" : "reps"}`.trim()}
+                </strong>
+                {lastLoggedSetReps ? (
+                  <span>Last set: {lastLoggedSetReps} {timed ? "sec" : "reps"}</span>
+                ) : null}
+              </div>
+            </section>
+          ) : mode === "complete" ? (
+            <section className="mobile-complete-open" aria-label={`${exercise.name} complete`}>
+              <div className="mobile-center-badge" aria-hidden="true"><Icon name="check" size={20} /></div>
+              <span className="mobile-center-eyebrow">Exercise {exerciseNumber} of {totalExercises} complete</span>
+              <h2>{exercise.name}</h2>
+              <div className="mobile-effort-block" role="group" aria-label="How hard did this feel?">
+                <span>Effort rating</span>
+                <div className="mobile-effort-pills">
+                  {["Easy", "Good", "Hard"].map((rating) => (
+                    <button
+                      type="button"
+                      key={rating}
+                      aria-pressed={effortRating === rating}
+                      className={effortRating === rating ? "on" : undefined}
+                      onClick={() => onRateEffort(exercise.id, rating)}
+                    >
+                      {rating}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              {nextExercise ? (
+                <div className="mobile-upnext-card">
+                  <span className="mobile-upnext-label">Up next</span>
+                  <div className="mobile-upnext-row">
+                    <strong>{nextExercise.name}</strong>
+                    <small>{isTimedExercise(nextExercise) ? nextExercise.target : `${nextExercise.target} reps`}</small>
+                  </div>
+                </div>
+              ) : (
+                <p className="mobile-rest-ready">All exercises for this session are logged.</p>
+              )}
+            </section>
+          ) : timed ? (
+            <section className="mobile-timed-open" aria-label={`${exercise.name} hold timer`}>
+              <CircularTimer
+                remaining={holdRemaining}
+                total={Math.max(1, setReps)}
+                size={204}
+                clockLarge
+                label={holdRemaining === 0 ? "DONE" : running ? "HOLDING" : "HOLD"}
+                actions={(
+                  <>
+                    <button type="button" onClick={onToggleTimer}>{running ? "Pause" : "Start"}</button>
+                    <button type="button" onClick={onResetTimer}>Reset</button>
+                  </>
+                )}
+              />
+              <div className="mobile-cue-strip">
+                {cueChips.map((chip) => <span key={chip} className="mobile-cue-chip">{chip}</span>)}
+                <button type="button" className="mobile-full-cue-btn" onClick={() => setFullCueOpen(true)}>Full cue</button>
+              </div>
+            </section>
+          ) : (
+            <div className="mobile-active-stage-col">
+              <div className="mobile-player-stage" onClick={() => setDemoPlaying((value) => !value)}>
+                {has3DModel ? (
+                  <div className="stage">
+                    <Suspense fallback={<div className="stage-loading">Loading 3D model...</div>}>
+                      <ExerciseScene exercise={exercise.name} theme={theme} playing={isModelPlaying} autoRotate={isModelPlaying} slow={false} speed={1} loop musclesVisible cameraView="front" />
+                    </Suspense>
+                  </div>
+                ) : (
+                  <ExerciseIllustration exercise={exercise} playing={isModelPlaying} />
+                )}
+                <button
+                  type="button"
+                  className="mobile-stage-demo-pill"
+                  aria-label={isModelPlaying ? "Pause animation" : "Play animation"}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    setDemoPlaying((value) => !value);
+                  }}
+                >
+                  <Icon name={isModelPlaying ? "pause" : "play"} size={18} />
+                </button>
+              </div>
+              <div className="mobile-cue-strip">
+                {cueChips.map((chip) => <span key={chip} className="mobile-cue-chip">{chip}</span>)}
+                <button type="button" className="mobile-full-cue-btn" onClick={() => setFullCueOpen(true)}>Full cue</button>
+              </div>
+            </div>
+          )}
+        </div>
+
+        <footer className="mobile-player-dock">
+          {undoToast && (
+            <div className="mobile-undo-toast" role="status" aria-live="polite">
+              <span>{undoToast.label}</span>
+              <button type="button" onClick={onUndoLastSet}>Undo</button>
+            </div>
+          )}
+
+          {mode === "active" && (
+            <div className="mobile-active-context-line">
+              <span>{lastTimeSets?.length ? `Last time: ${lastTimeSets.join(" · ")}` : `First session`}</span>
+              <strong>Target: {exercise.target}</strong>
+            </div>
+          )}
+
+          {mode === "active" ? (
+            <div className="mobile-dock-row">
+              <div className="mobile-rep-stepper" role="group" aria-label={timed ? "Seconds held" : "Repetitions completed"}>
+                <button type="button" aria-label={`Decrease ${timed ? "seconds" : "reps"}`} onClick={() => setSetReps((value) => Math.max(1, value - stepAmount))}>−</button>
+                <strong>{setReps} <small>{timed ? "sec" : "reps"}</small></strong>
+                <button type="button" aria-label={`Increase ${timed ? "seconds" : "reps"}`} onClick={() => setSetReps((value) => Math.min(300, value + stepAmount))}>+</button>
+              </div>
+              <button
+                type="button"
+                className="primary mobile-dock-cta"
+                onClick={() => {
+                  navigator.vibrate?.(20);
+                  onCompleteSet(setReps);
+                }}
+              >
+                Log set
+              </button>
+            </div>
+          ) : (
+            <div className="mobile-dock-row">
+              {isComplete ? (
+                <button
+                  type="button"
+                  className={`primary full mobile-dock-cta ${restFinished ? "flash" : ""}`}
+                  onClick={nextExercise ? () => onNextExercise(nextExercise.id) : onFinishWorkout}
+                >
+                  {nextExercise ? `Next: ${nextExercise.name} →` : "Finish workout"}
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className={`primary full mobile-dock-cta ${restFinished ? "flash" : ""}`}
+                  onClick={onSkipRest}
+                >
+                  {restFinished ? `Start set ${setIndex + 1}` : "Skip rest"}
+                </button>
+              )}
+            </div>
+          )}
+        </footer>
+      </div>
+
+      <FullCueDialog
+        open={fullCueOpen}
+        exercise={exercise}
+        variant={exercise.variant}
+        onClose={() => setFullCueOpen(false)}
+        onChangeLevel={(nextLevel) => onChangeLevel?.(exercise.id, nextLevel)}
+      />
+    </main>
+  );
+}
+
+function MobileWorkoutSummary({ summary, currentTrack, onUpgradeTrack, onApplyExerciseProgression, onDone, onViewProgress }) {
+  const trackIndex = TRACK_LEVELS.indexOf(currentTrack);
+  const nextTrack = trackIndex >= 0 && trackIndex < TRACK_LEVELS.length - 1 ? TRACK_LEVELS[trackIndex + 1] : null;
+  const [upgraded, setUpgraded] = useState(false);
+  const [acceptedSuggestions, setAcceptedSuggestions] = useState({});
+
+  return (
+    <main className="mobile-flow-shell mobile-summary-shell">
+      <div className="mobile-summary-hero">
+        <span className="mobile-summary-badge" aria-hidden="true"><Icon name="check" size={28} /></span>
+        <span>Session {summary.sessionNumber} complete</span>
+        <h1>Nice work!</h1>
+        <p>Your workout is saved to your progress log.</p>
+      </div>
+      <section className="progress-stats" aria-label="Session summary">
+        <article className="progress-stat-card"><span>Sets</span><b>{summary.sets}</b></article>
+        <article className="progress-stat-card"><span>Reps</span><b>{summary.reps}</b></article>
+        <article className="progress-stat-card"><span>Total time</span><b>{summary.durationSeconds ? formatElapsedTime(summary.durationSeconds) : "00:00"}</b></article>
+      </section>
+      {summary.prs?.length > 0 && (
+        <section className="card">
+          <div className="mobile-section-heading"><h2>New PRs</h2><span>Personal bests</span></div>
+          <div className="mobile-plan-muscles mt-3">
+            {summary.prs.map((pr) => <span key={pr}>{pr}</span>)}
+          </div>
+        </section>
+      )}
+      {summary.muscles.length > 0 && (
+        <section className="card">
+          <div className="mobile-section-heading"><h2>Muscles trained</h2><span>{summary.streak > 0 ? `${summary.streak}-week streak` : "1-week streak"}</span></div>
+          <div className="mobile-plan-muscles mt-3">
+            {summary.muscles.map((muscle) => <span key={muscle}>{muscle}</span>)}
+          </div>
+        </section>
+      )}
+      {summary.progressionSuggestions?.length > 0 && (
+        <section className="card mobile-progression-card">
+          <div className="mobile-section-heading"><h2>Ready to level up</h2><span>Hit top reps</span></div>
+          <div className="mobile-progression-list">
+            {summary.progressionSuggestions.map((item) => {
+              const applied = acceptedSuggestions[item.exerciseId];
+              return (
+                <div className="mobile-progression-row" key={item.exerciseId}>
+                  <div>
+                    <strong>{item.name}</strong>
+                    <small>Next session: {item.nextVariation} ({item.nextTarget})</small>
+                  </div>
+                  <button
+                    type="button"
+                    className={applied ? "secondary" : "primary"}
+                    disabled={applied}
+                    onClick={() => {
+                      onApplyExerciseProgression(item.exerciseId, item.nextLevel);
+                      setAcceptedSuggestions((prev) => ({ ...prev, [item.exerciseId]: true }));
+                    }}
+                  >
+                    {applied ? "Updated" : "Accept"}
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
+      {summary.canAdvance && nextTrack && (
+        <section className="card mobile-progression-card">
+          <div className="mobile-section-heading"><h2>Track upgrade ready</h2><span>{LEVEL_NAMES[currentTrack]} → {LEVEL_NAMES[nextTrack]}</span></div>
+          <p className="muted mt-2 mb-3">You hit the top target reps across every set. Step up to {LEVEL_NAMES[nextTrack]}?</p>
+          {upgraded ? (
+            <span className="chip session-complete"><Icon name="check" size={14} />Upgraded to {LEVEL_NAMES[currentTrack]}</span>
+          ) : (
+            <button type="button" className="primary full" onClick={() => { onUpgradeTrack(nextTrack); setUpgraded(true); }}>
+              Step up to {LEVEL_NAMES[nextTrack]}
+            </button>
+          )}
+        </section>
+      )}
+      <div className="mobile-flow-footer mobile-summary-actions">
+        <button type="button" className="primary full" onClick={onDone}>Done</button>
+        <button type="button" className="secondary full" onClick={onViewProgress}>View progress</button>
+      </div>
+    </main>
+  );
+}
+
+function useBottomSheetDrag(dialogRef, onDismiss) {
+  const dragState = useRef(null);
+  const justDragged = useRef(false);
+  const [expanded, setExpanded] = useState(false);
+  const [dragStyle, setDragStyle] = useState(null);
+
+  const resetSheet = useCallback(() => {
+    setExpanded(false);
+    setDragStyle(null);
+    dragState.current = null;
+  }, []);
+
+  const handleDragStart = (event) => {
+    if (event.target.closest("button, input, select, .mobile-dialog-close")) return;
+    if (event.pointerType === "mouse" && event.button !== 0) return;
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+    const rect = dialog.getBoundingClientRect();
+    event.currentTarget.setPointerCapture?.(event.pointerId);
+    dragState.current = {
+      pointerId: event.pointerId,
+      startY: event.clientY,
+      lastY: event.clientY,
+      lastTime: performance.now(),
+      baseHeight: rect.height,
+      moved: false,
+    };
   };
-  const removeExercise = (index) => setExerciseList((items) => items.filter((_, itemIndex) => itemIndex !== index));
-  const addExercise = () => {
-    const replacement = EXERCISES.find((item) => !exerciseList.some((current) => current.id === item.id));
-    if (replacement) setExerciseList((items) => [...items, replacement]);
-  };
-  const moveExercise = (index, direction) => {
-    const nextIndex = index + direction;
-    if (nextIndex < 0 || nextIndex >= exerciseList.length) return;
-    setExerciseList((items) => {
-      const next = [...items];
-      [next[index], next[nextIndex]] = [next[nextIndex], next[index]];
-      return next;
+
+  const handleDragMove = (event) => {
+    const drag = dragState.current;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    const dy = event.clientY - drag.startY;
+    if (!drag.moved && Math.abs(dy) < 6) return;
+    drag.moved = true;
+    drag.lastY = event.clientY;
+    drag.lastTime = performance.now();
+
+    const viewportH = window.innerHeight || 800;
+    if (dy < 0) {
+      const nextHeight = Math.min(viewportH, drag.baseHeight - dy);
+      const radiusRatio = Math.max(0, 1 - (nextHeight - drag.baseHeight) / Math.max(1, viewportH - drag.baseHeight));
+      setDragStyle({
+        height: `${nextHeight}px`,
+        maxHeight: `${viewportH}px`,
+        borderRadius: `${Math.round(24 * radiusRatio)}px ${Math.round(24 * radiusRatio)}px 0 0`,
+        transition: "none",
+      });
+      return;
+    }
+
+    if (expanded) {
+      const collapsedTarget = Math.round(viewportH * 0.75);
+      if (drag.baseHeight - dy >= collapsedTarget) {
+        const nextHeight = drag.baseHeight - dy;
+        setDragStyle({
+          height: `${nextHeight}px`,
+          maxHeight: `${nextHeight}px`,
+          transition: "none",
+        });
+      } else {
+        const extraDown = dy - (drag.baseHeight - collapsedTarget);
+        setDragStyle({
+          height: `${collapsedTarget}px`,
+          maxHeight: `${collapsedTarget}px`,
+          transform: `translateY(${Math.max(0, extraDown)}px)`,
+          transition: "none",
+        });
+      }
+      return;
+    }
+
+    setDragStyle({
+      transform: `translateY(${Math.max(0, dy)}px)`,
+      transition: "none",
     });
   };
 
+  const handleDragEnd = (event) => {
+    const drag = dragState.current;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    event.currentTarget.releasePointerCapture?.(event.pointerId);
+    dragState.current = null;
+    if (!drag.moved) return;
+
+    justDragged.current = true;
+    window.setTimeout(() => { justDragged.current = false; }, 100);
+    const dy = event.clientY - drag.startY;
+    const elapsed = Math.max(16, performance.now() - drag.lastTime);
+    const velocity = (event.clientY - drag.lastY) / elapsed;
+    setDragStyle(null);
+
+    if (dy < -45 || velocity < -0.45) {
+      setExpanded(true);
+      return;
+    }
+    if (expanded) {
+      if (dy > 200 || velocity > 0.7) onDismiss();
+      else if (dy > 45 || velocity > 0.3) setExpanded(false);
+      return;
+    }
+    if (dy > 90 || velocity > 0.45) {
+      onDismiss();
+    }
+  };
+
+  const handleDragCancel = (event) => {
+    if (!dragState.current) return;
+    event.currentTarget.releasePointerCapture?.(event.pointerId);
+    dragState.current = null;
+    setDragStyle(null);
+  };
+
+  const toggleExpand = () => {
+    if (justDragged.current) {
+      justDragged.current = false;
+      return;
+    }
+    setExpanded((value) => !value);
+  };
+
+  return {
+    expanded,
+    dragStyle,
+    resetSheet,
+    handleDragStart,
+    handleDragMove,
+    handleDragEnd,
+    handleDragCancel,
+    toggleExpand,
+  };
+}
+
+const PICKER_FILTERS = ["All", "Chest", "Back", "Legs", "Core", "Arms"];
+
+function ExercisePickerDialog({ open, sessionNumber, planIds, onClose, onAddExercise }) {
+  const dialogRef = useRef(null);
+  const [query, setQuery] = useState("");
+  const [muscleFilter, setMuscleFilter] = useState("All");
+  const handleCloseRef = useRef(null);
+  const sheet = useBottomSheetDrag(dialogRef, () => handleCloseRef.current?.());
+
+  const handleClose = () => {
+    setQuery("");
+    setMuscleFilter("All");
+    sheet.resetSheet();
+    onClose();
+  };
+  handleCloseRef.current = handleClose;
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (open && dialog && !dialog.open) dialog.showModal();
+    return () => {
+      if (dialog?.open) dialog.close();
+    };
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = previousOverflow;
+    };
+  }, [open]);
+
+  if (!open) return null;
+
+  const selectedSet = new Set(planIds);
+  const activePart = muscleFilter === "All" ? null : BODY_PARTS.find((part) => part.name === muscleFilter);
+  const normalizedQuery = query.trim().toLowerCase();
+  const filteredExercises = EXERCISES.filter((exercise) => {
+    if (activePart && !exercise.muscles.some((muscle) => matchesBodyPart(activePart, muscle))) {
+      return false;
+    }
+    if (!normalizedQuery) return true;
+    return (
+      exercise.name.toLowerCase().includes(normalizedQuery)
+      || exercise.variation.toLowerCase().includes(normalizedQuery)
+      || exercise.muscles.some((muscle) => muscle.toLowerCase().includes(normalizedQuery))
+    );
+  });
+
   return (
-    <main className="app-shell mobile-plan-shell">
-      <header className="page-head mobile-home-header"><div><span className="muted">Your weekly routine</span><h1>Plan</h1></div><ProfileTrigger profile={state.profile} onOpen={onOpenProfile} /></header>
+    <dialog
+      className={`mobile-profile-dialog mobile-picker-dialog ${sheet.expanded ? "expanded" : ""}`}
+      ref={dialogRef}
+      style={sheet.dragStyle || undefined}
+      aria-labelledby="exercise-picker-title"
+      onCancel={(event) => { event.preventDefault(); handleClose(); }}
+      onClick={(event) => { if (event.target === event.currentTarget) handleClose(); }}
+    >
+      <div
+        className="mobile-profile-sheet-top mobile-picker-top"
+        onPointerDown={sheet.handleDragStart}
+        onPointerMove={sheet.handleDragMove}
+        onPointerUp={sheet.handleDragEnd}
+        onPointerCancel={sheet.handleDragCancel}
+      >
+        <button
+          type="button"
+          className="mobile-sheet-handle-button"
+          aria-label={sheet.expanded ? "Collapse exercise picker" : "Expand exercise picker to full screen"}
+          onClick={sheet.toggleExpand}
+        >
+          <span className="mobile-sheet-handle" aria-hidden="true" />
+        </button>
+        <div className="mobile-picker-heading">
+          <div>
+            <h2 id="exercise-picker-title">Add exercise</h2>
+            <span>Session {sessionNumber} · {planIds.length} in plan</span>
+          </div>
+          <button type="button" className="mobile-dialog-close" aria-label="Close exercise picker" onClick={handleClose}>
+            <Icon name="close" size={18} />
+          </button>
+        </div>
+        <label className="mobile-picker-search" aria-label="Search exercises">
+          <Icon name="search" size={16} />
+          <input
+            type="search"
+            value={query}
+            placeholder="Search exercises or muscles..."
+            onChange={(event) => setQuery(event.target.value)}
+          />
+          {query && (
+            <button type="button" className="mobile-picker-clear" aria-label="Clear search" onClick={() => setQuery("")}>
+              <Icon name="close" size={14} />
+            </button>
+          )}
+        </label>
+        <div className="mobile-picker-filters" role="group" aria-label="Filter by muscle group">
+          {PICKER_FILTERS.map((filter) => (
+            <button
+              type="button"
+              key={filter}
+              aria-pressed={muscleFilter === filter}
+              className={`mobile-picker-filter-pill ${muscleFilter === filter ? "on" : ""}`}
+              onClick={() => setMuscleFilter(filter)}
+            >
+              {filter}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="mobile-profile-sheet-body mobile-picker-list">
+        {filteredExercises.length ? filteredExercises.map((exercise) => {
+          const added = selectedSet.has(exercise.id);
+          return (
+            <div className={`mobile-picker-row ${added ? "added" : ""}`} key={exercise.id}>
+              <div>
+                <strong>{exercise.name}</strong>
+                <small>{exercise.variation} · {isTimedExercise(exercise) ? exercise.target : `${exercise.target} reps`}</small>
+                <span>{exercise.muscles.slice(0, 3).join(" · ")}</span>
+              </div>
+              <button
+                type="button"
+                className={`mobile-picker-add-btn ${added ? "added" : ""}`}
+                aria-label={added ? `${exercise.name} already in Session ${sessionNumber}` : `Add ${exercise.name} to Session ${sessionNumber}`}
+                disabled={added}
+                onClick={() => {
+                  onAddExercise(exercise);
+                  handleClose();
+                }}
+              >
+                <Icon name={added ? "check" : "plus"} size={16} />
+              </button>
+            </div>
+          );
+        }) : (
+          <p className="mobile-picker-empty">No exercises match "{query.trim()}".</p>
+        )}
+      </div>
+    </dialog>
+  );
+}
+
+function MobilePlan({ state, target, currentWeekLogs, activeSession, onOpenProfile, onStartSession, onResumeWorkout, onChangeSessionPlan, onUpdateOverride, onChangeLevel, onUpgradeTrack }) {
+  const [selectedSession, setSelectedSession] = useState(activeSession);
+  const [expandedExercise, setExpandedExercise] = useState(null);
+  const [editingExercise, setEditingExercise] = useState(null);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [recentAddedId, setRecentAddedId] = useState(null);
+  const [toastMessage, setToastMessage] = useState("");
+  const rowRefs = useRef({});
+  const feedbackTimerRef = useRef(null);
+
+  useEffect(() => {
+    if (selectedSession >= target) setSelectedSession(0);
+  }, [selectedSession, target]);
+
+  const planIds = getSessionPlanIds(state, selectedSession);
+  const planExercises = buildExercisesForIds(planIds, state.planOverrides, state.exerciseLevels);
+  const isViewingActiveWorkout = Boolean(state.start && !state.mobileBodyPartName && state.mobileSessionIndex === selectedSession);
+  const activeSetsCount = Object.values(state.sets || {}).filter((val) => Number(val) > 0).length;
+  const sessionWeekLogs = currentWeekLogs.filter((entry) => entry.session === selectedSession);
+  const completedExercises = new Set([
+    ...sessionWeekLogs.flatMap((entry) => entry.exercises || []),
+    ...(isViewingActiveWorkout
+      ? planExercises
+        .filter((exercise) => {
+          const totalSets = exercise.setsCount || 3;
+          return Array.from({ length: totalSets }, (_, idx) => idx).every((idx) => Number(state.sets?.[`${exercise.id}-${idx}`]) > 0);
+        })
+        .map((exercise) => exercise.id)
+      : []),
+  ]);
+  const completedCount = planExercises.filter((item) => completedExercises.has(item.id)).length;
+  const hasLoggedProgress = completedCount > 0 || (isViewingActiveWorkout && activeSetsCount > 0);
+  const trackIndex = TRACK_LEVELS.indexOf(state.track);
+  const nextTrack = trackIndex >= 0 && trackIndex < TRACK_LEVELS.length - 1 ? TRACK_LEVELS[trackIndex + 1] : null;
+  const swapExercise = (index) => {
+    const replacement = EXERCISES.find((item) => !planIds.includes(item.id));
+    if (!replacement) return;
+    onChangeSessionPlan(selectedSession, planIds.map((id, itemIndex) => itemIndex === index ? replacement.id : id));
+  };
+  const removeExercise = (index) => {
+    const removedId = planIds[index];
+    if (expandedExercise === removedId) setExpandedExercise(null);
+    if (editingExercise === removedId) setEditingExercise(null);
+    onChangeSessionPlan(selectedSession, planIds.filter((_, itemIndex) => itemIndex !== index));
+  };
+  const addExerciseToPlan = (exercise) => {
+    if (!exercise || planIds.includes(exercise.id)) return;
+    onChangeSessionPlan(selectedSession, [...planIds, exercise.id]);
+    setRecentAddedId(exercise.id);
+    setToastMessage(`Added "${exercise.name}" to Session ${selectedSession + 1}`);
+    if (feedbackTimerRef.current) window.clearTimeout(feedbackTimerRef.current);
+    feedbackTimerRef.current = window.setTimeout(() => {
+      setRecentAddedId(null);
+      setToastMessage("");
+    }, 2600);
+    window.requestAnimationFrame(() => {
+      window.setTimeout(() => {
+        rowRefs.current[exercise.id]?.scrollIntoView({ behavior: "smooth", block: "center" });
+      }, 60);
+    });
+  };
+  useEffect(() => () => {
+    if (feedbackTimerRef.current) window.clearTimeout(feedbackTimerRef.current);
+  }, []);
+  const moveExercise = (index, direction) => {
+    const nextIndex = index + direction;
+    if (nextIndex < 0 || nextIndex >= planIds.length) return;
+    const next = [...planIds];
+    [next[index], next[nextIndex]] = [next[nextIndex], next[index]];
+    onChangeSessionPlan(selectedSession, next);
+  };
+
+  return (
+    <main className="app-shell ios-tab-enter">
+      <TopBar
+        profile={state.profile}
+        onOpenProfile={onOpenProfile}
+        subtitle={`${LEVEL_NAMES[state.track]} routine`}
+      />
+      <div className="mobile-plan-stack">
       <section className="mobile-plan-summary card">
-        <div className="mobile-plan-summary-head"><div><span className="muted">This week's workout</span><h2>Session {activeSession + 1}</h2></div><span className="chip">{currentWeekLogs.length}/{target} complete</span></div>
-        <div className="mobile-plan-progress" role="progressbar" aria-label="Workout plan progress" aria-valuemin="0" aria-valuemax={exerciseList.length} aria-valuenow={completedCount}><span style={{ width: `${exerciseList.length ? (completedCount / exerciseList.length) * 100 : 0}%` }} /></div>
-        <div className="mobile-plan-progress-label"><span>{completedCount} of {exerciseList.length} exercises complete</span><span>About {Math.max(10, exerciseList.length * 5)} min</span></div>
-        <button type="button" className="primary full" onClick={onStartWorkout}>{state.start ? "Continue workout" : "Start workout"}</button>
+        <div className="mobile-session-switcher" role="tablist" aria-label="Switch weekly session">
+          {Array.from({ length: target }, (_, index) => {
+            const sessionDone = currentWeekLogs.some((entry) => entry.session === index);
+            const active = selectedSession === index;
+            return (
+              <button
+                type="button"
+                role="tab"
+                aria-selected={active}
+                key={index}
+                className={active ? "on" : undefined}
+                onClick={() => {
+                  setSelectedSession(index);
+                  setExpandedExercise(null);
+                  setEditingExercise(null);
+                }}
+              >
+                <span>Session {index + 1}</span>
+                {sessionDone && <Icon name="check" size={12} />}
+              </button>
+            );
+          })}
+        </div>
+        <div className="mobile-plan-summary-head"><div><span className="muted">This week's workout</span><h2>Session {selectedSession + 1}</h2></div><span className="chip">{currentWeekLogs.length >= target ? "Weekly goal met" : `Week: ${currentWeekLogs.length}/${target}`}</span></div>
+        <div className="mobile-plan-progress" role="progressbar" aria-label="Workout plan progress" aria-valuemin="0" aria-valuemax={planExercises.length} aria-valuenow={completedCount}><span style={{ width: `${planExercises.length ? (completedCount / planExercises.length) * 100 : 0}%` }} /></div>
+        <div className="mobile-plan-progress-label"><span>{completedCount} of {planExercises.length} exercises complete</span><span>About {Math.max(10, planExercises.length * 5)} min</span></div>
+        <button
+          type="button"
+          className="primary full"
+          onClick={() => (isViewingActiveWorkout ? onResumeWorkout() : onStartSession(selectedSession))}
+        >
+          {hasLoggedProgress ? "Continue workout" : "Start workout"}
+        </button>
       </section>
+      {state.progressionReady && nextTrack && (
+        <section className="card mobile-progression-card">
+          <div className="mobile-section-heading"><h2>Ready for {LEVEL_NAMES[nextTrack]}</h2><span>{LEVEL_NAMES[state.track]} → {LEVEL_NAMES[nextTrack]}</span></div>
+          <p className="muted mt-2 mb-3">You hit all target reps in your last session. Step up to harder variations whenever you're ready.</p>
+          <button type="button" className="primary full" onClick={() => onUpgradeTrack(nextTrack)}>Upgrade to {LEVEL_NAMES[nextTrack]}</button>
+        </section>
+      )}
       <section className="mobile-plan-exercises card">
-        <div className="mobile-section-heading"><div><h2>Exercises</h2><span>Tap an exercise for details</span></div><button type="button" className="mobile-manage-button" onClick={addExercise}>Add <Icon name="plus" size={15} /></button></div>
+        <div className="mobile-section-heading"><div><h2>Exercises</h2><span>Tap an exercise for details</span></div><button type="button" className="mobile-add-pill" onClick={() => setPickerOpen(true)}><Icon name="plus" size={14} /><span>Add</span></button></div>
         <div className="mobile-plan-exercise-list">
-          {exerciseList.map((exercise, index) => {
-            const originalIndex = EXERCISES.indexOf(exercise);
-            const complete = completedExercises.has(originalIndex);
+          {planExercises.map((exercise, index) => {
+            const complete = completedExercises.has(exercise.id);
             const open = expandedExercise === exercise.id;
-            return <article className={`mobile-plan-exercise ${complete ? "completed" : ""}`} key={exercise.id}>
-              <button type="button" className="mobile-plan-exercise-trigger" aria-expanded={open} onClick={() => setExpandedExercise(open ? null : exercise.id)}>
+            const editing = editingExercise === exercise.id;
+            const highlighted = recentAddedId === exercise.id;
+            const timed = isTimedExercise(exercise);
+            const setsCount = exercise.setsCount || 3;
+            const repsValue = parseTargetReps(exercise.target);
+            const restSeconds = exercise.restSeconds || 90;
+            const repStep = timed ? 5 : 1;
+            const updateVolume = (patch) => onUpdateOverride(exercise.id, {
+              sets: setsCount,
+              reps: repsValue,
+              rest: restSeconds,
+              ...patch,
+            });
+            return <article ref={(el) => { rowRefs.current[exercise.id] = el; }} className={`mobile-plan-exercise ${complete ? "completed" : ""} ${highlighted ? "newly-added" : ""}`} key={exercise.id}>
+              <button type="button" className="mobile-plan-exercise-trigger" aria-expanded={open} onClick={() => {
+                setExpandedExercise(open ? null : exercise.id);
+                if (open && editing) setEditingExercise(null);
+              }}>
                 <span className="mobile-plan-exercise-index">{complete ? <Icon name="check" size={14} /> : index + 1}</span>
-                <span><strong>{exercise.name}</strong><small>3 × {exercise.target} reps · Rest 1:30</small></span>
+                <span><strong>{exercise.name}</strong><small>{timed ? `${setsCount} × ${exercise.target}` : `${setsCount} × ${exercise.target} reps`} · Rest {formatRestShort(restSeconds)}</small></span>
                 <Icon name="down" size={17} />
               </button>
-              {open && <div className="mobile-plan-exercise-details"><p>{exercise.description}</p><div className="mobile-plan-muscles">{exercise.muscles.map((muscle) => <span key={muscle}>{muscle}</span>)}</div><div className="mobile-plan-actions"><button type="button" onClick={() => swapExercise(index)}>Swap</button><button type="button" onClick={() => moveExercise(index, -1)} disabled={index === 0}>Move up</button><button type="button" onClick={() => moveExercise(index, 1)} disabled={index === exerciseList.length - 1}>Move down</button><button type="button" onClick={() => removeExercise(index)}>Remove</button></div></div>}
+              {open && (
+                <div className="mobile-plan-exercise-details">
+                  <p>{exercise.description}</p>
+                  <p className="mobile-plan-muscles-line">{exercise.muscles.join(" · ")}</p>
+                  {editing && (
+                    <div className="mobile-plan-editor" role="group" aria-label={`Customize ${exercise.name} volume`}>
+                      <div className="mobile-plan-editor-row">
+                        <span>Sets</span>
+                        <div className="mobile-plan-editor-stepper">
+                          <button type="button" aria-label="Decrease sets" disabled={setsCount <= 1} onClick={() => updateVolume({ sets: Math.max(1, setsCount - 1) })}>−</button>
+                          <strong>{setsCount}</strong>
+                          <button type="button" aria-label="Increase sets" disabled={setsCount >= 6} onClick={() => updateVolume({ sets: Math.min(6, setsCount + 1) })}>+</button>
+                        </div>
+                      </div>
+                      <div className="mobile-plan-editor-row">
+                        <span>{timed ? "Hold" : "Reps"}</span>
+                        <div className="mobile-plan-editor-stepper">
+                          <button type="button" aria-label={`Decrease ${timed ? "hold seconds" : "reps"}`} disabled={repsValue <= repStep} onClick={() => updateVolume({ reps: Math.max(repStep, repsValue - repStep) })}>−</button>
+                          <strong>{timed ? `${repsValue} sec` : repsValue}</strong>
+                          <button type="button" aria-label={`Increase ${timed ? "hold seconds" : "reps"}`} disabled={repsValue >= 300} onClick={() => updateVolume({ reps: Math.min(300, repsValue + repStep) })}>+</button>
+                        </div>
+                      </div>
+                      <div className="mobile-plan-editor-row">
+                        <span>Rest</span>
+                        <div className="mobile-plan-editor-stepper">
+                          <button type="button" aria-label="Decrease rest" disabled={restSeconds <= 30} onClick={() => updateVolume({ rest: Math.max(30, restSeconds - 15) })}>−</button>
+                          <strong>{formatRestShort(restSeconds)}</strong>
+                          <button type="button" aria-label="Increase rest" disabled={restSeconds >= 300} onClick={() => updateVolume({ rest: Math.min(300, restSeconds + 15) })}>+</button>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                  <div className="mobile-plan-actions">
+                    <button type="button" className={editing ? "on" : undefined} aria-expanded={editing} onClick={() => setEditingExercise(editing ? null : exercise.id)}>
+                      {editing ? "Done" : "Edit"}
+                    </button>
+                    {exercise.variant?.hasEasier && (
+                      <button type="button" onClick={() => onChangeLevel?.(exercise.id, exercise.variant.level - 1)}>
+                        Easier
+                      </button>
+                    )}
+                    {exercise.variant?.hasHarder && (
+                      <button type="button" onClick={() => onChangeLevel?.(exercise.id, exercise.variant.level + 1)}>
+                        Harder
+                      </button>
+                    )}
+                    <button type="button" onClick={() => swapExercise(index)} disabled={planExercises.length >= EXERCISES.length}>Swap</button>
+                    <button type="button" aria-label={`Move ${exercise.name} up`} onClick={() => moveExercise(index, -1)} disabled={index === 0}>↑</button>
+                    <button type="button" aria-label={`Move ${exercise.name} down`} onClick={() => moveExercise(index, 1)} disabled={index === planExercises.length - 1}>↓</button>
+                    <button type="button" className="mobile-plan-remove" onClick={() => removeExercise(index)}>
+                      <Icon name="trash" size={13} />
+                      <span>Remove</span>
+                    </button>
+                  </div>
+                </div>
+              )}
             </article>;
           })}
         </div>
       </section>
+      </div>
+      <ExercisePickerDialog
+        open={pickerOpen}
+        sessionNumber={selectedSession + 1}
+        planIds={planIds}
+        onClose={() => setPickerOpen(false)}
+        onAddExercise={addExerciseToPlan}
+      />
+      {toastMessage && (
+        <div className="mobile-plan-toast" role="status" aria-live="polite">
+          <Icon name="check" size={15} />
+          <span>{toastMessage}</span>
+        </div>
+      )}
     </main>
   );
 }
 
-function MobileProfileDialog({ open, profile, onClose, onEdit, onLogout }) {
+function MobileProfileDialog({ open, profile, theme, onChangeTheme, onClose, onEdit, onLogout }) {
   const dialogRef = useRef(null);
   const [confirmingLogout, setConfirmingLogout] = useState(false);
+  const closeDialogRef = useRef(null);
+  const sheet = useBottomSheetDrag(dialogRef, () => closeDialogRef.current?.());
+
   const closeDialog = () => {
     setConfirmingLogout(false);
+    sheet.resetSheet();
     onClose();
   };
+  closeDialogRef.current = closeDialog;
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -388,6 +1532,15 @@ function MobileProfileDialog({ open, profile, onClose, onEdit, onLogout }) {
       if (dialog?.open) dialog.close();
     };
   }, [open, confirmingLogout]);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = previousOverflow;
+    };
+  }, [open]);
 
   if (!open) return null;
 
@@ -407,59 +1560,181 @@ function MobileProfileDialog({ open, profile, onClose, onEdit, onLogout }) {
     );
   }
 
-  const details = [
-    ["Name", profile?.name || "—"],
-    ["Age", profile?.age ? `${profile.age} years` : "—"],
-    ["Height", profile?.height ? `${profile.height} cm` : "—"],
-    ["Weight", profile?.weight ? `${profile.weight} kg` : "—"],
-    ["Goal weight", profile?.goalW ? `${profile.goalW} kg` : "—"],
-    ["Training", profile?.frequency ? `${profile.frequency} days / week` : "—"],
+  const initials = profile?.name?.trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase();
+  const profileSubtitle = [
+    profile?.age ? `${profile.age} yrs` : null,
+    profile?.frequency ? `${profile.frequency} days/week` : null,
+  ].filter(Boolean).join(" · ") || "Personal profile";
+
+  const bodyStats = [
+    ["Height", formatHeight(profile?.height, profile?.heightUnit)],
+    ["Weight", formatWeight(profile?.weight, profile?.weightUnit)],
+    ["Goal", formatWeight(profile?.goalW, profile?.weightUnit)],
   ];
 
   return (
-    <dialog className="mobile-profile-dialog" ref={dialogRef} aria-labelledby="profile-title"
+    <dialog
+      className={`mobile-profile-dialog ${sheet.expanded ? "expanded" : ""}`}
+      ref={dialogRef}
+      style={sheet.dragStyle || undefined}
+      aria-labelledby="profile-title"
       onCancel={(event) => { event.preventDefault(); closeDialog(); }}
-      onClick={(event) => { if (event.target === event.currentTarget) closeDialog(); }}>
-      <div className="mobile-profile-card">
-        <span className="mobile-sheet-handle" aria-hidden="true" />
+      onClick={(event) => { if (event.target === event.currentTarget) closeDialog(); }}
+    >
+      <div
+        className="mobile-profile-sheet-top"
+        onPointerDown={sheet.handleDragStart}
+        onPointerMove={sheet.handleDragMove}
+        onPointerUp={sheet.handleDragEnd}
+        onPointerCancel={sheet.handleDragCancel}
+      >
+        <button
+          type="button"
+          className="mobile-sheet-handle-button"
+          aria-label={sheet.expanded ? "Collapse profile sheet" : "Expand profile sheet to full screen"}
+          onClick={sheet.toggleExpand}
+        >
+          <span className="mobile-sheet-handle" aria-hidden="true" />
+        </button>
         <div className="mobile-profile-heading">
-          <span className="mobile-dialog-mark"><Icon name="user" size={20} /></span>
-          <div><span>Your account</span><h2 id="profile-title">Profile</h2></div>
+          <span className="mobile-dialog-mark mobile-dialog-monogram" aria-hidden="true">{initials || <Icon name="user" size={20} />}</span>
+          <div className="mobile-profile-title-group">
+            <h2 id="profile-title">{profile?.name || "Profile"}</h2>
+            <span>{profileSubtitle}</span>
+          </div>
           <button type="button" className="mobile-dialog-close" aria-label="Close profile" onClick={closeDialog}><Icon name="close" size={18} /></button>
         </div>
-        <dl className="mobile-profile-details">
-          {details.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
-        </dl>
-        <button type="button" className="secondary full" onClick={onEdit}>Edit profile</button>
-        <button type="button" className="mobile-logout-button full" onClick={() => setConfirmingLogout(true)}>Log out</button>
+      </div>
+      <div className="mobile-profile-sheet-body">
+        <div className="mobile-profile-stats" aria-label="Body stats">
+          {bodyStats.map(([label, value]) => (
+            <article className="mobile-profile-stat" key={label}>
+              <span>{label}</span>
+              <b>{value}</b>
+            </article>
+          ))}
+        </div>
+        <div className="mobile-profile-appearance">
+          <span>Appearance</span>
+          <div className="theme-segmented" role="group" aria-label="Appearance">
+            {[["system", "System"], ["light", "Light"], ["dark", "Dark"]].map(([value, label]) => (
+              <button type="button" key={value} aria-pressed={theme === value} className={theme === value ? "on" : ""} onClick={() => onChangeTheme(value)}>
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="mobile-profile-actions">
+          <button type="button" className="primary full" onClick={onEdit}>Edit profile</button>
+          <button type="button" className="mobile-logout-text" onClick={() => setConfirmingLogout(true)}>Log out</button>
+        </div>
       </div>
     </dialog>
   );
 }
 
 function MobileProfileEdit({ profile, onBack, onSave }) {
+  const initialHeightUnit = profile?.heightUnit === "ft / in" ? "ft / in" : "cm";
+  const initialWeightUnit = profile?.weightUnit === "lbs" ? "lbs" : "kg";
+  const cmToFeetInches = (cm) => {
+    const totalInches = Math.round((Number(cm) || 175) / 2.54);
+    return { feet: String(Math.floor(totalInches / 12)), inches: String(totalInches % 12) };
+  };
+  const initialFeetInches = cmToFeetInches(profile?.height || 175);
+  const toDisplayWeight = (kg, unit) => {
+    const num = Number(kg);
+    if (!Number.isFinite(num)) return "";
+    return unit === "lbs" ? String(Math.round(num * KG_TO_LBS * 10) / 10) : String(Math.round(num * 10) / 10);
+  };
+
+  const [heightUnit, setHeightUnit] = useState(initialHeightUnit);
+  const [weightUnit, setWeightUnit] = useState(initialWeightUnit);
   const [draft, setDraft] = useState({
     name: profile?.name || "",
     age: profile?.age || "",
-    height: profile?.height || "",
-    weight: profile?.weight || "",
-    goalW: profile?.goalW || "",
+    heightCm: String(Math.round(Number(profile?.height) || 175)),
+    heightFt: initialFeetInches.feet,
+    heightIn: initialFeetInches.inches,
+    weight: toDisplayWeight(profile?.weight || 70, initialWeightUnit),
+    goalW: toDisplayWeight(profile?.goalW || 75, initialWeightUnit),
     frequency: profile?.frequency || 3,
     gender: profile?.gender || "male",
     objective: profile?.objective || "muscle",
   });
+  const [error, setError] = useState("");
 
-  const update = (key) => (event) => setDraft((value) => ({ ...value, [key]: event.target.value }));
+  const update = (key) => (event) => {
+    setError("");
+    setDraft((value) => ({ ...value, [key]: event.target.value }));
+  };
+
+  const switchHeightUnit = (nextUnit) => {
+    if (nextUnit === heightUnit) return;
+    setError("");
+    if (nextUnit === "ft / in") {
+      const converted = cmToFeetInches(draft.heightCm);
+      setDraft((value) => ({ ...value, heightFt: converted.feet, heightIn: converted.inches }));
+    } else {
+      const cm = Math.round(((Number(draft.heightFt) || 0) * 12 + (Number(draft.heightIn) || 0)) * 2.54);
+      setDraft((value) => ({ ...value, heightCm: String(Math.min(220, Math.max(120, cm))) }));
+    }
+    setHeightUnit(nextUnit);
+  };
+
+  const switchWeightUnit = (nextUnit) => {
+    if (nextUnit === weightUnit) return;
+    setError("");
+    const convert = (val) => {
+      const num = Number(val);
+      if (!Number.isFinite(num) || num <= 0) return val;
+      const converted = nextUnit === "lbs" ? num * KG_TO_LBS : num / KG_TO_LBS;
+      return String(Math.round(converted * 10) / 10);
+    };
+    setDraft((value) => ({ ...value, weight: convert(value.weight), goalW: convert(value.goalW) }));
+    setWeightUnit(nextUnit);
+  };
+
   const save = (event) => {
     event.preventDefault();
     if (!draft.name.trim()) return;
+    const heightCm = heightUnit === "ft / in"
+      ? Math.round(((Number(draft.heightFt) || 0) * 12 + (Number(draft.heightIn) || 0)) * 2.54)
+      : Math.round(Number(draft.heightCm));
+    if (!(heightCm >= 120 && heightCm <= 220)) {
+      setError("Enter a valid height between 120 cm and 220 cm (3'11\" – 7'3\").");
+      return;
+    }
+    const rawWeight = Number(draft.weight);
+    const rawGoalW = Number(draft.goalW);
+    const weight = weightUnit === "lbs" ? Math.round((rawWeight / KG_TO_LBS) * 10) / 10 : rawWeight;
+    const goalW = weightUnit === "lbs" ? Math.round((rawGoalW / KG_TO_LBS) * 10) / 10 : rawGoalW;
+    if (!(weight >= 25 && weight <= 250) || !(goalW >= 25 && goalW <= 250)) {
+      setError("Enter a valid weight and goal weight.");
+      return;
+    }
+    if (draft.objective === "muscle" && goalW < weight) {
+      setError("Goal weight cannot be below your current weight when building muscle.");
+      return;
+    }
+    if (draft.objective === "fat-loss" && goalW >= weight) {
+      setError("Goal weight must be below your current weight for fat loss.");
+      return;
+    }
+    const goal = draft.objective === "fat-loss"
+      ? "lose"
+      : draft.objective === "muscle"
+        ? "gain"
+        : goalW > weight ? "gain" : goalW < weight ? "lose" : "maintain";
     onSave({
       ...profile,
       name: draft.name.trim().split(/\s+/).filter(Boolean).map((part) => `${part.charAt(0).toUpperCase()}${part.slice(1).toLowerCase()}`).join(" "),
       age: Number(draft.age),
-      height: Number(draft.height),
-      weight: Number(draft.weight),
-      goalW: Number(draft.goalW),
+      height: heightCm,
+      heightUnit,
+      weight,
+      goalW,
+      weightUnit,
+      goal,
       frequency: Number(draft.frequency),
       gender: draft.gender,
       objective: draft.objective,
@@ -474,12 +1749,38 @@ function MobileProfileEdit({ profile, onBack, onSave }) {
       </header>
       <form className="mobile-profile-edit-form" onSubmit={save}>
         <p className="mobile-flow-copy">Update your details in one place.</p>
+        {error && <p className="error" role="alert">{error}</p>}
         <label><span>Name</span><input value={draft.name} onChange={update("name")} autoComplete="name" required /></label>
+        <div className="mobile-profile-edit-unit-row">
+          <span>Height</span>
+          <div className="inline-flex rounded-xl border border-[var(--border)] bg-[var(--surface-raised)] p-1" role="group" aria-label="Height unit">
+            {["cm", "ft / in"].map((unit) => (
+              <button type="button" key={unit} aria-pressed={heightUnit === unit} className={`min-h-8 rounded-lg px-3 text-xs font-extrabold ${heightUnit === unit ? "bg-[var(--accent)] text-[var(--accent-ink)]" : "bg-transparent text-[var(--muted)]"}`} onClick={() => switchHeightUnit(unit)}>{unit}</button>
+            ))}
+          </div>
+        </div>
         <div className="mobile-profile-edit-grid">
           <label><span>Age</span><input type="number" min="10" max="90" value={draft.age} onChange={update("age")} /></label>
-          <label><span>Height (cm)</span><input type="number" min="120" max="220" value={draft.height} onChange={update("height")} /></label>
-          <label><span>Weight (kg)</span><input type="number" min="25" max="250" value={draft.weight} onChange={update("weight")} /></label>
-          <label><span>Goal weight (kg)</span><input type="number" min="25" max="250" value={draft.goalW} onChange={update("goalW")} /></label>
+          {heightUnit === "cm" ? (
+            <label><span>Height (cm)</span><input type="number" min="120" max="220" value={draft.heightCm} onChange={update("heightCm")} /></label>
+          ) : (
+            <div className="mobile-height-imperial">
+              <label><span>Height (ft)</span><input type="number" min="3" max="7" value={draft.heightFt} onChange={update("heightFt")} /></label>
+              <label><span>in</span><input type="number" min="0" max="11" value={draft.heightIn} onChange={update("heightIn")} /></label>
+            </div>
+          )}
+        </div>
+        <div className="mobile-profile-edit-unit-row">
+          <span>Weight</span>
+          <div className="inline-flex rounded-xl border border-[var(--border)] bg-[var(--surface-raised)] p-1" role="group" aria-label="Weight unit">
+            {["kg", "lbs"].map((unit) => (
+              <button type="button" key={unit} aria-pressed={weightUnit === unit} className={`min-h-8 rounded-lg px-3 text-xs font-extrabold ${weightUnit === unit ? "bg-[var(--accent)] text-[var(--accent-ink)]" : "bg-transparent text-[var(--muted)]"}`} onClick={() => switchWeightUnit(unit)}>{unit}</button>
+            ))}
+          </div>
+        </div>
+        <div className="mobile-profile-edit-grid">
+          <label><span>Weight ({weightUnit})</span><input type="number" step="0.1" min={weightUnit === "lbs" ? 55 : 25} max={weightUnit === "lbs" ? 550 : 250} value={draft.weight} onChange={update("weight")} /></label>
+          <label><span>Goal weight ({weightUnit})</span><input type="number" step="0.1" min={weightUnit === "lbs" ? 55 : 25} max={weightUnit === "lbs" ? 550 : 250} value={draft.goalW} onChange={update("goalW")} /></label>
         </div>
         <label><span>Training days per week</span><select value={draft.frequency} onChange={update("frequency")}>{[3, 4, 5, 6].map((value) => <option key={value} value={value}>{value} days</option>)}</select></label>
         <label><span>Goal</span><select value={draft.objective} onChange={update("objective")}><option value="muscle">Build muscle</option><option value="fat-loss">Burn fat</option><option value="strength">Get stronger</option><option value="fitness">Improve fitness</option></select></label>
@@ -496,41 +1797,30 @@ export default function App() {
   const [bootStatus, setBootStatus] = useState("Preparing your experience");
   const [planGenerating, setPlanGenerating] = useState(false);
   const [resolvedTheme, setResolvedTheme] = useState("dark");
-  const [isMobile, setIsMobile] = useState(() => window.matchMedia("(max-width: 755px)").matches);
   const [setupOpen, setSetupOpen] = useState(() => Boolean(state.profile && !String(state.profile.name || "").trim()));
-  const [tab, setTab] = useState("today");
-  const [workout, setWorkout] = useState(null);
-  const [activeSession, setActiveSession] = useState(0);
-  const [mobileView, setMobileView] = useState("home");
-  const [mobileSessionIndex, setMobileSessionIndex] = useState(0);
-  const [mobileBodyPart, setMobileBodyPart] = useState(null);
-  const [mobileExerciseIndex, setMobileExerciseIndex] = useState(null);
-  const [mobileSetIndex, setMobileSetIndex] = useState(0);
-  const [mobileTimerRunning, setMobileTimerRunning] = useState(false);
-  const [mobileElapsedSeconds, setMobileElapsedSeconds] = useState(0);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  const [sessionSummary, setSessionSummary] = useState(null);
   const [mobileProfileOpen, setMobileProfileOpen] = useState(false);
   const [mobileProfileEditOpen, setMobileProfileEditOpen] = useState(false);
-  const [editingProfile, setEditingProfile] = useState(false);
-  const [warmupIndex, setWarmupIndex] = useState(0);
-  const [playing, setPlaying] = useState(true);
-  const [slow, setSlow] = useState(false);
-  const [speed, setSpeed] = useState(1);
-  const [loop, setLoop] = useState(true);
-  const [restartKey, setRestartKey] = useState(0);
-  const [musclesVisible, setMusclesVisible] = useState(true);
-  const [cameraView, setCameraView] = useState("front");
-  const [timeline, setTimeline] = useState(0);
-  const [autoRotate, setAutoRotate] = useState(false);
-  const [resetCameraKey, setResetCameraKey] = useState(0);
-  const [timelineSeek, setTimelineSeek] = useState(null);
-  const [selectedMuscle, setSelectedMuscle] = useState(null);
-  const [isolationMode, setIsolationMode] = useState(false);
-  const [labelsVisible, setLabelsVisible] = useState(false);
-  const [explodedView, setExplodedView] = useState(false);
-  const [autoTrack, setAutoTrack] = useState(false);
-  const stageRef = useRef(null);
+  const [leaveConfirmOpen, setLeaveConfirmOpen] = useState(false);
+  const [navDirection, setNavDirection] = useState("forward");
+  const [undoToast, setUndoToast] = useState(null);
+  const undoTimerRef = useRef(null);
   const pageRef = useRef(null);
   const mobileHistoryReady = useRef(false);
+
+  const tab = state.tab || "today";
+  const mobileView = state.mobileView || "home";
+  const activeSession = Number.isInteger(state.activeSession) ? state.activeSession : 0;
+  const mobileSessionIndex = Number.isInteger(state.mobileSessionIndex) ? state.mobileSessionIndex : 0;
+  const mobileBodyPart = state.mobileBodyPartName
+    ? BODY_PARTS.find((part) => part.name === state.mobileBodyPartName) || null
+    : null;
+  const mobileExerciseId = state.mobileExerciseId || null;
+
+  const setTab = useCallback((nextTab) => {
+    setState((value) => (value.tab === nextTab ? value : { ...value, tab: nextTab }));
+  }, []);
 
   useEffect(() => {
     let alive = true;
@@ -551,13 +1841,13 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (!isMobile) return undefined;
-
     const currentLocation = window.location.href;
     if (!mobileHistoryReady.current) {
       const baseState = { ...(window.history.state || {}), trackerApp: true, trackerRoot: true, tab: "today", mobileView: "home" };
       window.history.replaceState(baseState, "", currentLocation);
-      window.history.pushState({ trackerApp: true, tab, mobileView }, "", currentLocation);
+      if (tab !== "today" || mobileView !== "home") {
+        window.history.pushState({ trackerApp: true, tab, mobileView }, "", currentLocation);
+      }
       mobileHistoryReady.current = true;
     }
 
@@ -565,40 +1855,43 @@ export default function App() {
       const nextState = event.state;
       if (!nextState?.trackerApp) {
         window.history.pushState({ trackerApp: true, tab: "today", mobileView: "home" }, "", currentLocation);
-        setTab("today");
-        setMobileView("home");
+        setState((value) => ({ ...value, tab: "today", mobileView: "home", timerStartedAt: null }));
         setMobileProfileOpen(false);
         return;
       }
       if (nextState.trackerRoot) {
         window.history.pushState({ trackerApp: true, tab: "today", mobileView: "home" }, "", currentLocation);
-        setTab("today");
-        setMobileView("home");
+        setState((value) => ({ ...value, tab: "today", mobileView: "home", timerStartedAt: null }));
       } else {
-        setTab(nextState.tab || "today");
-        setMobileView(nextState.mobileView || "home");
+        setState((value) => ({
+          ...value,
+          tab: nextState.tab || "today",
+          mobileView: nextState.mobileView || "home",
+          timerStartedAt: null,
+        }));
         setMobileProfileOpen(false);
       }
     };
 
     window.addEventListener("popstate", handleBack);
     return () => window.removeEventListener("popstate", handleBack);
-  }, [isMobile]);
-
-  useEffect(() => {
-    if (!isMobile || !mobileHistoryReady.current) return;
-    const current = window.history.state;
-    if (current?.trackerApp && !current.trackerRoot && current.tab === tab && current.mobileView === mobileView) return;
-    window.history.pushState({ trackerApp: true, tab, mobileView }, "", window.location.href);
-  }, [isMobile, tab, mobileView]);
-
-  useEffect(() => {
-    const media = window.matchMedia("(max-width: 755px)");
-    const applyViewport = () => setIsMobile(media.matches);
-    applyViewport();
-    media.addEventListener("change", applyViewport);
-    return () => media.removeEventListener("change", applyViewport);
   }, []);
+
+  useEffect(() => {
+    if (!mobileHistoryReady.current) return;
+    const current = window.history.state;
+    if (tab === "today" && mobileView === "home") {
+      if (current?.trackerRoot) return;
+      window.history.replaceState({ trackerApp: true, trackerRoot: true, tab: "today", mobileView: "home" }, "", window.location.href);
+      return;
+    }
+    if (current?.trackerApp && current.tab === tab && current.mobileView === mobileView) return;
+    if (current?.trackerApp && current.tab === tab && current.mobileView !== "home" && mobileView !== "home") {
+      window.history.replaceState({ trackerApp: true, tab, mobileView }, "", window.location.href);
+      return;
+    }
+    window.history.pushState({ trackerApp: true, tab, mobileView }, "", window.location.href);
+  }, [tab, mobileView]);
 
   useEffect(() => {
     const media = window.matchMedia("(prefers-color-scheme: dark)");
@@ -624,109 +1917,324 @@ export default function App() {
   }, [state]);
 
   useEffect(() => {
-    if (!isMobile || mobileView !== "exercise" || !mobileTimerRunning) return undefined;
-    const timer = window.setInterval(() => setMobileElapsedSeconds((value) => value + 1), 1000);
-    return () => window.clearInterval(timer);
-  }, [isMobile, mobileView, mobileTimerRunning]);
+    if (!state.start && !state.timerStartedAt && !state.restEndsAt) return undefined;
+    const syncClock = () => setNowMs(Date.now());
+    syncClock();
+    const intervalMs = state.timerStartedAt || state.restEndsAt ? 500 : 1000;
+    const timer = window.setInterval(syncClock, intervalMs);
+    const onResumeVisibility = () => {
+      if (document.visibilityState !== "hidden") syncClock();
+    };
+    window.addEventListener("focus", syncClock);
+    document.addEventListener("visibilitychange", onResumeVisibility);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("focus", syncClock);
+      document.removeEventListener("visibilitychange", onResumeVisibility);
+    };
+  }, [state.start, state.timerStartedAt, state.restEndsAt]);
+
+  useEffect(() => {
+    const pauseActiveHold = () => {
+      setState((value) => {
+        if (!value.timerStartedAt) return value;
+        const currentEx = value.mobileExerciseId
+          ? EXERCISES.find((item) => item.id === value.mobileExerciseId)
+          : null;
+        if (!isTimedExercise(currentEx)) return value;
+        const elapsedNow = (value.timerBase || 0)
+          + Math.max(0, Math.floor((Date.now() - value.timerStartedAt) / 1000));
+        return { ...value, timerBase: elapsedNow, timerStartedAt: null };
+      });
+    };
+    const handleVisibility = () => {
+      if (document.visibilityState === "hidden") pauseActiveHold();
+    };
+    document.addEventListener("visibilitychange", handleVisibility);
+    return () => document.removeEventListener("visibilitychange", handleVisibility);
+  }, []);
+
+  useEffect(() => () => {
+    if (undoTimerRef.current) window.clearTimeout(undoTimerRef.current);
+  }, []);
 
   useEffect(() => {
     if (pageRef.current) gsap.fromTo(pageRef.current, { opacity: 0, y: 8 }, { opacity: 1, y: 0, duration: 0.35, ease: "power2.out" });
-  }, [tab, workout]);
+  }, [tab]);
 
-  useEffect(() => {
-    setSelectedMuscle(null);
-    setTimelineSeek(null);
-  }, [workout]);
+  const mobileTimerRunning = Boolean(state.timerStartedAt);
+  const mobileElapsedSeconds = (state.timerBase || 0)
+    + (state.timerStartedAt ? Math.max(0, Math.floor((nowMs - state.timerStartedAt) / 1000)) : 0);
+  const restSeconds = state.restEndsAt ? Math.max(0, Math.ceil((state.restEndsAt - nowMs) / 1000)) : 0;
 
   const sessionTarget = Math.min(6, Math.max(3, Number(state.profile?.frequency) || 3));
   const planWeek = getWeekNumber(state.profile?.planStartedAt || state.log[0]?.d || Date.now());
   const weekStart = startOfWeek(new Date());
   const currentWeekLogs = state.log.filter((entry) => new Date(entry.d) >= weekStart);
+  const nextOpenSession = Array.from({ length: sessionTarget }, (_, index) => index)
+    .find((index) => !currentWeekLogs.some((entry) => entry.session === index)) ?? 0;
   const historyEntries = [...state.log].sort((a, b) => new Date(b.d) - new Date(a.d));
-
-  const startSession = (sessionIndex) => {
-    setActiveSession(sessionIndex);
-    setState((value) => ({ ...value, start: value.start || Date.now(), done: value.done || 0 }));
-  };
+  const planExercises = buildExercisesForIds(
+    getSessionPlanIds(state, mobileSessionIndex),
+    state.planOverrides,
+    state.exerciseLevels,
+  );
 
   const openMobileSession = (sessionIndex) => {
-    startSession(sessionIndex);
-    setMobileSessionIndex(sessionIndex);
-    setMobileBodyPart(null);
-    setMobileTimerRunning(false);
-    setMobileView("exercise-list");
+    setState((value) => ({
+      ...value,
+      start: value.start || Date.now(),
+      done: value.done || 0,
+      tab: "today",
+      activeSession: sessionIndex,
+      mobileSessionIndex: sessionIndex,
+      mobileBodyPartName: null,
+      mobileExerciseId: null,
+      workoutHistory: [{ mobileView: "home", mobileExerciseId: null }],
+      timerBase: 0,
+      timerStartedAt: null,
+      mobileView: "exercise-list",
+    }));
   };
 
   const openMobileBodyPart = (part) => {
-    startSession(activeSession);
-    setMobileSessionIndex(activeSession);
-    setMobileBodyPart(part);
-    setMobileTimerRunning(false);
-    setMobileView("exercise-list");
+    const targetSession = state.start ? activeSession : nextOpenSession;
+    setState((value) => ({
+      ...value,
+      start: value.start || Date.now(),
+      done: value.done || 0,
+      tab: "today",
+      activeSession: targetSession,
+      mobileSessionIndex: targetSession,
+      mobileBodyPartName: part.name,
+      mobileExerciseId: null,
+      workoutHistory: [{ mobileView: "home", mobileExerciseId: null }],
+      timerBase: 0,
+      timerStartedAt: null,
+      mobileView: "exercise-list",
+    }));
   };
 
-  const openMobileExercise = (exerciseIndex) => {
-    const nextSet = [0, 1, 2].find((index) => !state.sets[`${exerciseIndex}-${index}`]);
-    setMobileExerciseIndex(exerciseIndex);
-    setMobileSetIndex(nextSet ?? 3);
-    setMobileElapsedSeconds(0);
-    setMobileTimerRunning(false);
-    setMobileView("exercise");
+  const resumeMobileWorkout = () => {
+    setState((value) => ({
+      ...value,
+      tab: "today",
+      mobileView: value.mobileExerciseId ? "exercise" : "exercise-list",
+      workoutHistory: value.workoutHistory?.length
+        ? value.workoutHistory
+        : [{ mobileView: "home", mobileExerciseId: null }],
+    }));
   };
 
-  const toggleSet = (exerciseIndex, setIndex) => {
-    const key = `${exerciseIndex}-${setIndex}`;
+  const openMobileExercise = (exerciseId) => {
+    setNavDirection("forward");
     setState((value) => {
-      const sets = { ...value.sets };
-      if (sets[key]) delete sets[key]; else sets[key] = 1;
-      return { ...value, sets };
+      const history = Array.isArray(value.workoutHistory) && value.workoutHistory.length
+        ? [...value.workoutHistory]
+        : [{ mobileView: "home", mobileExerciseId: null }];
+      if (value.mobileView === "exercise" && value.mobileExerciseId && value.mobileExerciseId !== exerciseId) {
+        history.push({ mobileView: "exercise", mobileExerciseId: value.mobileExerciseId });
+      } else if (value.mobileView !== "exercise") {
+        history.push({ mobileView: "exercise-list", mobileExerciseId: null });
+      }
+      return {
+        ...value,
+        mobileExerciseId: exerciseId,
+        mobileView: "exercise",
+        workoutHistory: history.slice(-24),
+        ...(value.mobileExerciseId !== exerciseId
+          ? { timerBase: 0, timerStartedAt: null, restEndsAt: null, restPendingFor: null }
+          : { timerStartedAt: null }),
+      };
     });
   };
 
-  const completeMobileSet = () => {
-    if (mobileExerciseIndex === null || mobileSetIndex >= 3) return;
-    toggleSet(mobileExerciseIndex, mobileSetIndex);
-    setMobileTimerRunning(false);
-    setMobileElapsedSeconds(0);
-    setMobileSetIndex((value) => value + 1);
+  const rawActiveExercise = mobileExerciseId ? EXERCISES.find((item) => item.id === mobileExerciseId) : null;
+  const activeExercise = rawActiveExercise ? applyPlanOverride(rawActiveExercise, state.planOverrides, state.exerciseLevels) : null;
+  const activeTotalSets = activeExercise?.setsCount || 3;
+  const activeSetIndex = activeExercise
+    ? (Array.from({ length: activeTotalSets }, (_, index) => index).find((index) => !state.sets[`${activeExercise.id}-${index}`]) ?? activeTotalSets)
+    : 0;
+
+  const completeMobileSet = (repsValue) => {
+    if (!activeExercise || activeSetIndex >= activeTotalSets) return;
+    const key = `${activeExercise.id}-${activeSetIndex}`;
+    const loggedSetNumber = activeSetIndex + 1;
+    const nextSet = activeSetIndex + 1;
+    const sessionExercises = (mobileBodyPart ? exercisesForBodyPart(mobileBodyPart) : planExercises)
+      .map((item) => applyPlanOverride(item, state.planOverrides, state.exerciseLevels));
+    const restSec = activeExercise.restSeconds || 90;
+    const restMs = restSec * 1000;
+    let shouldStartRest = false;
+    setState((value) => {
+      const nextSets = { ...(value.sets || {}), [key]: repsValue };
+      const isExDone = (item) => {
+        const count = item.setsCount || 3;
+        return Array.from({ length: count }, (_, idx) => idx).every((idx) => Number(nextSets[`${item.id}-${idx}`]) > 0);
+      };
+      const hasNextExercise = sessionExercises.some((item) => item.id !== activeExercise.id && !isExDone(item));
+      shouldStartRest = nextSet < activeTotalSets || hasNextExercise;
+      return {
+        ...value,
+        start: value.start || Date.now(),
+        sets: nextSets,
+        timerBase: 0,
+        timerStartedAt: null,
+        restTotalSeconds: restSec,
+        restEndsAt: shouldStartRest ? Date.now() + restMs : null,
+        restPendingFor: shouldStartRest ? { exerciseId: activeExercise.id, setIndex: nextSet } : null,
+      };
+    });
+    setNowMs(Date.now());
+    setUndoToast({ key, label: `Logged Set ${loggedSetNumber} (${repsValue})` });
+    if (undoTimerRef.current) window.clearTimeout(undoTimerRef.current);
+    undoTimerRef.current = window.setTimeout(() => setUndoToast(null), 5000);
+  };
+
+  const undoLastSet = () => {
+    if (!undoToast?.key) return;
+    const targetKey = undoToast.key;
+    if (undoTimerRef.current) window.clearTimeout(undoTimerRef.current);
+    setUndoToast(null);
+    setState((value) => {
+      const nextSets = { ...(value.sets || {}) };
+      delete nextSets[targetKey];
+      return {
+        ...value,
+        sets: nextSets,
+        restEndsAt: null,
+        restPendingFor: null,
+      };
+    });
+  };
+
+  const discardSession = () => {
+    setLeaveConfirmOpen(false);
+    setUndoToast(null);
+    setState((value) => ({
+      ...value,
+      start: null,
+      sets: {},
+      effort: {},
+      sd: {},
+      mobileView: "home",
+      mobileBodyPartName: null,
+      mobileExerciseId: null,
+      workoutHistory: [],
+      timerBase: 0,
+      timerStartedAt: null,
+      restEndsAt: null,
+      restPendingFor: null,
+    }));
   };
 
   const finishSession = () => {
+    setLeaveConfirmOpen(false);
+    setUndoToast(null);
     if (!Object.keys(state.sets).length) {
-      setState((value) => ({ ...value, start: null }));
-      if (isMobile) {
-        setMobileView("home");
-        setMobileBodyPart(null);
-        setMobileExerciseIndex(null);
-        setMobileTimerRunning(false);
-        setMobileElapsedSeconds(0);
-      }
+      discardSession();
       return;
     }
 
-    setState((value) => {
-      const completedSets = Object.keys(value.sets).length;
-      const completedAt = Date.now();
-      const exerciseIndexes = [...new Set(Object.keys(value.sets).map((key) => Number(key.split("-")[0])))];
-      const muscles = [...new Set(exerciseIndexes.flatMap((index) => EXERCISES[index]?.muscles || []))];
-      const entry = {
-        d: completedAt,
-        w: getWeekNumber(value.profile?.planStartedAt || value.log[0]?.d || completedAt),
-        session: activeSession,
-        dur: value.start ? completedAt - value.start : 0,
-        sets: completedSets,
-        reps: completedSets * 8,
-        exercises: exerciseIndexes,
-        muscles,
-      };
-      return { ...value, log: [...value.log, entry], hist: [...value.hist, { d: completedAt, n: completedSets, ra: 1, rir: 2, ex: exerciseIndexes }], start: null, sets: {}, sd: {}, done: Math.min(sessionTarget, value.done + 1) };
+    const completedSets = Object.keys(state.sets).length;
+    const totalReps = Object.values(state.sets).reduce((sum, val) => sum + (Number(val) || 0), 0);
+    const completedAt = Date.now();
+    const durationMs = state.start ? completedAt - state.start : 0;
+    const exerciseIds = [...new Set(Object.keys(state.sets).map((key) => key.replace(/-\d+$/, "")))];
+    const muscles = [...new Set(exerciseIds.flatMap((id) => EXERCISES.find((exercise) => exercise.id === id)?.muscles || []))];
+    const exerciseSets = {};
+    const prs = [];
+    const progressionSuggestions = [];
+
+    exerciseIds.forEach((id) => {
+      const rawExercise = EXERCISES.find((item) => item.id === id);
+      const exercise = applyPlanOverride(rawExercise, state.planOverrides, state.exerciseLevels);
+      const count = exercise?.setsCount || 3;
+      const loggedVals = Array.from({ length: count }, (_, idx) => Number(state.sets[`${id}-${idx}`]))
+        .filter((val) => val > 0);
+      exerciseSets[id] = loggedVals;
+
+      if (loggedVals.length > 0 && rawExercise) {
+        const bestToday = Math.max(...loggedVals);
+        const priorBest = state.log.reduce((maxVal, entry) => {
+          const histSets = entry.exerciseSets?.[id];
+          if (!Array.isArray(histSets) || !histSets.length) return maxVal;
+          return Math.max(maxVal, ...histSets.map((v) => Number(v) || 0));
+        }, 0);
+        if (state.log.length > 0 && bestToday > priorBest) {
+          prs.push(`${rawExercise.name}: ${bestToday}${isTimedExercise(exercise) ? "s" : " reps"}`);
+        }
+
+        const upperTarget = parseUpperTargetReps(exercise.target);
+        if (
+          loggedVals.length >= count
+          && loggedVals.every((val) => val >= upperTarget)
+          && exercise.variant?.hasHarder
+          && exercise.variant.nextHarder
+        ) {
+          progressionSuggestions.push({
+            exerciseId: id,
+            name: rawExercise.name,
+            nextLevel: exercise.variant.level + 1,
+            nextVariation: exercise.variant.nextHarder.variation,
+            nextTarget: exercise.variant.nextHarder.target,
+          });
+        }
+      }
     });
-    setWorkout(null);
-    setMobileTimerRunning(false);
-    setMobileElapsedSeconds(0);
-    setMobileBodyPart(null);
-    setMobileExerciseIndex(null);
-    setMobileView("home");
+
+    const hitAllTargets = exerciseIds.length > 0 && exerciseIds.every((id) => {
+      const rawExercise = EXERCISES.find((item) => item.id === id);
+      const exercise = applyPlanOverride(rawExercise, state.planOverrides, state.exerciseLevels);
+      const upperTarget = parseUpperTargetReps(exercise?.target);
+      const count = exercise?.setsCount || 3;
+      return Array.from({ length: count }, (_, idx) => idx).every((idx) => Number(state.sets[`${id}-${idx}`]) >= upperTarget);
+    });
+    const canAdvance = hitAllTargets && state.track !== "D";
+    const entry = {
+      id: globalThis.crypto?.randomUUID?.() || `${completedAt}-${Math.random().toString(36).slice(2, 8)}`,
+      d: completedAt,
+      w: getWeekNumber(state.profile?.planStartedAt || state.log[0]?.d || completedAt),
+      session: activeSession,
+      dur: durationMs,
+      sets: completedSets,
+      reps: totalReps,
+      exercises: exerciseIds,
+      exerciseSets,
+      effort: { ...(state.effort || {}) },
+      muscles,
+    };
+    const nextLog = [...state.log, entry];
+    setState((value) => ({
+      ...value,
+      log: nextLog,
+      hist: [...value.hist, { d: completedAt, n: completedSets, ex: exerciseIds }],
+      progressionReady: canAdvance ? true : value.progressionReady,
+      start: null,
+      sets: {},
+      effort: {},
+      sd: {},
+      done: Math.min(sessionTarget, value.done + 1),
+      mobileView: "home",
+      mobileBodyPartName: null,
+      mobileExerciseId: null,
+      workoutHistory: [],
+      timerBase: 0,
+      timerStartedAt: null,
+      restEndsAt: null,
+      restPendingFor: null,
+    }));
+    setSessionSummary({
+      sessionNumber: activeSession + 1,
+      sets: completedSets,
+      reps: totalReps,
+      durationSeconds: Math.round(durationMs / 1000),
+      muscles,
+      prs,
+      progressionSuggestions,
+      streak: getWeeklyStreak(nextLog),
+      canAdvance,
+    });
   };
 
   const logout = () => {
@@ -734,19 +2242,8 @@ export default function App() {
     localStorage.removeItem(LEGACY_STORAGE_KEY);
     setState(defaultState);
     setSetupOpen(false);
-    setTab("today");
-    setWorkout(null);
-    setActiveSession(0);
-    setMobileView("home");
-    setMobileBodyPart(null);
-    setMobileExerciseIndex(null);
-    setMobileTimerRunning(false);
-    setMobileElapsedSeconds(0);
+    setSessionSummary(null);
     setMobileProfileOpen(false);
-  };
-  const openProfileFromNav = () => {
-    setTab("today");
-    setMobileProfileOpen(true);
   };
 
   const finishPlanGeneration = useCallback(() => setPlanGenerating(false), []);
@@ -757,26 +2254,12 @@ export default function App() {
   if (setupOpen) return <ProfileSetup
     state={state}
     setState={setState}
-    nameOnly={editingProfile || Boolean(state.profile && !String(state.profile.name || "").trim())}
-    onCancel={() => { setSetupOpen(false); setEditingProfile(false); }}
-    onComplete={() => { setSetupOpen(false); setEditingProfile(false); }}
+    nameOnly={Boolean(state.profile && !String(state.profile.name || "").trim())}
+    onCancel={() => setSetupOpen(false)}
+    onComplete={() => setSetupOpen(false)}
   />;
 
-  if (isMobile && tab === "today" && mobileView === "exercise-list") {
-    const exercises = mobileBodyPart
-      ? exercisesForBodyPart(mobileBodyPart)
-      : EXERCISES.map((exercise, index) => ({ exercise, index }));
-    return <MobileSessionExercises
-      title={mobileBodyPart ? mobileBodyPart.name : `Session ${mobileSessionIndex + 1}`}
-      subtitle={mobileBodyPart ? "Body part exercises" : `Week ${planWeek} · ${LEVEL_NAMES[state.track]} plan`}
-      exercises={exercises}
-      onBack={() => { setMobileTimerRunning(false); setMobileView("home"); setMobileBodyPart(null); }}
-      onOpenExercise={openMobileExercise}
-      onFinish={finishSession}
-    />;
-  }
-
-  if (isMobile && tab === "today" && mobileProfileEditOpen) {
+  if (mobileProfileEditOpen) {
     return <MobileProfileEdit
       profile={state.profile}
       onBack={() => setMobileProfileEditOpen(false)}
@@ -784,311 +2267,303 @@ export default function App() {
     />;
   }
 
-  if (isMobile && tab === "today" && mobileView === "exercise" && mobileExerciseIndex !== null) {
-    return <MobileExercisePlayer
-      exercise={EXERCISES[mobileExerciseIndex]}
-      exerciseIndex={mobileExerciseIndex}
-      sessionNumber={mobileSessionIndex + 1}
-      theme={resolvedTheme}
-      running={mobileTimerRunning}
-      elapsed={mobileElapsedSeconds}
-      setIndex={mobileSetIndex}
-      sets={state.sets}
-      onBack={() => { setMobileTimerRunning(false); setMobileElapsedSeconds(0); setMobileView("exercise-list"); }}
-      onToggleTimer={() => setMobileTimerRunning((value) => !value)}
-      onResetTimer={() => { setMobileTimerRunning(false); setMobileElapsedSeconds(0); }}
-      onCompleteSet={completeMobileSet}
-      onTimeline={setTimeline}
+  if (sessionSummary) {
+    return <MobileWorkoutSummary
+      summary={sessionSummary}
+      currentTrack={state.track}
+      onUpgradeTrack={(nextTrack) => setState((value) => ({ ...value, track: nextTrack, progressionReady: false }))}
+      onApplyExerciseProgression={(exerciseId, nextLevel) => setState((value) => ({
+        ...value,
+        exerciseLevels: { ...(value.exerciseLevels || {}), [exerciseId]: nextLevel },
+      }))}
+      onDone={() => setSessionSummary(null)}
+      onViewProgress={() => { setSessionSummary(null); setTab("progress"); }}
     />;
   }
 
-  if (isMobile && tab === "today") {
+  const activeLoggedSetsCount = Object.values(state.sets || {}).filter((val) => Number(val) > 0).length;
+  const hasActiveWorkout = Boolean(state.start || activeLoggedSetsCount > 0);
+  const leaveDialog = (
+    <LeaveSessionDialog
+      open={leaveConfirmOpen}
+      loggedSetsCount={activeLoggedSetsCount}
+      onKeepTraining={() => setLeaveConfirmOpen(false)}
+      onSaveAndPause={() => {
+        setLeaveConfirmOpen(false);
+        setState((value) => {
+          const pausedElapsed = (value.timerBase || 0)
+            + (value.timerStartedAt ? Math.max(0, Math.floor((Date.now() - value.timerStartedAt) / 1000)) : 0);
+          return {
+            ...value,
+            mobileView: "home",
+            timerBase: pausedElapsed,
+            timerStartedAt: null,
+          };
+        });
+      }}
+      onDiscard={discardSession}
+    />
+  );
+
+  if (tab === "today" && mobileView === "exercise-list") {
+    const exercises = mobileBodyPart
+      ? exercisesForBodyPart(mobileBodyPart).map((exercise) => applyPlanOverride(exercise, state.planOverrides, state.exerciseLevels))
+      : planExercises;
     return <>
-      <MobileTrainDashboard
-        state={state}
-        log={state.log}
-        target={sessionTarget}
-        weekNumber={planWeek}
-        activeSession={activeSession}
-        onOpenProfile={() => setMobileProfileOpen(true)}
-        onOpenSession={openMobileSession}
-        onOpenBodyPart={openMobileBodyPart}
-        onManagePlan={() => setTab("plan")}
+      <MobileSessionExercises
+        title={mobileBodyPart ? mobileBodyPart.name : `Session ${mobileSessionIndex + 1}`}
+        subtitle={mobileBodyPart ? "Body part exercises" : `Week ${planWeek} · ${LEVEL_NAMES[state.track]} plan`}
+        exercises={exercises}
+        sets={state.sets}
+        onBack={() => setState((value) => ({
+          ...value,
+          mobileView: "home",
+          mobileBodyPartName: null,
+          timerStartedAt: null,
+        }))}
+        onOpenExercise={openMobileExercise}
+        onFinish={() => {
+          if (activeLoggedSetsCount > 0) finishSession();
+          else if (state.start) setLeaveConfirmOpen(true);
+          else discardSession();
+        }}
       />
-      <Nav tab={tab} setTab={setTab} />
-      <MobileProfileDialog
-        open={mobileProfileOpen}
-        profile={state.profile}
-        onClose={() => setMobileProfileOpen(false)}
-        onEdit={() => { setMobileProfileOpen(false); setMobileProfileEditOpen(true); }}
-        onLogout={logout}
-      />
+      {leaveDialog}
     </>;
   }
 
-  if (isMobile && tab === "plan" && !mobileProfileEditOpen) {
+  if (tab === "today" && mobileView === "exercise" && activeExercise) {
+    const sessionExercises = mobileBodyPart
+      ? exercisesForBodyPart(mobileBodyPart).map((exercise) => applyPlanOverride(exercise, state.planOverrides, state.exerciseLevels))
+      : planExercises;
+    const currentIndex = sessionExercises.findIndex((item) => item.id === activeExercise.id);
+    const isExerciseComplete = (item) => {
+      const count = item.setsCount || 3;
+      return Array.from({ length: count }, (_, idx) => idx).every((idx) => Boolean(state.sets[`${item.id}-${idx}`]));
+    };
+    const nextExercise =
+      sessionExercises.slice(currentIndex + 1).find((item) => !isExerciseComplete(item))
+      || sessionExercises.slice(0, Math.max(0, currentIndex)).find((item) => !isExerciseComplete(item))
+      || null;
+
+    const previousStep = state.workoutHistory?.[state.workoutHistory.length - 1];
+    const previousExerciseName = previousStep?.mobileView === "exercise" && previousStep.mobileExerciseId
+      ? EXERCISES.find((item) => item.id === previousStep.mobileExerciseId)?.name
+      : null;
+    const backLabel = previousExerciseName
+      ? `Back to ${previousExerciseName}`
+      : previousStep?.mobileView === "home"
+        ? "Back to Train"
+        : "Back to exercises";
+
+    const sessionTotalSets = sessionExercises.reduce((total, item) => total + (item.setsCount || 3), 0);
+    const sessionLoggedSets = sessionExercises.reduce((total, item) => {
+      const count = item.setsCount || 3;
+      return total + Array.from({ length: count }, (_, idx) => idx).filter((idx) => Number(state.sets[`${item.id}-${idx}`]) > 0).length;
+    }, 0);
+    const lastTimeEntry = [...state.log]
+      .sort((a, b) => b.d - a.d)
+      .find((entry) => Array.isArray(entry.exerciseSets?.[activeExercise.id]) && entry.exerciseSets[activeExercise.id].length > 0);
+    const lastTimeSets = lastTimeEntry?.exerciseSets?.[activeExercise.id] || [];
+    const restActiveForThis = Boolean(
+      (state.restEndsAt && state.restEndsAt > nowMs)
+      || (state.restPendingFor?.exerciseId === activeExercise.id),
+    );
+
+    return <>
+      <MobileExercisePlayer
+        exercise={activeExercise}
+        exerciseNumber={currentIndex >= 0 ? currentIndex + 1 : 1}
+        totalExercises={sessionExercises.length}
+        sessionLoggedSets={sessionLoggedSets}
+        sessionTotalSets={sessionTotalSets}
+        lastTimeSets={lastTimeSets}
+        theme={resolvedTheme}
+        running={mobileTimerRunning}
+        elapsed={mobileElapsedSeconds}
+        restSeconds={restSeconds}
+        restTotalSeconds={state.restTotalSeconds || activeExercise.restSeconds || 90}
+        restActiveForThis={restActiveForThis}
+        setIndex={activeSetIndex}
+        sets={state.sets}
+        effortRating={state.effort?.[activeExercise.id] || null}
+        nextExercise={nextExercise}
+        backLabel={backLabel}
+        navDirection={navDirection}
+        undoToast={undoToast}
+        onBack={() => {
+          setNavDirection("back");
+          setState((value) => {
+            const pausedElapsed = (value.timerBase || 0)
+              + (value.timerStartedAt ? Math.max(0, Math.floor((Date.now() - value.timerStartedAt) / 1000)) : 0);
+            const history = Array.isArray(value.workoutHistory) ? [...value.workoutHistory] : [];
+            const target = history.pop() || { mobileView: "exercise-list", mobileExerciseId: null };
+            const nextView = target.mobileView || "exercise-list";
+            const nextExerciseId = nextView === "exercise" ? target.mobileExerciseId : value.mobileExerciseId;
+            const changingExercise = nextView === "exercise" && nextExerciseId !== value.mobileExerciseId;
+            return {
+              ...value,
+              mobileView: nextView,
+              mobileExerciseId: nextView === "home" ? value.mobileExerciseId : nextExerciseId,
+              workoutHistory: history,
+              timerBase: changingExercise ? 0 : pausedElapsed,
+              timerStartedAt: null,
+              ...(changingExercise ? { restEndsAt: null, restPendingFor: null } : {}),
+            };
+          });
+        }}
+        onExitSession={() => {
+          if (activeLoggedSetsCount > 0 || state.start) setLeaveConfirmOpen(true);
+          else discardSession();
+        }}
+        onNextExercise={openMobileExercise}
+        onFinishWorkout={finishSession}
+        onToggleTimer={() => {
+          setNowMs(Date.now());
+          setState((value) => {
+            if (value.timerStartedAt) {
+              const elapsedNow = (value.timerBase || 0) + Math.max(0, Math.floor((Date.now() - value.timerStartedAt) / 1000));
+              return { ...value, timerBase: elapsedNow, timerStartedAt: null };
+            }
+            return { ...value, timerStartedAt: Date.now(), restEndsAt: null, restPendingFor: null };
+          });
+        }}
+        onResetTimer={() => setState((value) => ({ ...value, timerBase: 0, timerStartedAt: null }))}
+        onCompleteSet={completeMobileSet}
+        onUndoLastSet={undoLastSet}
+        onRateEffort={(exerciseId, rating) => setState((value) => ({
+          ...value,
+          effort: { ...(value.effort || {}), [exerciseId]: rating },
+        }))}
+        onChangeLevel={(exerciseId, nextLevel) => setState((value) => ({
+          ...value,
+          exerciseLevels: { ...(value.exerciseLevels || {}), [exerciseId]: nextLevel },
+        }))}
+        onAdjustRest={(delta) => {
+          setNowMs(Date.now());
+          setState((value) => {
+            const base = value.restEndsAt && value.restEndsAt > Date.now() ? value.restEndsAt : Date.now();
+            const nextEnd = base + delta * 1000;
+            const prevTotal = value.restTotalSeconds || activeExercise.restSeconds || 90;
+            const nextTotal = Math.max(15, prevTotal + (delta > 0 ? delta : 0));
+            return {
+              ...value,
+              restTotalSeconds: nextTotal,
+              restEndsAt: nextEnd > Date.now() ? nextEnd : Date.now(),
+            };
+          });
+        }}
+        onSkipRest={() => setState((value) => ({ ...value, restEndsAt: null, restPendingFor: null }))}
+      />
+      {leaveDialog}
+    </>;
+  }
+
+  const displaySession = state.start ? activeSession : nextOpenSession;
+  const profileDialog = (
+    <MobileProfileDialog
+      open={mobileProfileOpen}
+      profile={state.profile}
+      theme={state.theme}
+      onChangeTheme={(theme) => setState((item) => ({ ...item, theme }))}
+      onClose={() => setMobileProfileOpen(false)}
+      onEdit={() => { setMobileProfileOpen(false); setMobileProfileEditOpen(true); }}
+      onLogout={logout}
+    />
+  );
+
+  if (tab === "today") {
+    return <>
+      <MobileTrainDashboard
+        state={state}
+        nowMs={nowMs}
+        log={state.log}
+        target={sessionTarget}
+        weekNumber={planWeek}
+        activeSession={displaySession}
+        planCount={planExercises.length}
+        onOpenProfile={() => setMobileProfileOpen(true)}
+        onOpenSession={openMobileSession}
+        onResumeWorkout={resumeMobileWorkout}
+        onOpenBodyPart={openMobileBodyPart}
+        onManagePlan={() => setTab("plan")}
+      />
+      <Nav tab={tab} setTab={setTab} hasActiveWorkout={hasActiveWorkout} />
+      {profileDialog}
+    </>;
+  }
+
+  if (tab === "plan") {
     return <>
       <MobilePlan
         state={state}
         target={sessionTarget}
         currentWeekLogs={currentWeekLogs}
-        activeSession={activeSession}
+        activeSession={displaySession}
         onOpenProfile={() => setMobileProfileOpen(true)}
-        onStartWorkout={() => { setTab("today"); openMobileSession(activeSession); }}
+        onStartSession={openMobileSession}
+        onResumeWorkout={resumeMobileWorkout}
+        onChangeSessionPlan={(sessionIndex, nextIds) => setState((item) => ({
+          ...item,
+          ...(sessionIndex === 0 ? { planIds: nextIds } : {}),
+          sessionPlans: { ...(item.sessionPlans || {}), [sessionIndex]: nextIds },
+        }))}
+        onUpdateOverride={(exerciseId, patch) => setState((item) => ({
+          ...item,
+          planOverrides: { ...(item.planOverrides || {}), [exerciseId]: patch },
+        }))}
+        onChangeLevel={(exerciseId, nextLevel) => setState((item) => ({
+          ...item,
+          exerciseLevels: { ...(item.exerciseLevels || {}), [exerciseId]: nextLevel },
+        }))}
+        onUpgradeTrack={(nextTrack) => setState((item) => ({ ...item, track: nextTrack, progressionReady: false }))}
       />
-      <Nav tab={tab} setTab={setTab} />
-      <MobileProfileDialog
-        open={mobileProfileOpen}
-        profile={state.profile}
-        onClose={() => setMobileProfileOpen(false)}
-        onEdit={() => { setMobileProfileOpen(false); setMobileProfileEditOpen(true); }}
-        onLogout={logout}
-      />
+      <Nav tab={tab} setTab={setTab} hasActiveWorkout={hasActiveWorkout} />
+      {profileDialog}
     </>;
-  }
-
-  if (workout !== null) {
-    const exercise = workout === -1 ? null : EXERCISES[workout];
-    return (
-      <main className="workout-shell" ref={pageRef}>
-        <header className="workout-header">
-          <button className="icon-button" aria-label="Back" onClick={() => setWorkout(null)}><Icon name="left" size={24} /></button>
-          <b>Session in progress</b>
-          <button className="text-button" onClick={finishSession}>Finish</button>
-        </header>
-        <div className="workout-tabs">
-          <button className={workout === -1 ? "on" : ""} onClick={() => setWorkout(-1)}>Warm-up</button>
-          {EXERCISES.map((item, index) => <button key={item.name} className={workout === index ? "on" : ""} onClick={() => setWorkout(index)}>{item.name.split(" ")[0]}</button>)}
-        </div>
-        <div className="workout-layout">
-          <section className="demo-panel">
-            <h2>{workout === -1 ? "Warm-up" : `${exercise.name} · demo`}</h2>
-            <div className="stage" ref={stageRef}>
-              <Suspense fallback={<div className="stage-loading">Loading 3D scene...</div>}>
-                {workout === -1 ? <ExerciseScene exercise="Push-ups" theme={resolvedTheme} playing={playing} slow={slow} speed={speed} loop={loop} restartKey={restartKey} musclesVisible={musclesVisible} cameraView={cameraView} onTimeline={setTimeline} autoRotate={autoRotate} resetCameraKey={resetCameraKey} timelineSeek={timelineSeek} selectedMuscle={selectedMuscle ? selectedMuscle.key : null} isolationMode={isolationMode} explodedView={explodedView} autoTrack={autoTrack} /> : <ExerciseScene exercise={exercise.name} theme={resolvedTheme} playing={playing} slow={slow} speed={speed} loop={loop} restartKey={restartKey} musclesVisible={musclesVisible} cameraView={cameraView} onTimeline={setTimeline} autoRotate={autoRotate} resetCameraKey={resetCameraKey} timelineSeek={timelineSeek} selectedMuscle={selectedMuscle ? selectedMuscle.key : null} isolationMode={isolationMode} explodedView={explodedView} autoTrack={autoTrack} />}
-              </Suspense>
-              {workout !== -1 && (
-                <div className="stage-muscle-key" aria-label="Muscles working">
-                  {exercise.muscles.map((muscle) => <span key={muscle}>{muscle}</span>)}
-                </div>
-              )}
-            </div>
-            <div className="demo-toolbar" aria-label="3D playback toolbar">
-              <button className="primary demo-action" onClick={() => setPlaying((value) => !value)}><Icon name={playing ? "pause" : "play"} size={18} />{playing ? "Pause" : "Play"}</button>
-              <button className="toolbar-button" onClick={() => setRestartKey((value) => value + 1)}>Restart</button>
-              <button className={slow ? "toolbar-button active" : "toolbar-button"} onClick={() => setSlow((value) => !value)}><Icon name="slow" size={16} />Slow</button>
-              <label className="toolbar-select">Speed
-                <select value={speed} onChange={(event) => setSpeed(Number(event.target.value))}>
-                  {[0.25, 0.5, 0.75, 1, 1.25, 1.5, 2].map((value) => <option key={value} value={value}>{value}x</option>)}
-                </select>
-              </label>
-              <button className={loop ? "toolbar-button active" : "toolbar-button"} onClick={() => setLoop((value) => !value)}>Loop</button>
-              <button className="toolbar-button" onClick={() => setMusclesVisible((value) => !value)}>{musclesVisible ? "Hide muscles" : "Show muscles"}</button>
-              <button className="toolbar-button" onClick={async () => {
-                if (!document.fullscreenElement) await stageRef.current?.requestFullscreen?.();
-                else await document.exitFullscreen?.();
-              }}>Full screen</button>
-            </div>
-            {workout !== -1 && (
-              <div className="camera-toolbar" aria-label="Camera view toolbar">
-                <span>Camera</span>
-                {["orbit", "front", "back", "left", "right", "full"].map((view) => (
-                  <button key={view} className={view === "orbit" ? (autoRotate ? "camera-button active" : "camera-button") : view === "full" ? "camera-button" : (cameraView === view ? "camera-button active" : "camera-button")} onClick={() => {
-                    if (view === "orbit") setAutoRotate((value) => !value);
-                    else if (view === "full") {
-                      setCameraView("front");
-                      setSelectedMuscle(null);
-                      setResetCameraKey((value) => value + 1);
-                    } else setCameraView(view);
-                  }}>{view === "orbit" ? "360°" : view === "full" ? "Full body" : `${view[0].toUpperCase()}${view.slice(1)}`}</button>
-                ))}
-                <button className="camera-button" onClick={() => setResetCameraKey((value) => value + 1)}>Reset</button>
-              </div>
-            )}
-            {workout !== -1 && (
-              <>
-                <div className="exercise-phase-row">
-                  <span>Movement phase</span>
-                  <b>{timeline < 0.12 ? "Starting" : timeline < 0.38 ? "Eccentric" : timeline < 0.62 ? "Bottom" : timeline < 0.88 ? "Concentric" : "End"}</b>
-                </div>
-                <input
-                  className="exercise-timeline"
-                  aria-label="Animation timeline"
-                  type="range"
-                  min="0"
-                  max="1"
-                  step="0.001"
-                  value={timeline}
-                  onChange={(event) => {
-                    setPlaying(false);
-                    setTimelineSeek(Number(event.target.value));
-                    setTimeline(Number(event.target.value));
-                  }}
-                />
-              </>
-            )}
-          </section>
-          <section className="sets-panel">
-            {workout === -1 ? <>
-              <div className="row"><div><span className="muted">Step {warmupIndex + 1} of 4</span><h2>{WARMUPS[warmupIndex]}</h2></div></div>
-              <div className="warmup-list">{WARMUPS.map((item, index) => <button key={item} className={warmupIndex === index ? "on" : ""} onClick={() => setWarmupIndex(index)}>{index + 1}</button>)}</div>
-            </> : <>
-              <div className="row"><div><h2>{exercise.name}</h2><span className="muted">{exercise.variation}</span></div><span className="chip">Rest 1:30</span></div>
-              <div className="muscle-panel">
-                <div className="muscle-panel-head">
-                  <span>Muscles working</span>
-                  <b>{exercise.muscles.length} groups</b>
-                </div>
-                {exercise.primary?.length > 0 && (
-                  <div className="activation-panel">
-                    {[...exercise.primary, ...exercise.secondary, ...exercise.stabilizers].map((muscle) => {
-                      const basePulse = exercise.id === "push-ups"
-                        ? 0.82 + Math.sin(timeline * Math.PI * 4) * 0.12
-                        : 0.86 + Math.sin(timeline * Math.PI * 3) * 0.1;
-                      const phaseFactor = timeline >= 0.25 && timeline <= 0.75 ? 1 : 0.82;
-                      const value = Math.round(muscle.activation * basePulse * phaseFactor);
-                      const key = muscle.name.toLowerCase().includes("chest") || muscle.name.toLowerCase().includes("pect")
-                        ? "chest"
-                        : muscle.name.toLowerCase().includes("triceps") || muscle.name.toLowerCase().includes("arm")
-                          ? "triceps"
-                          : muscle.name.toLowerCase().includes("deltoid") || muscle.name.toLowerCase().includes("shoulder")
-                            ? "shoulders"
-                            : muscle.name.toLowerCase().includes("abdom") || muscle.name.toLowerCase().includes("core")
-                              ? "core"
-                              : muscle.name.toLowerCase().includes("back") || muscle.name.toLowerCase().includes("erector")
-                                ? "back"
-                                : "legs";
-                      const roleLabel = muscle.category === "primary" ? "Primary" : muscle.category === "secondary" ? "Secondary" : "Stabilizing";
-                      return (
-                        <button type="button" className={`activation-row ${muscle.category} ${selectedMuscle?.name === muscle.name ? "selected" : ""}`} key={muscle.name} onClick={() => {
-                          setSelectedMuscle({ name: muscle.name, key, role: roleLabel, activation: value });
-                          setIsolationMode(true);
-                          setCameraView("front");
-                        }}>
-                          <div><span>{muscle.name}</span><b>{value}%</b></div>
-                          <div className="activation-track"><i style={{ width: `${value}%` }} /></div>
-                          {labelsVisible && <small>{roleLabel} muscle · {value}%</small>}
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
-                {selectedMuscle && (
-                  <div className="muscle-inspector">
-                    <div>
-                      <span>Selected muscle</span>
-                      <h3>{selectedMuscle.name}</h3>
-                    </div>
-                    <div className="muscle-inspector-meta">
-                      <b>{selectedMuscle.role}</b>
-                      <span>{selectedMuscle.activation}% illustrative</span>
-                    </div>
-                    <button type="button" className="toolbar-button" onClick={() => {
-                      setSelectedMuscle(null);
-                      setIsolationMode(false);
-                      setCameraView("front");
-                      setResetCameraKey((value) => value + 1);
-                    }}>Full body</button>
-                  </div>
-                )}
-                <div className="anatomy-options">
-                  <button type="button" className={isolationMode ? "toolbar-button active" : "toolbar-button"} onClick={() => setIsolationMode((value) => !value)}>Muscle isolation</button>
-                  <button type="button" className={labelsVisible ? "toolbar-button active" : "toolbar-button"} onClick={() => setLabelsVisible((value) => !value)}>Labels</button>
-                  <button type="button" className={explodedView ? "toolbar-button active" : "toolbar-button"} onClick={() => setExplodedView((value) => !value)}>Exploded view</button>
-                  <button type="button" className={autoTrack ? "toolbar-button active" : "toolbar-button"} onClick={() => setAutoTrack((value) => !value)}>Auto-track</button>
-                </div>
-                <div className="muscle-list">
-                  {exercise.muscles.map((muscle, index) => (
-                    <span className={`muscle-item muscle-${index % 3}`} key={muscle}>
-                      <i aria-hidden="true" />
-                      {muscle}
-                    </span>
-                  ))}
-                </div>
-              </div>
-              {exercise.technique?.length > 0 && (
-                <div className="technique-panel">
-                  <span>Technique</span>
-                  <ul>
-                    {exercise.technique.map((step) => <li key={step}>{step}</li>)}
-                  </ul>
-                </div>
-              )}
-              <div className="set-table">
-                {[0, 1, 2].map((setIndex) => {
-                  const key = `${workout}-${setIndex}`;
-                  return <div className={state.sets[key] ? "set-row done" : "set-row"} key={key}>
-                    <b>{setIndex + 1}</b>
-                    <input type="number" defaultValue={exercise.target.match(/\d+/)?.[0] || 20} aria-label={`Set ${setIndex + 1}`} />
-                    <button className="tick" aria-label={`Complete set ${setIndex + 1}`} onClick={() => toggleSet(workout, setIndex)}>{state.sets[key] ? <Icon name="check" size={16} /> : null}</button>
-                  </div>;
-                })}
-              </div>
-            </>}
-          </section>
-        </div>
-      </main>
-    );
   }
 
   return (
     <>
-      <main className="app-shell" ref={pageRef}>
-        {tab === "today" && <>
-          <header className="page-head"><div><span className="muted">{LEVEL_NAMES[state.track]} plan</span><h1>Week {planWeek}</h1></div><div className="page-head-actions"><span className="week-target">{sessionTarget} workouts / week</span><ProfileTrigger profile={state.profile} onOpen={() => setMobileProfileOpen(true)} /></div></header>
-          <WeekOverview log={state.log} target={sessionTarget} weekNumber={planWeek} />
-          {Array.from({ length: sessionTarget }, (_, session) => {
-            const completedEntry = currentWeekLogs.find((entry) => entry.session === session);
-            const isDone = !!completedEntry;
-            const day = getSuggestedDay(session, sessionTarget);
-            const plannedDate = new Date(weekStart);
-            plannedDate.setDate(weekStart.getDate() + day);
-            const sessionDayLabel = completedEntry
-              ? new Date(completedEntry.d).toLocaleDateString(undefined, { weekday: "long" })
-              : plannedDate.toLocaleDateString(undefined, { weekday: "long" });
-            return (
-              <article className={`session-card ${isDone ? "completed" : ""} ${activeSession === session && state.start ? "current" : ""}`} key={session}>
-                <div className="row">
-                  <div><h2>Session {session + 1} · Full body</h2><span className="muted">{sessionDayLabel}</span></div>
-                  {isDone ? <span className="chip session-complete"><Icon name="check" size={14} />Done</span> : activeSession === session && state.start ? <span className="chip">In progress</span> : null}
-                </div>
-                <div className="session-stats"><span>Focus <b>Full body</b></span><span>Sets logged <b>{completedEntry?.sets || "—"}</b></span></div>
-                {!isDone && <button className="primary full" onClick={() => { startSession(session); setWorkout(-1); }}>{activeSession === session && state.start ? "Continue session" : "Start session"}</button>}
-              </article>
-            );
-          })}
-        </>}
-        {tab === "plan" && <>
-          <header className="page-head"><h1>Plan</h1><ProfileTrigger profile={state.profile} onOpen={() => setMobileProfileOpen(true)} /></header>
-          <section className="card"><div className="row"><h2>Your training profile</h2><button className="secondary" onClick={() => setSetupOpen(true)}>Edit</button></div>
-            <div className="kpi-grid"><div><span>Age</span><b>{state.profile.age}</b></div><div><span>Weight</span><b>{state.profile.weight} kg</b></div><div><span>Goal</span><b>{state.profile.goalW} kg</b></div></div>
-          </section>
-          <section className="card appearance-settings">
-            <div className="row"><h2>Appearance</h2></div>
-            <div className="theme-options" aria-label="Appearance">
-              {[["system", "System"], ["light", "Light"], ["dark", "Dark"]].map(([value, label]) =>
-                <button type="button" key={value} className={state.theme === value ? "theme-option on" : "theme-option"} onClick={() => setState((item) => ({ ...item, theme: value }))}>
-                  {label}
-                </button>)}
+      <main className="app-shell ios-tab-enter" ref={pageRef}>
+        <TopBar
+          profile={state.profile}
+          onOpenProfile={() => setMobileProfileOpen(true)}
+          subtitle="Training overview"
+        />
+        <section className="progress-stats" aria-label="Progress summary">
+          <article className="progress-stat-card">
+            <span>This week</span>
+            <b>{currentWeekLogs.length}/{sessionTarget}</b>
+            <div
+              className="weekly-goal-segments"
+              role="progressbar"
+              aria-label="Weekly workout goal"
+              aria-valuemin={0}
+              aria-valuemax={sessionTarget}
+              aria-valuenow={Math.min(currentWeekLogs.length, sessionTarget)}
+            >
+              {Array.from({ length: sessionTarget }, (_, index) => (
+                <span key={index} className={index < currentWeekLogs.length ? "done" : undefined} />
+              ))}
             </div>
-          </section>
-          <section className="card"><h2>Exercises</h2>{EXERCISES.map((item) => <div className="exercise-row" key={item.name}><div><b>{item.name}</b><span>{item.variation}</span></div><strong>3 — {item.target}</strong></div>)}</section>
-        </>}
-        {tab === "progress" && <>
-          <header className="page-head"><h1>Progress</h1><ProfileTrigger profile={state.profile} onOpen={() => setMobileProfileOpen(true)} /></header>
-          <section className="card"><div className="kpi-grid"><div><span>This week</span><b>{currentWeekLogs.length}/{sessionTarget}</b></div><div><span>Workouts</span><b>{state.log.length}</b></div><div><span>Sets logged</span><b>{state.log.reduce((total, entry) => total + (entry.sets || 0), 0)}</b></div></div></section>
-          <ProgressCharts log={state.log} startedAt={state.profile?.planStartedAt || state.log[0]?.d} onStartWorkout={() => setTab("today")} />
-          <section className="card"><h2>Training history</h2>{historyEntries.length ? historyEntries.slice(0, 8).map((entry) => <div className="exercise-row training-history-row" key={entry.d}><div><b>{new Date(entry.d).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })}</b><span>Session {(entry.session ?? 0) + 1} · {entry.exercises?.length || 0} exercises</span></div><strong>{entry.dur ? formatElapsedTime(Math.round(entry.dur / 1000)) : "—"}</strong></div>) : <p className="muted">Complete a workout to build your history.</p>}</section>
-        </>}
+          </article>
+          <article className="progress-stat-card">
+            <span>Workouts</span>
+            <b>{state.log.length}</b>
+          </article>
+          <article className="progress-stat-card">
+            <span>Sets logged</span>
+            <b>{state.log.reduce((total, entry) => total + (entry.sets || 0), 0)}</b>
+          </article>
+        </section>
+        <ProgressCharts log={state.log} startedAt={state.profile?.planStartedAt || state.log[0]?.d} onStartWorkout={() => setTab("today")} />
+        {historyEntries.length > 0 && (
+          <section className="card"><h2>Training history</h2>{historyEntries.slice(0, 8).map((entry, index) => <div className="exercise-row training-history-row" key={entry.id || `${entry.d}-${index}`}><div><b>{new Date(entry.d).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })}</b><span>Session {(entry.session ?? 0) + 1} · {entry.exercises?.length || 0} exercises{entry.reps ? ` · ${entry.reps} reps` : ""}</span></div><strong>{entry.dur ? formatElapsedTime(Math.round(entry.dur / 1000)) : "—"}</strong></div>)}</section>
+        )}
       </main>
-      <Nav tab={tab} setTab={setTab} />
-      <MobileProfileDialog
-        open={mobileProfileOpen}
-        profile={state.profile}
-        onClose={() => setMobileProfileOpen(false)}
-        onEdit={() => { setMobileProfileOpen(false); setMobileProfileEditOpen(true); }}
-        onLogout={logout}
-      />
+      <Nav tab={tab} setTab={setTab} hasActiveWorkout={hasActiveWorkout} />
+      {profileDialog}
     </>
   );
 }

@@ -118,7 +118,7 @@ function SetupAlert({ alert, onDismiss }) {
   return (
     <div
       ref={alertRef}
-      className={`setup-alert flex min-h-11 items-center gap-2 rounded-xl border border-[var(--border)] bg-gradient-to-br from-[var(--surface)] via-[var(--surface-raised)] to-[var(--page)] px-2.5 py-2.5 pl-3.5 text-[.82rem] font-bold leading-[1.3] text-[var(--text)] shadow-[0_14px_36px_#00000055] backdrop-blur-md pointer-events-auto touch-pan-y will-change-transform ${interaction ? `setup-alert-${interaction}` : "setup-alert-idle animate-[setupAlertDrop_260ms_cubic-bezier(.16,1,.3,1)]"}`}
+      className={`setup-alert flex min-h-11 items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-2.5 py-2.5 pl-3.5 text-[.82rem] font-bold leading-[1.3] text-[var(--text)] shadow-lg backdrop-blur-md pointer-events-auto touch-pan-y will-change-transform ${interaction ? `setup-alert-${interaction}` : "setup-alert-idle animate-[setupAlertDrop_260ms_cubic-bezier(.16,1,.3,1)]"}`}
       role="alert"
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
@@ -153,6 +153,8 @@ export function ProfileSetup({ state, setState, onCancel, onComplete, nameOnly =
   const [heightUnit, setHeightUnit] = useState(state.profileDraft?.heightUnit || "cm");
   const [weightUnit, setWeightUnit] = useState(state.profileDraft?.weightUnit || "kg");
   const [rulerDirections, setRulerDirections] = useState({});
+  const [activeRulerKey, setActiveRulerKey] = useState(null);
+  const [liveOffsets, setLiveOffsets] = useState({});
   const rulerDrag = useRef(null);
   const nameInputRef = useRef(null);
   const setupHistoryReady = useRef(false);
@@ -216,7 +218,6 @@ export function ProfileSetup({ state, setState, onCancel, onComplete, nameOnly =
   };
 
   const next = (event) => {
-    event.preventEvent?.();
     event.preventDefault();
     const persistedDraft = { ...draft, heightUnit, weightUnit };
     if (step === 1 && !draft.name.trim()) {
@@ -237,9 +238,21 @@ export function ProfileSetup({ state, setState, onCancel, onComplete, nameOnly =
       showError("Choose a valid age and height.");
       return;
     }
-    if (step === 5 && (!(+draft.weight >= 25 && +draft.weight <= 250) || !(+draft.goalW >= 25 && +draft.goalW <= 250))) {
-      showError("Choose a valid current and goal weight.");
-      return;
+    if (step === 5) {
+      const weight = +draft.weight;
+      const goalW = +draft.goalW;
+      if (!(weight >= 25 && weight <= 250) || !(goalW >= 25 && goalW <= 250)) {
+        showError("Choose a valid current and goal weight.");
+        return;
+      }
+      if ((draft.objective === "muscle" || draft.goal === "gain") && draft.objective !== "fat-loss" && goalW < weight) {
+        showError("Goal weight cannot be below your current weight when gaining muscle.");
+        return;
+      }
+      if ((draft.objective === "fat-loss" || draft.goal === "lose") && goalW >= weight) {
+        showError("Goal weight must be below your current weight for fat loss.");
+        return;
+      }
     }
     if (step < 6) {
       const nextStep = step + 1;
@@ -248,16 +261,25 @@ export function ProfileSetup({ state, setState, onCancel, onComplete, nameOnly =
       setState((value) => ({ ...value, profileStep: nextStep, profileDraft: persistedDraft }));
       return;
     }
+    const weight = +draft.weight;
+    const goalW = +draft.goalW;
+    const resolvedGoal = draft.objective === "fat-loss"
+      ? "lose"
+      : draft.objective === "muscle"
+        ? "gain"
+        : goalW > weight ? "gain" : goalW < weight ? "lose" : "maintain";
     const profile = {
       name: normalizeName(draft.name),
       age: +draft.age,
-      weight: +draft.weight,
-      goalW: +draft.goalW,
-      goal: draft.goal,
+      weight,
+      goalW,
+      goal: resolvedGoal,
       gender: draft.gender,
       frequency: +draft.frequency,
       objective: draft.objective,
       height: +draft.height,
+      heightUnit,
+      weightUnit,
       planStartedAt: state.profile?.planStartedAt || Date.now(),
     };
     setState((value) => ({
@@ -280,78 +302,178 @@ export function ProfileSetup({ state, setState, onCancel, onComplete, nameOnly =
       {options.map((option) => <button type="button" key={option} aria-pressed={value === option} className={`min-h-9 rounded-lg px-3 text-xs font-extrabold transition-colors duration-200 ${value === option ? "bg-[var(--accent)] text-[var(--accent-ink)]" : "bg-transparent text-[var(--muted)]"}`} onClick={() => updateUnit(draftKey === "height" ? "height" : "weight", setValue, option)}>{option}</button>)}
     </div>
   );
-  const updateRuler = (key, value, onChange) => {
+  const roundStep = (val, step) => {
+    const decimals = step < 1 ? 1 : 0;
+    return Number((Math.round(val / step) * step).toFixed(decimals));
+  };
+
+  const updateRuler = (key, value, onChange, prevValue) => {
     setRulerDirections((current) => {
-      const previous = Number(draft[key]);
+      const previous = Number(prevValue);
       const next = Number(value);
       return next === previous ? current : { ...current, [key]: next > previous ? "increase" : "decrease" };
     });
     onChange(value);
   };
-  const beginRulerDrag = (event, key, value, min, max, inputStep, onChange) => {
+
+  const beginRulerDrag = (event, { key, value, min, max, inputStep, tickStep, tickPx, onChange }) => {
     if (event.pointerType === "mouse" && event.button !== 0) return;
     event.currentTarget.setPointerCapture?.(event.pointerId);
     event.preventDefault();
-    rulerDrag.current = { pointerId: event.pointerId, key, startX: event.clientX, lastX: event.clientX, lastTime: performance.now(), rawValue: Number(value), value: Number(value), min, max, inputStep, onChange, active: false };
+    const rect = event.currentTarget.getBoundingClientRect();
+    setActiveRulerKey(key);
+    rulerDrag.current = {
+      pointerId: event.pointerId,
+      key,
+      startX: event.clientX,
+      rectLeft: rect.left,
+      rectWidth: rect.width,
+      startValue: Number(value),
+      value: Number(value),
+      min,
+      max,
+      inputStep,
+      tickStep,
+      tickPx,
+      onChange,
+      moved: false,
+    };
   };
+
   const moveRulerDrag = (event) => {
     const drag = rulerDrag.current;
     if (!drag || drag.pointerId !== event.pointerId) return;
-    const now = performance.now();
-    const distance = event.clientX - drag.lastX;
-    if (!drag.active && Math.abs(event.clientX - drag.startX) < 8) return;
-    drag.active = true;
-    if (Math.abs(event.clientX - drag.lastX) < 1) return;
-    const velocity = Math.abs(distance) / Math.max(16, now - drag.lastTime);
-    const sensitivity = 1 + Math.min(2.5, velocity * 12);
-    const movementStep = drag.inputStep < 1 ? 1 : drag.inputStep;
-    drag.rawValue -= (distance / 18) * movementStep * sensitivity;
-    drag.lastX = event.clientX;
-    drag.lastTime = now;
-    const next = Math.min(drag.max, Math.max(drag.min, Math.round(drag.rawValue / drag.inputStep) * drag.inputStep));
-    if (next === drag.value) return;
-    drag.value = next;
-    updateRuler(drag.key, String(next), drag.onChange);
+    const dx = event.clientX - drag.startX;
+    if (!drag.moved && Math.abs(dx) < 3) return;
+    drag.moved = true;
+    const unitsPerPx = drag.tickStep / drag.tickPx;
+    const exactRaw = Math.min(drag.max, Math.max(drag.min, drag.startValue - dx * unitsPerPx));
+    setLiveOffsets((current) => ({ ...current, [drag.key]: exactRaw }));
+    const snapped = Math.min(drag.max, Math.max(drag.min, roundStep(exactRaw, drag.inputStep)));
+    if (snapped !== drag.value) {
+      const prev = drag.value;
+      drag.value = snapped;
+      navigator.vibrate?.(4);
+      updateRuler(drag.key, String(snapped), drag.onChange, prev);
+    }
     event.preventDefault();
   };
+
   const endRulerDrag = (event) => {
-    if (rulerDrag.current?.pointerId === event.pointerId) {
-      event.currentTarget.releasePointerCapture?.(event.pointerId);
-      rulerDrag.current = null;
+    const drag = rulerDrag.current;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    event.currentTarget.releasePointerCapture?.(event.pointerId);
+    if (!drag.moved) {
+      // Tap left or right of the center marker to nudge by one exact step.
+      const center = drag.rectLeft + drag.rectWidth / 2;
+      const tapOffset = event.clientX - center;
+      if (Math.abs(tapOffset) > 12) {
+        const delta = tapOffset > 0 ? drag.inputStep : -drag.inputStep;
+        const next = Math.min(drag.max, Math.max(drag.min, roundStep(drag.value + delta, drag.inputStep)));
+        if (next !== drag.value) {
+          navigator.vibrate?.(4);
+          updateRuler(drag.key, String(next), drag.onChange, drag.value);
+        }
+      }
     }
+    setActiveRulerKey(null);
+    setLiveOffsets((current) => {
+      if (!(drag.key in current)) return current;
+      const next = { ...current };
+      delete next[drag.key];
+      return next;
+    });
+    rulerDrag.current = null;
   };
-  const ruler = ({ label, key, min, max, unit, value, displayValue, inputStep = 1, tickStep = inputStep, onChange, switcher, tickLabel = (mark) => mark }) => (
-    <div className="ruler-field !grid-cols-1">
-      <div className="col-span-full flex items-center justify-between gap-3">
-        <span className="text-sm font-bold text-[var(--muted)]">{label}</span>
-        {switcher}
-      </div>
-      <b className="col-span-full flex items-baseline justify-center gap-2"><span className={`ruler-value ruler-value-${rulerDirections[key] || "idle"}`} key={`${key}-${value}`}>{displayValue}</span> <small>{unit}</small></b>
-      <div className="ruler-control" style={{ "--ruler-offset": `${-(((+value - min) / tickStep) * 10 + 5)}px` }} onPointerDown={(event) => beginRulerDrag(event, key, value, min, max, inputStep, onChange)} onPointerMove={moveRulerDrag} onPointerUp={endRulerDrag} onPointerCancel={endRulerDrag}>
-        <input
-          type="range"
-          min={min}
-          max={max}
-          step={inputStep}
-          value={value}
-          aria-label={`${label} picker`}
-          onClick={(event) => event.preventDefault()}
-          onChange={(event) => updateRuler(key, event.target.value, onChange)}
-        />
-        <div className="ruler-ticks" aria-hidden="true">
-          <div className="ruler-ticks-static">{[0, 1, 2, 3, 4, 5, 6, 7, 8].map((tick) => <i key={tick} />)}</div>
-          <div className="ruler-tick-track">
-            {Array.from({ length: Math.floor((max - min) / tickStep) + 1 }, (_, index) => {
-              const mark = min + index * tickStep;
-              const major = mark % 10 === 0;
-              return <i className={major ? "ruler-tick major" : "ruler-tick"} data-value={major ? tickLabel(mark) : undefined} key={mark} />;
-            })}
+
+  const KG_TO_LBS = 2.2046226218;
+  const weightDisplayKg = Math.round(+draft.weight * 10) / 10;
+  const weightDisplayLbs = Math.round(+draft.weight * KG_TO_LBS * 10) / 10;
+  const goalDisplayKg = Math.round(+draft.goalW * 10) / 10;
+  const goalDisplayLbs = Math.round(+draft.goalW * KG_TO_LBS * 10) / 10;
+  const heightDisplayIn = Math.round(+draft.height / 2.54);
+
+  const ruler = ({
+    label,
+    key,
+    min,
+    max,
+    unit,
+    value,
+    displayValue,
+    inputStep = 1,
+    tickStep = inputStep,
+    tickPx = 18,
+    majorEvery = 5,
+    midEvery = 0,
+    onChange,
+    switcher,
+    tickLabel = (mark) => mark,
+  }) => {
+    const numValue = Number(value);
+    const activeTrackVal = activeRulerKey === key && liveOffsets[key] !== undefined ? liveOffsets[key] : numValue;
+    const totalSteps = Math.round((max - min) / tickStep);
+    const centerIndex = Math.round((activeTrackVal - min) / tickStep);
+    const startIdx = Math.max(0, centerIndex - 32);
+    const endIdx = Math.min(totalSteps, centerIndex + 32);
+    const visibleTicks = [];
+    for (let idx = startIdx; idx <= endIdx; idx += 1) {
+      const mark = roundStep(min + idx * tickStep, tickStep);
+      const isMajor = idx % majorEvery === 0;
+      const isMid = !isMajor && midEvery > 0 && idx % midEvery === 0;
+      visibleTicks.push({ idx, mark, isMajor, isMid });
+    }
+    const offsetPx = -((activeTrackVal - min) / tickStep) * tickPx;
+
+    return (
+      <div className="ruler-field !grid-cols-1">
+        <div className="col-span-full flex items-center justify-between gap-3">
+          <span className="text-sm font-bold text-[var(--muted)]">{label}</span>
+          {switcher}
+        </div>
+        <b className="col-span-full flex items-baseline justify-center gap-2">
+          <span className={`ruler-value ruler-value-${rulerDirections[key] || "idle"}`} key={`${key}-${value}`}>
+            {displayValue}
+          </span>
+          <small>{unit}</small>
+        </b>
+        <div
+          className="ruler-control"
+          data-dragging={activeRulerKey === key ? "true" : "false"}
+          style={{ "--ruler-offset": `${offsetPx}px` }}
+          onPointerDown={(event) => beginRulerDrag(event, { key, value: numValue, min, max, inputStep, tickStep, tickPx, onChange })}
+          onPointerMove={moveRulerDrag}
+          onPointerUp={endRulerDrag}
+          onPointerCancel={endRulerDrag}
+        >
+          <input
+            type="range"
+            min={min}
+            max={max}
+            step={inputStep}
+            value={numValue}
+            aria-label={`${label} picker`}
+            onClick={(event) => event.preventDefault()}
+            onChange={(event) => updateRuler(key, event.target.value, onChange, numValue)}
+          />
+          <div className="ruler-ticks" aria-hidden="true">
+            <div className="ruler-tick-track">
+              {visibleTicks.map(({ idx, mark, isMajor, isMid }) => (
+                <i
+                  key={idx}
+                  className={isMajor ? "ruler-tick major" : isMid ? "ruler-tick mid" : "ruler-tick"}
+                  style={{ left: `${idx * tickPx}px` }}
+                >
+                  {isMajor && <span className="ruler-tick-num">{tickLabel(mark)}</span>}
+                </i>
+              ))}
+            </div>
+            <i className="ruler-marker" />
           </div>
-          <i className="ruler-marker" />
         </div>
       </div>
-    </div>
-  );
+    );
+  };
 
   return (
     <main className="setup-shell">
@@ -395,23 +517,129 @@ export function ProfileSetup({ state, setState, onCancel, onComplete, nameOnly =
           </section>}
           {step === 2 && <div className="choice-grid">
             {[["3", "3 sessions a week"], ["4", "4 sessions a week"], ["5", "5 sessions a week"], ["6", "6 sessions a week"]].map(([value, label]) =>
-              <button type="button" key={value} aria-pressed={draft.frequency === value} className={`choice !flex !min-h-[68px] items-center justify-between gap-3 transition-[border-color,background-color,box-shadow,transform] duration-200 ease-out hover:-translate-y-px focus-visible:outline-2 focus-visible:outline-[var(--accent)] focus-visible:outline-offset-2 ${draft.frequency === value ? "on !border-2 !border-black shadow-[0_0_0_3px_var(--accent-muted)]" : ""}`} onClick={() => setDraft((item) => ({ ...item, frequency: value }))}><span className="grid gap-1 text-left"><b>{label}</b><small className="text-xs font-medium text-[var(--muted)]">{value === "3" ? "Best for beginners" : value === "6" ? "For a more intensive routine" : "A balanced weekly routine"}</small></span><span className={`grid h-6 w-6 shrink-0 place-items-center rounded-full border-2 text-sm font-black transition-[background-color,border-color,color,transform] duration-200 ${draft.frequency === value ? "border-black bg-black text-white scale-105" : "border-[var(--border)] bg-transparent text-transparent"}`} aria-hidden="true">✓</span></button>)}
+              <button type="button" key={value} aria-pressed={draft.frequency === value} className={`choice !flex !min-h-[68px] items-center justify-between gap-3 transition-[border-color,background-color,box-shadow,transform] duration-200 ease-out hover:-translate-y-px focus-visible:outline-2 focus-visible:outline-[var(--accent)] focus-visible:outline-offset-2 ${draft.frequency === value ? "on !border-2 !border-[var(--accent)] shadow-[0_0_0_3px_var(--accent-muted)]" : ""}`} onClick={() => setDraft((item) => ({ ...item, frequency: value }))}><span className="grid gap-1 text-left"><b>{label}</b><small className="text-xs font-medium text-[var(--muted)]">{value === "3" ? "Best for beginners" : value === "6" ? "For a more intensive routine" : "A balanced weekly routine"}</small></span><span className={`grid h-6 w-6 shrink-0 place-items-center rounded-full border-2 text-sm font-black transition-[background-color,border-color,color,transform] duration-200 ${draft.frequency === value ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-ink)] scale-105" : "border-[var(--border)] bg-transparent text-transparent"}`} aria-hidden="true">✓</span></button>)}
           </div>}
           {step === 3 && <div className="focus-grid">
             {[["muscle", "Build muscle", "Strength and size"], ["fat-loss", "Burn fat", "Lean and athletic"], ["strength", "Get stronger", "Power and performance"], ["fitness", "Improve fitness", "Move and feel better"]].map(([value, title, copy]) =>
-              <button type="button" key={value} aria-pressed={draft.objective === value} className={`choice focus-choice !flex !min-h-[88px] items-center justify-between gap-3 transition-[border-color,background-color,box-shadow,transform] duration-200 ease-out hover:-translate-y-px focus-visible:outline-2 focus-visible:outline-[var(--accent)] focus-visible:outline-offset-2 ${draft.objective === value ? "on !border-2 !border-black shadow-[0_0_0_3px_var(--accent-muted)]" : ""}`} onClick={() => setDraft((item) => ({ ...item, objective: value }))}><span className="grid gap-1 text-left"><b>{title}</b><small className="text-xs font-medium text-[var(--muted)]">{copy}</small></span><span className={`grid h-6 w-6 shrink-0 place-items-center rounded-full border-2 text-sm font-black transition-[background-color,border-color,color,transform] duration-200 ${draft.objective === value ? "border-black bg-black text-white scale-105" : "border-[var(--border)] bg-transparent text-transparent"}`} aria-hidden="true">✓</span></button>)}
+              <button type="button" key={value} aria-pressed={draft.objective === value} className={`choice focus-choice !flex !min-h-[88px] items-center justify-between gap-3 transition-[border-color,background-color,box-shadow,transform] duration-200 ease-out hover:-translate-y-px focus-visible:outline-2 focus-visible:outline-[var(--accent)] focus-visible:outline-offset-2 ${draft.objective === value ? "on !border-2 !border-[var(--accent)] shadow-[0_0_0_3px_var(--accent-muted)]" : ""}`} onClick={() => setDraft((item) => ({ ...item, objective: value, goal: value === "fat-loss" ? "lose" : value === "muscle" ? "gain" : "maintain" }))}><span className="grid gap-1 text-left"><b>{title}</b><small className="text-xs font-medium text-[var(--muted)]">{copy}</small></span><span className={`grid h-6 w-6 shrink-0 place-items-center rounded-full border-2 text-sm font-black transition-[background-color,border-color,color,transform] duration-200 ${draft.objective === value ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-ink)] scale-105" : "border-[var(--border)] bg-transparent text-transparent"}`} aria-hidden="true">✓</span></button>)}
           </div>}
           {step === 4 && <div className="ruler-stack">
-            {ruler({ label: "Age", key: "age", min: 10, max: 90, unit: "years", value: draft.age, displayValue: draft.age, onChange: (value) => setDraft((item) => ({ ...item, age: value })) })}
-            {ruler({ label: "Height", key: "height", min: 120, max: 220, unit: heightUnit === "cm" ? "cm" : "ft / in", value: draft.height, displayValue: heightUnit === "cm" ? `${Math.round(+draft.height)}` : `${Math.floor(Math.round(+draft.height / 2.54) / 12)} ft ${Math.round(+draft.height / 2.54) % 12} in`, onChange: (value) => setDraft((item) => ({ ...item, height: value })), switcher: unitToggle(heightUnit, setHeightUnit, ["cm", "ft / in"], "height"), tickLabel: (mark) => heightUnit === "cm" ? mark : `${Math.floor(Math.round(mark / 2.54) / 12)}'${Math.round(mark / 2.54) % 12}"` })}
+            {ruler({
+              label: "Age",
+              key: "age",
+              min: 10,
+              max: 90,
+              unit: "years",
+              value: draft.age,
+              displayValue: draft.age,
+              inputStep: 1,
+              tickStep: 1,
+              tickPx: 28,
+              majorEvery: 1,
+              onChange: (value) => setDraft((item) => ({ ...item, age: value })),
+            })}
+            {heightUnit === "cm"
+              ? ruler({
+                  label: "Height",
+                  key: "height",
+                  min: 120,
+                  max: 220,
+                  unit: "cm",
+                  value: Math.round(+draft.height),
+                  displayValue: `${Math.round(+draft.height)}`,
+                  inputStep: 1,
+                  tickStep: 1,
+                  tickPx: 16,
+                  majorEvery: 5,
+                  onChange: (value) => setDraft((item) => ({ ...item, height: value })),
+                  switcher: unitToggle(heightUnit, setHeightUnit, ["cm", "ft / in"], "height"),
+                })
+              : ruler({
+                  label: "Height",
+                  key: "height",
+                  min: 48,
+                  max: 86,
+                  unit: "ft / in",
+                  value: heightDisplayIn,
+                  displayValue: `${Math.floor(heightDisplayIn / 12)} ft ${heightDisplayIn % 12} in`,
+                  inputStep: 1,
+                  tickStep: 1,
+                  tickPx: 26,
+                  majorEvery: 3,
+                  onChange: (inches) => setDraft((item) => ({ ...item, height: String(Math.round(Number(inches) * 2.54)) })),
+                  switcher: unitToggle(heightUnit, setHeightUnit, ["cm", "ft / in"], "height"),
+                  tickLabel: (inches) => `${Math.floor(inches / 12)}'${inches % 12}"`,
+                })}
           </div>}
           {step === 5 && <div className="ruler-stack">
-            {ruler({ label: "Current weight", key: "weight", min: 25, max: 250, unit: weightUnit, value: draft.weight, displayValue: weightUnit === "kg" ? `${Math.round(+draft.weight * 10) / 10}` : `${Math.round(+draft.weight * 2.2046226218 * 10) / 10}`, inputStep: 0.1, tickStep: 1, onChange: (value) => setDraft((item) => ({ ...item, weight: value })), switcher: unitToggle(weightUnit, setWeightUnit, ["kg", "lbs"], "weight"), tickLabel: (mark) => weightUnit === "kg" ? mark : Math.round(mark * 2.2046226218) })}
-            {ruler({ label: "Goal weight", key: "goalW", min: 25, max: 250, unit: weightUnit, value: draft.goalW, displayValue: weightUnit === "kg" ? `${Math.round(+draft.goalW * 10) / 10}` : `${Math.round(+draft.goalW * 2.2046226218 * 10) / 10}`, inputStep: 0.1, tickStep: 1, onChange: (value) => setDraft((item) => ({ ...item, goalW: value })), tickLabel: (mark) => weightUnit === "kg" ? mark : Math.round(mark * 2.2046226218) })}
+            {weightUnit === "kg"
+              ? ruler({
+                  label: "Current weight",
+                  key: "weight",
+                  min: 25,
+                  max: 250,
+                  unit: "kg",
+                  value: weightDisplayKg,
+                  displayValue: weightDisplayKg.toFixed(1),
+                  inputStep: 0.1,
+                  tickStep: 0.1,
+                  tickPx: 12,
+                  majorEvery: 10,
+                  midEvery: 5,
+                  onChange: (value) => setDraft((item) => ({ ...item, weight: value })),
+                  switcher: unitToggle(weightUnit, setWeightUnit, ["kg", "lbs"], "weight"),
+                })
+              : ruler({
+                  label: "Current weight",
+                  key: "weight",
+                  min: 55,
+                  max: 550,
+                  unit: "lbs",
+                  value: weightDisplayLbs,
+                  displayValue: weightDisplayLbs.toFixed(1),
+                  inputStep: 0.1,
+                  tickStep: 0.1,
+                  tickPx: 12,
+                  majorEvery: 10,
+                  midEvery: 5,
+                  onChange: (lbs) => setDraft((item) => ({ ...item, weight: String(Math.round((Number(lbs) / KG_TO_LBS) * 100) / 100) })),
+                  switcher: unitToggle(weightUnit, setWeightUnit, ["kg", "lbs"], "weight"),
+                })}
+            {weightUnit === "kg"
+              ? ruler({
+                  label: "Goal weight",
+                  key: "goalW",
+                  min: 25,
+                  max: 250,
+                  unit: "kg",
+                  value: goalDisplayKg,
+                  displayValue: goalDisplayKg.toFixed(1),
+                  inputStep: 0.1,
+                  tickStep: 0.1,
+                  tickPx: 12,
+                  majorEvery: 10,
+                  midEvery: 5,
+                  onChange: (value) => setDraft((item) => ({ ...item, goalW: value })),
+                })
+              : ruler({
+                  label: "Goal weight",
+                  key: "goalW",
+                  min: 55,
+                  max: 550,
+                  unit: "lbs",
+                  value: goalDisplayLbs,
+                  displayValue: goalDisplayLbs.toFixed(1),
+                  inputStep: 0.1,
+                  tickStep: 0.1,
+                  tickPx: 12,
+                  majorEvery: 10,
+                  midEvery: 5,
+                  onChange: (lbs) => setDraft((item) => ({ ...item, goalW: String(Math.round((Number(lbs) / KG_TO_LBS) * 100) / 100) })),
+                })}
           </div>}
           {step === 6 && <div className="choice-grid">
-            {LEVELS.map((level, index) => <button type="button" key={level} aria-pressed={draft.plan === index} className={`choice !flex !min-h-[68px] items-center justify-between gap-3 transition-[border-color,background-color,box-shadow,transform] duration-200 ease-out hover:-translate-y-px focus-visible:outline-2 focus-visible:outline-[var(--accent)] focus-visible:outline-offset-2 ${draft.plan === index ? "on !border-2 !border-black shadow-[0_0_0_3px_var(--accent-muted)]" : ""}`} onClick={() => setDraft((item) => ({ ...item, plan: index }))}>
-              <span className="grid gap-1 text-left"><b>{LEVEL_NAMES[level]}</b><small className="text-xs font-medium text-[var(--muted)]">{["Table and chair versions", "Floor work", "Advanced variations", "Hardest variations"][index]}</small></span><span className={`grid h-6 w-6 shrink-0 place-items-center rounded-full border-2 text-sm font-black transition-[background-color,border-color,color,transform] duration-200 ${draft.plan === index ? "border-black bg-black text-white scale-105" : "border-[var(--border)] bg-transparent text-transparent"}`} aria-hidden="true">✓</span>
+            {LEVELS.map((level, index) => <button type="button" key={level} aria-pressed={draft.plan === index} className={`choice !flex !min-h-[68px] items-center justify-between gap-3 transition-[border-color,background-color,box-shadow,transform] duration-200 ease-out hover:-translate-y-px focus-visible:outline-2 focus-visible:outline-[var(--accent)] focus-visible:outline-offset-2 ${draft.plan === index ? "on !border-2 !border-[var(--accent)] shadow-[0_0_0_3px_var(--accent-muted)]" : ""}`} onClick={() => setDraft((item) => ({ ...item, plan: index }))}>
+              <span className="grid gap-1 text-left"><b>{LEVEL_NAMES[level]}</b><small className="text-xs font-medium text-[var(--muted)]">{["Table and chair versions", "Floor work", "Advanced variations", "Hardest variations"][index]}</small></span><span className={`grid h-6 w-6 shrink-0 place-items-center rounded-full border-2 text-sm font-black transition-[background-color,border-color,color,transform] duration-200 ${draft.plan === index ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-ink)] scale-105" : "border-[var(--border)] bg-transparent text-transparent"}`} aria-hidden="true">✓</span>
             </button>)}
           </div>}
           <div className="row !flex-col !items-stretch !justify-end !gap-3 setup-actions">

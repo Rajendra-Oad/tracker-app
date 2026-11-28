@@ -10,6 +10,62 @@ export const BODY_PARTS = [
 ];
 
 export const LEVEL_NAMES = { A: "Beginner", B: "Intermediate", C: "Advanced", D: "Ultra" };
+export const TRACK_LEVELS = ["A", "B", "C", "D"];
+export const KG_TO_LBS = 2.2046226218;
+
+export function parseTargetReps(target = "") {
+  const matches = String(target).match(/\d+/g);
+  return matches?.length ? Number(matches[0]) : 8;
+}
+
+export function parseUpperTargetReps(target = "") {
+  const matches = String(target).match(/\d+/g);
+  return matches?.length ? Number(matches[matches.length - 1]) : 8;
+}
+
+export function isTimedExercise(exercise) {
+  return /sec/i.test(exercise?.target || "");
+}
+
+export function formatHeight(cm, unit = "cm") {
+  if (!Number.isFinite(Number(cm)) || Number(cm) <= 0) return "—";
+  if (unit === "ft / in") {
+    const totalInches = Math.round(Number(cm) / 2.54);
+    return `${Math.floor(totalInches / 12)} ft ${totalInches % 12} in`;
+  }
+  return `${Math.round(Number(cm))} cm`;
+}
+
+export function formatWeight(kg, unit = "kg") {
+  if (!Number.isFinite(Number(kg)) || Number(kg) <= 0) return "—";
+  if (unit === "lbs") {
+    return `${Math.round(Number(kg) * KG_TO_LBS * 10) / 10} lbs`;
+  }
+  return `${Math.round(Number(kg) * 10) / 10} kg`;
+}
+
+export function getWeeklyStreak(log) {
+  if (!Array.isArray(log) || !log.length) return 0;
+  const activeWeeks = new Set(
+    log
+      .map((entry) => new Date(entry.d))
+      .filter((date) => Number.isFinite(date.getTime()))
+      .map((date) => startOfWeek(date).getTime()),
+  );
+  if (!activeWeeks.size) return 0;
+  const currentWeek = startOfWeek(new Date());
+  const cursor = new Date(currentWeek);
+  if (!activeWeeks.has(cursor.getTime())) {
+    cursor.setDate(cursor.getDate() - 7);
+    if (!activeWeeks.has(cursor.getTime())) return 0;
+  }
+  let streak = 0;
+  while (activeWeeks.has(cursor.getTime())) {
+    streak += 1;
+    cursor.setDate(cursor.getDate() - 7);
+  }
+  return streak;
+}
 
 export function startOfWeek(date) {
   const value = new Date(date);
@@ -29,8 +85,7 @@ export function matchesBodyPart(part, muscle) {
 }
 
 export function exercisesForBodyPart(part) {
-  return EXERCISES.map((exercise, index) => ({ exercise, index }))
-    .filter(({ exercise }) => exercise.muscles.some((muscle) => matchesBodyPart(part, muscle)));
+  return EXERCISES.filter((exercise) => exercise.muscles.some((muscle) => matchesBodyPart(part, muscle)));
 }
 
 export function getWeekNumber(startedAt) {
