@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { formatPersonName, KG_TO_LBS } from "../../features/dashboard/utils/dashboardUtils";
-import { SwipeAlertStack } from "../ui/SwipeAlert";
+import { formatPersonName, getMinimumSafeGoalWeightKg, KG_TO_LBS } from "../../features/dashboard/utils/dashboardUtils";
+import { buildPersonalizedSessionPlans } from "../../features/workout/utils/workoutSession";
 
 const LEVELS = ["A", "B", "C", "D"];
 const LEVEL_NAMES = { A: "Beginner", B: "Intermediate", C: "Advanced", D: "Ultra" };
@@ -25,7 +25,6 @@ function ChoiceCard({ selected, title, subtitle, tall = false, onClick }) {
 export function ProfileSetup({ state, setState, onCancel, onComplete, nameOnly = false }) {
   const [step, setStep] = useState(nameOnly ? 1 : state.profileStep || 1);
   const [draft, setDraft] = useState({
-    name: state.profile?.name || "",
     gender: state.profile?.gender || "male",
     frequency: String(state.profile?.frequency || 3),
     objective: state.profile?.objective || "muscle",
@@ -38,7 +37,7 @@ export function ProfileSetup({ state, setState, onCancel, onComplete, nameOnly =
     ...(state.profileDraft || {}),
     name: typeof state.profileDraft?.name === "string" ? state.profileDraft.name : state.profile?.name || "",
   });
-  const [alerts, setAlerts] = useState([]);
+  const [fieldErrors, setFieldErrors] = useState({});
   const [direction, setDirection] = useState("forward");
   const [heightUnit, setHeightUnit] = useState(state.profileDraft?.heightUnit || "cm");
   const [weightUnit, setWeightUnit] = useState(state.profileDraft?.weightUnit || "kg");
@@ -47,48 +46,18 @@ export function ProfileSetup({ state, setState, onCancel, onComplete, nameOnly =
   const [liveOffsets, setLiveOffsets] = useState({});
   const rulerDrag = useRef(null);
   const nameInputRef = useRef(null);
-  const setupHistoryReady = useRef(false);
-  const dismissAlert = (id) => setAlerts((value) => value.filter((alert) => alert.id !== id));
-  const showError = (message) => {
-    const id = `${Date.now()}-${Math.random()}`;
-    setAlerts((value) => [...value.slice(-2), { id, message }]);
-    window.setTimeout(() => dismissAlert(id), 4500);
+  const clearFieldError = (key) => {
+    setFieldErrors((current) => {
+      if (!(key in current)) return current;
+      const nextErrors = { ...current };
+      delete nextErrors[key];
+      return nextErrors;
+    });
   };
 
   const keepNameInputVisible = () => {
     window.setTimeout(() => nameInputRef.current?.scrollIntoView({ behavior: "smooth", block: "center", inline: "nearest" }), 120);
   };
-
-  useEffect(() => {
-    const current = window.history.state;
-    if (!current?.trackerApp) return undefined;
-    if (!setupHistoryReady.current) {
-      if (current.trackerSetup) {
-        window.history.replaceState({ ...current, trackerSetup: true, setupStep: step }, "", window.location.href);
-      } else {
-        window.history.replaceState({ ...current, trackerSetup: true, setupStep: 1 }, "", window.location.href);
-      }
-      setupHistoryReady.current = true;
-      if (!current.trackerSetup && step !== 1) window.history.pushState({ ...current, trackerSetup: true, setupStep: step }, "", window.location.href);
-    } else if (current.setupStep !== step) {
-      window.history.pushState({ ...current, trackerSetup: true, setupStep: step }, "", window.location.href);
-    }
-    return undefined;
-  }, [step]);
-
-  useEffect(() => {
-    const handleSetupBack = (event) => {
-      setDirection("back");
-      const targetStep = event.state?.trackerSetup ? event.state.setupStep || 0 : event.state?.setupStep || 0;
-      setStep((currentStep) => Math.max(1, targetStep === currentStep || !targetStep ? currentStep - 1 : targetStep));
-    };
-    window.addEventListener("popstate", handleSetupBack);
-    return () => window.removeEventListener("popstate", handleSetupBack);
-  }, []);
-
-  useEffect(() => {
-    setAlerts([]);
-  }, [step]);
 
   useEffect(() => {
     const persistedDraft = { ...draft, heightUnit, weightUnit };
@@ -99,12 +68,9 @@ export function ProfileSetup({ state, setState, onCancel, onComplete, nameOnly =
   }, [draft, heightUnit, weightUnit, setState, step]);
 
   const goBack = () => {
+    setFieldErrors({});
     if (step === 1) {
       onCancel?.();
-      return;
-    }
-    if (window.history.state?.trackerSetup && window.history.state.setupStep === step) {
-      window.history.back();
       return;
     }
     setDirection("back");
@@ -115,7 +81,8 @@ export function ProfileSetup({ state, setState, onCancel, onComplete, nameOnly =
     event.preventDefault();
     const persistedDraft = { ...draft, heightUnit, weightUnit };
     if (step === 1 && !draft.name.trim()) {
-      showError("Enter your name to continue.");
+      setFieldErrors({ name: "Enter your name to continue." });
+      nameInputRef.current?.focus();
       return;
     }
     if (nameOnly) {
@@ -128,23 +95,43 @@ export function ProfileSetup({ state, setState, onCancel, onComplete, nameOnly =
       onComplete?.();
       return;
     }
-    if (step === 4 && (!(+draft.age >= 10 && +draft.age <= 90) || !(+draft.height >= 120 && +draft.height <= 220))) {
-      showError("Choose a valid age (10–90) and height (120–220 cm).");
-      return;
+    if (step === 4) {
+      const nextErrors = {};
+      if (!(+draft.age >= 13 && +draft.age <= 90)) {
+        nextErrors.age = "Choose an age between 13 and 90.";
+      }
+      if (!(+draft.height >= 120 && +draft.height <= 220)) {
+        nextErrors.height = "Choose a height between 120 and 220 cm.";
+      }
+      if (Object.keys(nextErrors).length) {
+        setFieldErrors(nextErrors);
+        return;
+      }
     }
     if (step === 5) {
       const weight = +draft.weight;
       const goalW = +draft.goalW;
-      if (!(weight >= 25 && weight <= 250) || !(goalW >= 25 && goalW <= 250)) {
-        showError("Choose a valid current and goal weight.");
-        return;
+      const minGoalKg = getMinimumSafeGoalWeightKg(+draft.height);
+      const nextErrors = {};
+      if (!(weight >= 25 && weight <= 250)) {
+        nextErrors.weight = "Choose a current weight between 25 and 250 kg.";
       }
-      if ((draft.objective === "fat-loss" || draft.goal === "lose") && goalW >= weight) {
-        showError("Goal weight must be below your current weight for fat loss.");
+      if (!(goalW >= 25 && goalW <= 250)) {
+        nextErrors.goalW = "Choose a goal weight between 25 and 250 kg.";
+      } else if (goalW < minGoalKg) {
+        const minLabel = weightUnit === "lbs"
+          ? `${(Math.round(minGoalKg * KG_TO_LBS * 10) / 10).toFixed(1)} lbs`
+          : `${minGoalKg.toFixed(1)} kg`;
+        nextErrors.goalW = `Goal weight is too low for your height (minimum ${minLabel}).`;
+      } else if ((draft.objective === "fat-loss" || draft.goal === "lose") && goalW >= weight) {
+        nextErrors.goalW = "Goal weight must be below your current weight for fat loss.";
+      }
+      if (Object.keys(nextErrors).length) {
+        setFieldErrors(nextErrors);
         return;
       }
     }
-    setAlerts([]);
+    setFieldErrors({});
     if (step < 6) {
       const nextStep = step + 1;
       setDirection("forward");
@@ -173,10 +160,17 @@ export function ProfileSetup({ state, setState, onCancel, onComplete, nameOnly =
       weightUnit,
       planStartedAt: state.profile?.planStartedAt || Date.now(),
     };
+    const personalized = buildPersonalizedSessionPlans({
+      frequency: profile.frequency,
+      objective: profile.objective,
+    });
     setState((value) => ({
       ...value,
       profile,
       track: LEVELS[draft.plan],
+      planIds: personalized.planIds,
+      sessionPlans: personalized.sessionPlans,
+      planOverrides: personalized.planOverrides,
       profileDraft: null,
       profileStep: null,
     }));
@@ -282,12 +276,9 @@ export function ProfileSetup({ state, setState, onCancel, onComplete, nameOnly =
   const goalDisplayKg = Math.round(+draft.goalW * 10) / 10;
   const goalDisplayLbs = Math.round(+draft.goalW * KG_TO_LBS * 10) / 10;
   const heightDisplayIn = Math.round(+draft.height / 2.54);
-  const weightNotice = step === 5
-    ? (+draft.goalW < 40
-      ? "Goal weight is below 40 kg (88 lbs) — double-check that this target is safe for you."
-      : (draft.objective === "muscle" && +draft.goalW <= +draft.weight)
-        ? "Goal weight is at or below current weight — we'll treat this as body recomposition."
-        : "")
+  const minSafeGoalKg = getMinimumSafeGoalWeightKg(+draft.height);
+  const weightNotice = step === 5 && +draft.goalW >= minSafeGoalKg && draft.objective === "muscle" && +draft.goalW <= +draft.weight
+    ? "Goal weight is at or below current weight — we'll treat this as body recomposition."
     : "";
 
   const ruler = ({
@@ -298,6 +289,7 @@ export function ProfileSetup({ state, setState, onCancel, onComplete, nameOnly =
     unit,
     value,
     displayValue,
+    valueText,
     inputStep = 1,
     tickStep = inputStep,
     tickPx = 18,
@@ -307,6 +299,8 @@ export function ProfileSetup({ state, setState, onCancel, onComplete, nameOnly =
     switcher,
     tickLabel = (mark) => mark,
   }) => {
+    const error = fieldErrors[key];
+    const errorId = `setup-${key}-error`;
     const numValue = Number(value);
     const activeTrackVal = activeRulerKey === key && liveOffsets[key] !== undefined ? liveOffsets[key] : numValue;
     const totalSteps = Math.round((max - min) / tickStep);
@@ -334,7 +328,7 @@ export function ProfileSetup({ state, setState, onCancel, onComplete, nameOnly =
             className="ruler-step-btn"
             aria-label={`Decrease ${label}`}
             disabled={numValue <= min}
-            onClick={() => updateRuler(key, String(Math.max(min, roundStep(numValue - inputStep, inputStep))), onChange, numValue)}
+            onClick={() => { clearFieldError(key); updateRuler(key, String(Math.max(min, roundStep(numValue - inputStep, inputStep))), onChange, numValue); }}
           >
             −
           </button>
@@ -349,7 +343,7 @@ export function ProfileSetup({ state, setState, onCancel, onComplete, nameOnly =
             className="ruler-step-btn"
             aria-label={`Increase ${label}`}
             disabled={numValue >= max}
-            onClick={() => updateRuler(key, String(Math.min(max, roundStep(numValue + inputStep, inputStep))), onChange, numValue)}
+            onClick={() => { clearFieldError(key); updateRuler(key, String(Math.min(max, roundStep(numValue + inputStep, inputStep))), onChange, numValue); }}
           >
             +
           </button>
@@ -357,8 +351,12 @@ export function ProfileSetup({ state, setState, onCancel, onComplete, nameOnly =
         <div
           className="ruler-control"
           data-dragging={activeRulerKey === key ? "true" : "false"}
+          data-invalid={error ? "true" : "false"}
           style={{ "--ruler-offset": `${offsetPx}px` }}
-          onPointerDown={(event) => beginRulerDrag(event, { key, value: numValue, min, max, inputStep, tickStep, tickPx, onChange })}
+          onPointerDown={(event) => {
+            clearFieldError(key);
+            beginRulerDrag(event, { key, value: numValue, min, max, inputStep, tickStep, tickPx, onChange });
+          }}
           onPointerMove={moveRulerDrag}
           onPointerUp={endRulerDrag}
           onPointerCancel={endRulerDrag}
@@ -370,9 +368,11 @@ export function ProfileSetup({ state, setState, onCancel, onComplete, nameOnly =
             step={inputStep}
             value={numValue}
             aria-label={`${label} picker`}
-            aria-valuetext={key === "height" && unit === "ft / in" ? String(displayValue) : `${displayValue} ${unit}`}
+            aria-valuetext={valueText || (key === "height" && unit === "ft / in" ? String(displayValue) : `${displayValue} ${unit}`)}
+            aria-invalid={Boolean(error) || undefined}
+            aria-describedby={error ? errorId : undefined}
             onClick={(event) => event.preventDefault()}
-            onChange={(event) => updateRuler(key, event.target.value, onChange, numValue)}
+            onChange={(event) => { clearFieldError(key); updateRuler(key, event.target.value, onChange, numValue); }}
           />
           <div className="ruler-ticks" aria-hidden="true">
             <div className="ruler-tick-track">
@@ -389,6 +389,11 @@ export function ProfileSetup({ state, setState, onCancel, onComplete, nameOnly =
             <i className="ruler-marker" />
           </div>
         </div>
+        {error && (
+          <p id={errorId} className="setup-field-error" role="alert">
+            {error}
+          </p>
+        )}
       </div>
     );
   };
@@ -417,12 +422,19 @@ export function ProfileSetup({ state, setState, onCancel, onComplete, nameOnly =
               maxLength={40}
               placeholder="e.g. Raj"
               value={draft.name}
+              aria-invalid={Boolean(fieldErrors.name) || undefined}
+              aria-describedby={fieldErrors.name ? "setup-name-error" : "setup-name-hint"}
               onFocus={keepNameInputVisible}
               onChange={(event) => {
+                if (fieldErrors.name && event.target.value.trim()) clearFieldError("name");
                 setDraft((item) => ({ ...item, name: event.target.value }));
               }}
             />
-            <small>We'll use this name in your Train greeting.</small>
+            {fieldErrors.name ? (
+              <p id="setup-name-error" className="setup-field-error" role="alert">{fieldErrors.name}</p>
+            ) : (
+              <small id="setup-name-hint">We&apos;ll use this name in your Train greeting.</small>
+            )}
           </label>}
           {step === 1 && !nameOnly && <section className="gender-selection" aria-labelledby="gender-heading">
             <h2 id="gender-heading">Gender</h2>
@@ -462,11 +474,12 @@ export function ProfileSetup({ state, setState, onCancel, onComplete, nameOnly =
             {ruler({
               label: "Age",
               key: "age",
-              min: 10,
+              min: 13,
               max: 90,
               unit: "years",
               value: draft.age,
               displayValue: draft.age,
+              valueText: `${draft.age} years`,
               inputStep: 1,
               tickStep: 1,
               tickPx: 28,
@@ -482,6 +495,7 @@ export function ProfileSetup({ state, setState, onCancel, onComplete, nameOnly =
                   unit: "cm",
                   value: Math.round(+draft.height),
                   displayValue: `${Math.round(+draft.height)}`,
+                  valueText: `${Math.round(+draft.height)} centimeters`,
                   inputStep: 1,
                   tickStep: 1,
                   tickPx: 16,
@@ -497,6 +511,7 @@ export function ProfileSetup({ state, setState, onCancel, onComplete, nameOnly =
                   unit: "ft / in",
                   value: heightDisplayIn,
                   displayValue: `${Math.floor(heightDisplayIn / 12)} ft ${heightDisplayIn % 12} in`,
+                  valueText: `${Math.floor(heightDisplayIn / 12)} feet ${heightDisplayIn % 12} inches`,
                   inputStep: 1,
                   tickStep: 1,
                   tickPx: 26,
@@ -516,6 +531,7 @@ export function ProfileSetup({ state, setState, onCancel, onComplete, nameOnly =
                   unit: "kg",
                   value: weightDisplayKg,
                   displayValue: weightDisplayKg.toFixed(1),
+                  valueText: `${weightDisplayKg.toFixed(1)} kilograms`,
                   inputStep: 0.1,
                   tickStep: 0.1,
                   tickPx: 12,
@@ -532,6 +548,7 @@ export function ProfileSetup({ state, setState, onCancel, onComplete, nameOnly =
                   unit: "lbs",
                   value: weightDisplayLbs,
                   displayValue: weightDisplayLbs.toFixed(1),
+                  valueText: `${weightDisplayLbs.toFixed(1)} pounds`,
                   inputStep: 0.1,
                   tickStep: 0.1,
                   tickPx: 12,
@@ -549,6 +566,7 @@ export function ProfileSetup({ state, setState, onCancel, onComplete, nameOnly =
                   unit: "kg",
                   value: goalDisplayKg,
                   displayValue: goalDisplayKg.toFixed(1),
+                  valueText: `${goalDisplayKg.toFixed(1)} kilograms`,
                   inputStep: 0.1,
                   tickStep: 0.1,
                   tickPx: 12,
@@ -564,6 +582,7 @@ export function ProfileSetup({ state, setState, onCancel, onComplete, nameOnly =
                   unit: "lbs",
                   value: goalDisplayLbs,
                   displayValue: goalDisplayLbs.toFixed(1),
+                  valueText: `${goalDisplayLbs.toFixed(1)} pounds`,
                   inputStep: 0.1,
                   tickStep: 0.1,
                   tickPx: 12,
@@ -594,7 +613,6 @@ export function ProfileSetup({ state, setState, onCancel, onComplete, nameOnly =
           </div>
         </form>
       </section>
-      <SwipeAlertStack alerts={alerts} onDismiss={dismissAlert} />
     </main>
   );
 }

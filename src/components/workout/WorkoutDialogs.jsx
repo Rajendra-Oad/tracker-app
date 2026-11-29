@@ -35,12 +35,15 @@ export function FullCueDialog({ open, exercise, variant, onClose, onChangeLevel 
       onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}
     >
       <div className="mobile-profile-sheet-top">
-        <div className="mobile-picker-heading">
-          <div>
+        <div className="mobile-profile-heading">
+          <span className="mobile-dialog-mark" aria-hidden="true">
+            <Icon name="info" size={18} />
+          </span>
+          <div className="mobile-profile-title-group">
             <h2 id="full-cue-title">{exercise.name}</h2>
             <span>{exercise.variation} · Target {exercise.target}</span>
           </div>
-          <button type="button" className="mobile-dialog-close" aria-label="Close form cue" onClick={onClose}>
+          <button type="button" className="mobile-dialog-close" aria-label="Close form guide" onClick={onClose}>
             <Icon name="close" size={18} />
           </button>
         </div>
@@ -49,7 +52,7 @@ export function FullCueDialog({ open, exercise, variant, onClose, onChangeLevel 
         <p className="mobile-cue-description">{exercise.description}</p>
         {Array.isArray(exercise.technique) && exercise.technique.length > 0 && (
           <div className="mobile-cue-section">
-            <h3>Form checklist</h3>
+            <h3>How to do it</h3>
             <ol className="mobile-cue-steps">
               {exercise.technique.map((step, index) => (
                 <li key={step}>
@@ -68,7 +71,7 @@ export function FullCueDialog({ open, exercise, variant, onClose, onChangeLevel 
         )}
         {variant && (variant.hasEasier || variant.hasHarder) && (
           <div className="mobile-cue-section">
-            <h3>Adjust variation</h3>
+            <h3>Change difficulty</h3>
             <div className="mobile-level-swap">
               <button
                 type="button"
@@ -117,15 +120,19 @@ export function LeaveSessionDialog({ open, loggedSetsCount, onKeepTraining, onSa
     >
       <div className="mobile-profile-card mobile-logout-confirm">
         <span className="mobile-dialog-mark mobile-dialog-mark-danger" aria-hidden="true">!</span>
-        <h2 id="leave-session-title">Leave session in progress?</h2>
+        <h2 id="leave-session-title">{loggedSetsCount > 0 ? "Leave session in progress?" : "Workout options"}</h2>
         <p>
           {loggedSetsCount > 0
             ? `You have ${loggedSetsCount} logged set${loggedSetsCount === 1 ? "" : "s"}. Pause to resume later, or discard this session.`
-            : "Your session timer is running. Pause to resume later, or discard this session."}
+            : "No sets logged yet. Keep training or exit back to Train."}
         </p>
         <button type="button" className="primary full" onClick={onKeepTraining}>Keep training</button>
-        <button type="button" className="secondary full" onClick={onSaveAndPause}>Save &amp; pause</button>
-        <button type="button" className="mobile-logout-text" onClick={onDiscard}>Discard session</button>
+        {loggedSetsCount > 0 && (
+          <button type="button" className="secondary full" onClick={onSaveAndPause}>Save &amp; pause</button>
+        )}
+        <button type="button" className={loggedSetsCount > 0 ? "mobile-logout-text" : "secondary full"} onClick={onDiscard}>
+          {loggedSetsCount > 0 ? "Discard session" : "Exit to Train"}
+        </button>
       </div>
     </dialog>
   );
@@ -169,6 +176,47 @@ export function SwitchSessionDialog({
         </p>
         <button type="button" className="primary full" onClick={onKeepCurrent}>Resume {currentLabel}</button>
         <button type="button" className="mobile-danger-button full" onClick={onConfirmSwitch}>Discard &amp; start {nextLabel}</button>
+      </div>
+    </dialog>
+  );
+}
+
+export function StaleSessionDialog({
+  open,
+  workoutLabel,
+  loggedSetsCount,
+  hoursAgo,
+  onResume,
+  onDiscard,
+}) {
+  const dialogRef = useRef(null);
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (open && dialog && !dialog.open) dialog.showModal();
+    return () => {
+      if (dialog?.open) dialog.close();
+    };
+  }, [open]);
+
+  if (!open) return null;
+
+  return (
+    <dialog
+      className="mobile-profile-dialog mobile-logout-dialog"
+      ref={dialogRef}
+      aria-labelledby="stale-session-title"
+      onCancel={(event) => event.preventDefault()}
+    >
+      <div className="mobile-profile-card mobile-logout-confirm">
+        <span className="mobile-dialog-mark mobile-dialog-mark-danger" aria-hidden="true">!</span>
+        <h2 id="stale-session-title">Resume unfinished workout?</h2>
+        <p>
+          Your last logged set in {workoutLabel} ({loggedSetsCount} set{loggedSetsCount === 1 ? "" : "s"}) was about{" "}
+          {hoursAgo} hour{hoursAgo === 1 ? "" : "s"} ago. Resume where you left off or discard it.
+        </p>
+        <button type="button" className="primary full" onClick={onResume}>Resume workout</button>
+        <button type="button" className="mobile-danger-button full" onClick={onDiscard}>Discard session</button>
       </div>
     </dialog>
   );

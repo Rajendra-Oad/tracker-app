@@ -151,6 +151,7 @@
     <a href="#storage">Storage and controls</a>
     <a href="#services">External services</a>
     <a href="#terms">Terms</a>
+    <a href="#contact">Operator &amp; contact</a>
   </nav>
 
   <section class="legal-section" id="data">
@@ -167,9 +168,10 @@
     <h2>Storage and controls</h2>
     <ul>
       <li>Profile and workout data are saved automatically in this browser's <code>localStorage</code> (<code>bw-tracker-v2</code>) whenever you update your profile, plan, or workouts.</li>
-      <li>Preloaded 3D model assets are cached in this browser using the Cache API (<code>htf-critical-assets-v2</code>) and <code>localStorage</code> (<code>htf:critical-assets:v2</code>).</li>
+      <li>Offline app files and visited 3D exercise models (<code>/models/push-up.glb</code>) are cached locally in this browser by the app&apos;s Workbox service worker so the tracker works offline.</li>
       <li>Data is not synchronized to a server or another browser/device. Anyone who can access this browser profile may be able to view it.</li>
       <li>Private browsing, storage quotas, or clearing site data can remove or prevent saving information.</li>
+      <li>Use <strong>Export data</strong> in the Profile menu to download a local JSON backup of your profile, workout history, and settings, or <strong>Import data</strong> to restore a backup file into this browser. Backup files remain on your device unless you choose to move or share them.</li>
       <li>Use <strong>Log out</strong> in the Profile menu to permanently delete your saved profile, workouts, and progress from the current browser.</li>
     </ul>
   </section>
@@ -178,7 +180,7 @@
     <h2>External services</h2>
     <p>Progression suggestions (such as suggesting the next exercise level when you hit target reps) are computed locally in your browser without external AI services.</p>
     <p>Opening an exercise player loads the bundled Three.js assets and local <code>/models/push-up.glb</code> file from this app. These requests do not include your profile or workout history.</p>
-    <p>The static hosting provider may receive ordinary technical request metadata when your browser fetches app files, and font stylesheets are requested from Google Fonts as configured in the app shell. HTF does not send profile or training details in those requests.</p>
+    <p>The static hosting provider may receive ordinary technical request metadata when your browser fetches app files. Fonts are self-hosted inside the app bundle, and HTF does not send profile or training details in network requests.</p>
   </section>
 
   <section class="legal-section" id="terms">
@@ -190,8 +192,17 @@
     </ul>
   </section>
 
+  <section class="legal-section" id="contact">
+    <h2>Operator &amp; contact</h2>
+    <ul>
+      <li><strong>Operator:</strong> Rajendra Oad</li>
+      <li><strong>Email:</strong> <a href="mailto:hatman6281@gmail.com">hatman6281@gmail.com</a></li>
+      <li><strong>Issue tracker:</strong> <a href="https://github.com/Rajendra-Oad/tracker-app/issues" rel="noopener noreferrer">github.com/Rajendra-Oad/tracker-app/issues</a></li>
+    </ul>
+  </section>
+
   <footer class="legal-footer">
-    <p>This notice describes the current app behavior. The site host should review it against their deployment and applicable local requirements.</p>
+    <p>Questions or issues regarding this app can be sent to Rajendra Oad at <a href="mailto:hatman6281@gmail.com">hatman6281@gmail.com</a>.</p>
     <a href="/">Return to HTF</a>
   </footer>
 </main>

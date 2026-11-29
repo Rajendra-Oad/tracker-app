@@ -7,6 +7,8 @@ import { getMuscleTone } from "../../dashboard/utils/dashboardUtils";
 
 export default function ExerciseScene({
   exercise,
+  modelUrl = "/models/push-up.glb",
+  groundContact = false,
   muscles = [],
   theme = "dark",
   playing,
@@ -82,6 +84,8 @@ export default function ExerciseScene({
       <Suspense fallback={null}>
         <ExerciseModel
           exercise={exercise}
+          modelUrl={modelUrl}
+          groundContact={groundContact}
           activeTones={activeTones}
           playing={playing}
           slow={slow}

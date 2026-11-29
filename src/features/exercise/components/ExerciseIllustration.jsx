@@ -1,6 +1,10 @@
+import { useState } from "react";
+
 /**
- * Dedicated monochrome biomechanical illustration for exercises without a `.glb` 3D mesh,
- * replacing reused push-up geometry with labeled motion diagrams tailored to each movement.
+ * Dedicated 2D movement guide & fallback stage:
+ * - Renders a drop-in 2D image/animated WebP/GIF when `media.imageUrl` is configured and loads cleanly.
+ * - Falls back to a monochrome vector biomechanical figure + movement cue for instant guidance
+ *   both when no 3D `.glb` exists yet and while a 3D `.glb` is loading.
  */
 const ILLUSTRATION_GROUPS = {
   "pull-ups": "pull",
@@ -112,22 +116,43 @@ function renderFigure(group) {
   }
 }
 
-export function ExerciseIllustration({ exercise, playing }) {
+export function ExerciseIllustration({ exercise, playing, media = null, loading3D = false }) {
+  const [failedImageUrl, setFailedImageUrl] = useState(null);
   const group = ILLUSTRATION_GROUPS[exercise?.id] || "squat";
+  const imageUrl = media?.imageUrl || null;
+  const showImage = Boolean(imageUrl && failedImageUrl !== imageUrl);
+  const cueText = media?.cueSummary || exercise?.technique?.[0] || exercise?.variation || "";
+  const badgeText = loading3D
+    ? "Loading 3D · 2D guide"
+    : showImage
+      ? "2D form guide"
+      : `${exercise?.category || "Form guide"} · 2D`;
 
   return (
     <div
       className={`exercise-illustration ${playing ? "playing" : "paused"}`}
       aria-label={`${exercise?.name || "Exercise"} movement guide`}
     >
-      <div className="exercise-illustration-badge">{exercise?.category || "Form guide"}</div>
-      <svg viewBox="0 0 200 200" width="200" height="200" aria-hidden="true">
-        <circle cx="100" cy="100" r="82" className="illus-orbit" />
-        {renderFigure(group)}
-      </svg>
+      <div className="exercise-illustration-badge">{badgeText}</div>
+      {showImage ? (
+        <div className="exercise-illustration-media">
+          <img
+            src={imageUrl}
+            alt={`${exercise?.name || "Exercise"} form demonstration`}
+            className="exercise-illustration-image"
+            loading="lazy"
+            onError={() => setFailedImageUrl(imageUrl)}
+          />
+        </div>
+      ) : (
+        <svg viewBox="0 0 200 200" width="200" height="200" aria-hidden="true">
+          <circle cx="100" cy="100" r="82" className="illus-orbit" />
+          {renderFigure(group)}
+        </svg>
+      )}
       <div className="exercise-illustration-caption">
-        <strong>{exercise?.name}</strong>
-        <span>{exercise?.variation}</span>
+        <strong>{exercise?.name}{exercise?.variation ? ` · ${exercise.variation}` : ""}</strong>
+        {cueText ? <span className="exercise-illustration-cue">{cueText}</span> : null}
       </div>
     </div>
   );

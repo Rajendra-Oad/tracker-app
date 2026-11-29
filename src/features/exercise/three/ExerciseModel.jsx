@@ -26,6 +26,8 @@ function resolveBoneTone(boneName, activeSet) {
 
 export default function ExerciseModel({
   exercise,
+  modelUrl = "/models/push-up.glb",
+  groundContact = false,
   activeTones = ["chest", "shoulders", "arms", "core"],
   playing,
   slow,
@@ -40,7 +42,7 @@ export default function ExerciseModel({
   palette,
 }) {
   const group = useRef();
-  const { scene, animations } = useGLTF("/models/push-up.glb");
+  const { scene, animations } = useGLTF(modelUrl);
   const animationPhase = useRef(0);
   const syntheticPhase = useRef(0);
   const tempVec = useRef(new THREE.Vector3());
@@ -66,9 +68,9 @@ export default function ExerciseModel({
   }, [scene]);
 
   const mixer = useMemo(() => {
-    if (exercise !== "Push-ups" || !animations?.length) return null;
+    if (!animations?.length) return null;
     return new THREE.AnimationMixer(scene);
-  }, [scene, animations, exercise]);
+  }, [scene, animations]);
 
   // Play and clean up clip actions inside useEffect so React StrictMode remounts never leave the rig frozen in T-pose.
   useEffect(() => {
@@ -135,7 +137,7 @@ export default function ExerciseModel({
     if (onTimeline) onTimeline(progress);
     animationPhase.current = progress;
 
-    if (exercise === "Push-ups" && group.current && contactBones.length) {
+    if (groundContact && group.current && contactBones.length) {
       group.current.position.y = 0;
       group.current.updateMatrixWorld(true);
       let minContactY = Infinity;
