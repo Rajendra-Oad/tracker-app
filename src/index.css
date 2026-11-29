@@ -660,13 +660,23 @@ body { min-height: 100svh; }
   .mobile-player-stage { position: relative; flex: 1; min-height: 0; width: 100%; max-width: 100%; height: 100%; border: 1px solid var(--border); border-radius: 16px; background: var(--surface); overflow: hidden; cursor: pointer; }
   .mobile-player-stage .stage { width: 100%; height: 100%; min-height: 0; border-radius: inherit; }
   .mobile-stage-mode-pill { position: absolute; top: 12px; right: 12px; z-index: 2; min-height: 34px; padding: 0 12px; border: 1px solid var(--border); border-radius: 999px; background: color-mix(in srgb, var(--surface) 90%, transparent); backdrop-filter: blur(8px); color: var(--text); font-size: 0.75rem; font-weight: 700; }
-  .mobile-stage-demo-pill { position: absolute; right: 12px; bottom: 12px; z-index: 2; width: 48px; height: 48px; min-width: 48px; min-height: 48px; display: grid; place-items: center; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); color: var(--text); }
+  .mobile-stage-muscle-pill { position: absolute; top: 12px; left: 12px; z-index: 2; max-width: calc(100% - 116px); min-height: 34px; display: inline-flex; align-items: center; gap: 6px; padding: 0 10px; border: 1px solid var(--border); border-radius: 999px; background: color-mix(in srgb, var(--surface) 92%, transparent); backdrop-filter: blur(8px); color: var(--text); font-size: 0.75rem; font-weight: 600; }
+  .mobile-stage-muscle-pill > i { width: 8px; height: 8px; border-radius: 50%; flex: 0 0 auto; }
+  .mobile-stage-muscle-pill > i[data-tone="chest"] { background: var(--mix-chest); }
+  .mobile-stage-muscle-pill > i[data-tone="arms"] { background: var(--mix-arms); }
+  .mobile-stage-muscle-pill > i[data-tone="shoulders"] { background: var(--mix-shoulders); }
+  .mobile-stage-muscle-pill > i[data-tone="core"] { background: var(--mix-core); }
+  .mobile-stage-muscle-pill > i[data-tone="back"] { background: var(--mix-back); }
+  .mobile-stage-muscle-pill > i[data-tone="legs"] { background: var(--mix-legs); }
+  .mobile-stage-muscle-pill > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .mobile-stage-muscle-pill > b { font-weight: 700; font-variant-numeric: tabular-nums; }
+  .mobile-stage-demo-pill { position: absolute; right: 12px; bottom: 12px; z-index: 2; width: 48px; height: 48px; min-width: 48px; min-height: 48px; display: grid; place-items: center; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-raised); color: var(--text); }
   .mobile-muscle-live-card { flex-shrink: 0; width: 100%; display: grid; gap: 6px; padding: 8px 12px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); text-align: left; }
   .mobile-muscle-live-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
   .mobile-muscle-live-head > div { min-width: 0; display: grid; gap: 2px; }
   .mobile-muscle-live-head strong { font-size: 0.875rem; font-weight: 600; color: var(--text); }
   .mobile-muscle-live-head span { font-size: 0.75rem; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .mobile-full-cue-btn { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 5px; min-height: 34px; padding: 0 10px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface-raised); color: var(--text); font: inherit; font-size: 0.78rem; font-weight: 600; white-space: nowrap; }
+  .mobile-full-cue-btn { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 4px; min-height: 28px; padding: 0 9px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface-raised); color: var(--text); font: inherit; font-size: 0.75rem; font-weight: 600; line-height: 1; white-space: nowrap; }
   .mobile-muscle-focus-bar { display: flex; width: 100%; height: 8px; overflow: hidden; border-radius: 999px; background: var(--surface-raised); }
   .mobile-muscle-focus-bar > i { display: block; height: 100%; min-width: 0; }
   .mobile-muscle-focus-bar > i[data-tone="chest"] { background: var(--mix-chest); }
@@ -677,7 +687,10 @@ body { min-height: 100svh; }
   .mobile-muscle-focus-bar > i[data-tone="legs"] { background: var(--mix-legs); }
   .mobile-muscle-focus-bar > i[data-tone="neutral"] { background: var(--muted); }
   .mobile-muscle-tags { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 12px; }
-  .mobile-muscle-tag { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 0.78rem; color: var(--muted); font-weight: 500; }
+  .mobile-muscle-tag { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 0.78rem; color: var(--muted); font-weight: 500; font-variant-numeric: tabular-nums; }
+  .mobile-muscle-tag.interactive { min-height: 24px; padding: 0; border: 0; border-radius: 0; background: transparent; text-align: left; transition: color 140ms ease, opacity 140ms ease; }
+  .mobile-muscle-tag.interactive.on { color: var(--text); font-weight: 600; }
+  .mobile-muscle-tag.interactive.on > b { color: var(--text); }
   .mobile-muscle-tag > i { width: 8px; height: 8px; border-radius: 50%; background: var(--border); flex: 0 0 auto; }
   .mobile-muscle-tag > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .mobile-muscle-tag > i[data-tone="chest"] { background: var(--mix-chest); }
@@ -770,8 +783,8 @@ body { min-height: 100svh; }
 .mobile-warmup-step i { width: 22px; height: 22px; flex: 0 0 22px; display: grid; place-items: center; border: 1px solid var(--border); border-radius: 50%; color: var(--muted); font-size: 0.7rem; font-style: normal; font-weight: 800; }
 .mobile-warmup-step.done i { border-color: var(--accent); background: var(--accent); color: var(--accent-ink); }
 .mobile-warmup-step.done span { color: var(--muted); text-decoration: line-through; }
-.mobile-rep-stepper { display: flex; align-items: center; justify-content: space-between; gap: 8px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); padding: 4px 8px; }
-.mobile-rep-stepper button { width: 48px; height: 48px; display: grid; place-items: center; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-raised); color: var(--text); font-size: 1.15rem; font-weight: 600; line-height: 1; }
+.mobile-rep-stepper { display: flex; align-items: center; justify-content: space-between; gap: 4px; height: 56px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); padding: 0 4px; }
+.mobile-rep-stepper button { width: 44px; height: 100%; display: grid; place-items: center; border: 0; border-radius: 8px; background: transparent; color: var(--text); font-size: 1.15rem; font-weight: 600; line-height: 1; }
 .mobile-rep-stepper strong { min-width: 56px; text-align: center; font-size: 0.9375rem; font-weight: 600; font-variant-numeric: tabular-nums; }
 .mobile-rep-stepper small { color: var(--muted); font-size: 0.8125rem; font-weight: 400; }
 .mobile-cue-dialog .mobile-profile-sheet-top { padding: 14px 16px 12px; cursor: default; }

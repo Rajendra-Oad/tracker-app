@@ -126,6 +126,7 @@ export function ExercisePlayer({
   const [setReps, setSetReps] = useState(defaultReps);
   const [demoPlaying, setDemoPlaying] = useState(true);
   const [prefer2D, setPrefer2D] = useState(false);
+  const [selectedMuscleState, setSelectedMuscleState] = useState({ exerciseId: null, muscle: null });
   const [fullCueOpen, setFullCueOpen] = useState(false);
   const [restAnnouncement, setRestAnnouncement] = useState("");
   const toggleTimerRef = useRef(onToggleTimer);
@@ -209,6 +210,16 @@ export function ExercisePlayer({
   const media = getExerciseMedia(exercise.id);
   const has3DModel = Boolean(media.modelUrl);
   const show3DStage = has3DModel && !prefer2D;
+  const selectedMuscle = selectedMuscleState.exerciseId === exercise.id ? selectedMuscleState.muscle : null;
+  const selectedMuscleShare = selectedMuscle
+    ? muscleShares.find((item) => item.muscle === selectedMuscle) || null
+    : null;
+  const toggleSelectedMuscle = (muscleName) => {
+    setSelectedMuscleState((prev) => ({
+      exerciseId: exercise.id,
+      muscle: prev.exerciseId === exercise.id && prev.muscle === muscleName ? null : muscleName,
+    }));
+  };
   const lastLoggedSetReps = completedSets[completedSets.length - 1];
   const muscleList = Array.isArray(exercise.muscles) ? exercise.muscles : [];
   const allActivationStats = [
@@ -262,13 +273,31 @@ export function ExercisePlayer({
             ))}
           </div>
           <div className="mobile-muscle-tags">
-            {muscleShares.map((item) => (
-              <span key={item.muscle} className="mobile-muscle-tag">
-                <i aria-hidden="true" data-tone={item.tone} />
-                <span>{item.muscle}</span>
-                <b>{item.pct}%</b>
-              </span>
-            ))}
+            {muscleShares.map((item) => {
+              const isSelected = show3DStage && selectedMuscle === item.muscle;
+              if (!show3DStage) {
+                return (
+                  <span key={item.muscle} className="mobile-muscle-tag">
+                    <i aria-hidden="true" data-tone={item.tone} />
+                    <span>{item.muscle}</span>
+                    <b>{item.pct}%</b>
+                  </span>
+                );
+              }
+              return (
+                <button
+                  type="button"
+                  key={item.muscle}
+                  aria-pressed={isSelected}
+                  className={`mobile-muscle-tag interactive ${isSelected ? "on" : ""}`}
+                  onClick={() => toggleSelectedMuscle(item.muscle)}
+                >
+                  <i aria-hidden="true" data-tone={item.tone} />
+                  <span>{item.muscle}</span>
+                  <b>{item.pct}%</b>
+                </button>
+              );
+            })}
           </div>
         </>
       )}
@@ -430,6 +459,8 @@ export function ExercisePlayer({
                           speed={1}
                           loop
                           musclesVisible
+                          selectedMuscle={selectedMuscle}
+                          isolationMode={Boolean(selectedMuscle)}
                           cameraView="front"
                         />
                       </Suspense>
@@ -437,6 +468,22 @@ export function ExercisePlayer({
                   </ErrorBoundary>
                 ) : (
                   <ExerciseIllustration exercise={exercise} playing={isModelPlaying} media={media} />
+                )}
+                {show3DStage && selectedMuscle && (
+                  <button
+                    type="button"
+                    className="mobile-stage-muscle-pill"
+                    aria-label={`Showing ${selectedMuscle}. Tap to show all muscles.`}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      toggleSelectedMuscle(selectedMuscle);
+                    }}
+                  >
+                    <i aria-hidden="true" data-tone={selectedMuscleShare?.tone || getMuscleTone(selectedMuscle)} />
+                    <span>{selectedMuscle}</span>
+                    {selectedMuscleShare ? <b>{selectedMuscleShare.pct}%</b> : null}
+                    <Icon name="close" size={13} />
+                  </button>
                 )}
                 {has3DModel && (
                   <button
