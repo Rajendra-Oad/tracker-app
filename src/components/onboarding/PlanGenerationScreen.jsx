@@ -40,13 +40,13 @@ export function PlanGenerationScreen({ onFinished }) {
         }
         return value + 1;
       });
-    }, 560);
+    }, 360);
     return () => window.clearInterval(timer);
   }, []);
 
   useEffect(() => {
     if (completed !== STEPS.length) return undefined;
-    const timer = window.setTimeout(() => setPhase("reveal"), 240);
+    const timer = window.setTimeout(() => setPhase("reveal"), 180);
     return () => window.clearTimeout(timer);
   }, [completed]);
 
@@ -80,7 +80,7 @@ export function PlanGenerationScreen({ onFinished }) {
         { opacity: 1, scale: 1, duration: 0.44, ease: "power3.out" },
         "-=0.06",
       )
-      .to({}, { duration: 0.38 })
+      .to({}, { duration: 0.26 })
       .to(rootRef.current, { opacity: 0, scale: 1.06, duration: 0.48, ease: "power3.inOut" });
 
     return () => tl.kill();

@@ -1,134 +1,24 @@
 import { useEffect, useRef, useState } from "react";
+import { formatPersonName, KG_TO_LBS } from "../../features/dashboard/utils/dashboardUtils";
+import { SwipeAlertStack } from "../ui/SwipeAlert";
 
 const LEVELS = ["A", "B", "C", "D"];
 const LEVEL_NAMES = { A: "Beginner", B: "Intermediate", C: "Advanced", D: "Ultra" };
 
-function normalizeName(value) {
-  return value.trim().split(/\s+/).filter(Boolean).map((part) => `${part.charAt(0).toUpperCase()}${part.slice(1).toLowerCase()}`).join(" ");
-}
-
-function SetupAlert({ alert, onDismiss }) {
-  const alertRef = useRef(null);
-  const startX = useRef(null);
-  const startY = useRef(null);
-  const currentX = useRef(0);
-  const lastX = useRef(0);
-  const lastTime = useRef(0);
-  const frame = useRef(null);
-  const pointerId = useRef(null);
-  const dragging = useRef(false);
-  const horizontal = useRef(false);
-  const [interaction, setInteraction] = useState("");
-
-  const paint = (x) => {
-    const node = alertRef.current;
-    if (!node) return;
-    const rotation = Math.max(-7, Math.min(7, x * 0.035));
-    const scale = 1 - Math.min(Math.abs(x) / 1800, 0.055);
-    const opacity = 1 - Math.min(Math.abs(x) / 520, 0.42);
-    node.style.setProperty("--drag-x", `${x}px`);
-    node.style.setProperty("--drag-rotation", `${rotation}deg`);
-    node.style.setProperty("--drag-scale", `${scale}`);
-    node.style.setProperty("--drag-opacity", `${opacity}`);
-    node.style.setProperty("--drag-shadow-x", `${Math.round(x * 0.12)}px`);
-  };
-
-  const schedulePaint = (x) => {
-    currentX.current = x;
-    if (frame.current) return;
-    frame.current = window.requestAnimationFrame(() => {
-      frame.current = null;
-      paint(currentX.current);
-    });
-  };
-
-  const dismiss = (direction = 1) => {
-    if (interaction.startsWith("exit")) return;
-    if (frame.current) window.cancelAnimationFrame(frame.current);
-    const node = alertRef.current;
-    node?.style.setProperty("--dismiss-x", `${direction * 115}%`);
-    node?.style.setProperty("--dismiss-rotation", `${direction * 5}deg`);
-    dragging.current = false;
-    horizontal.current = false;
-    pointerId.current = null;
-    setInteraction(direction > 0 ? "exit-right" : "exit-left");
-    window.setTimeout(() => onDismiss(alert.id), 260);
-  };
-
-  const reset = () => {
-    dragging.current = false;
-    horizontal.current = false;
-    pointerId.current = null;
-    if (frame.current) window.cancelAnimationFrame(frame.current);
-    currentX.current = 0;
-    setInteraction("returning");
-    paint(0);
-    window.setTimeout(() => setInteraction(""), 320);
-  };
-
-  const handlePointerDown = (event) => {
-    if (event.target.closest("button") || interaction.startsWith("exit")) return;
-    startX.current = event.clientX;
-    startY.current = event.clientY;
-    lastX.current = event.clientX;
-    lastTime.current = performance.now();
-    pointerId.current = event.pointerId;
-    dragging.current = true;
-    event.currentTarget.setPointerCapture?.(event.pointerId);
-  };
-
-  const handlePointerMove = (event) => {
-    if (!dragging.current || pointerId.current !== event.pointerId) return;
-    const dx = event.clientX - startX.current;
-    const dy = event.clientY - startY.current;
-    if (!horizontal.current) {
-      if (Math.abs(dy) > 8 && Math.abs(dy) > Math.abs(dx)) {
-        event.currentTarget.releasePointerCapture?.(event.pointerId);
-        reset();
-        return;
-      }
-      if (Math.abs(dx) < 3) return;
-      horizontal.current = true;
-      setInteraction("dragging");
-    }
-    event.preventDefault();
-    const now = performance.now();
-    lastX.current = event.clientX;
-    lastTime.current = now;
-    schedulePaint(dx);
-  };
-
-  const handlePointerUp = (event) => {
-    if (!dragging.current || pointerId.current !== event.pointerId) return;
-    const dx = currentX.current;
-    const elapsed = Math.max(performance.now() - lastTime.current, 1);
-    const velocity = (event.clientX - lastX.current) / elapsed;
-    const shouldDismiss = horizontal.current && (Math.abs(dx) > 110 || Math.abs(velocity) > 0.65);
-    event.currentTarget.releasePointerCapture?.(event.pointerId);
-    if (shouldDismiss) dismiss(dx === 0 ? (velocity > 0 ? 1 : -1) : Math.sign(dx));
-    else reset();
-  };
-
-  const handlePointerCancel = (event) => {
-    if (!dragging.current) return;
-    event.currentTarget.releasePointerCapture?.(event.pointerId);
-    reset();
-  };
-
+function ChoiceCard({ selected, title, subtitle, tall = false, onClick }) {
   return (
-    <div
-      ref={alertRef}
-      className={`setup-alert flex min-h-11 items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-2.5 py-2.5 pl-3.5 text-[.82rem] font-bold leading-[1.3] text-[var(--text)] shadow-lg backdrop-blur-md pointer-events-auto touch-pan-y will-change-transform ${interaction ? `setup-alert-${interaction}` : "setup-alert-idle animate-[setupAlertDrop_260ms_cubic-bezier(.16,1,.3,1)]"}`}
-      role="alert"
-      onPointerDown={handlePointerDown}
-      onPointerMove={handlePointerMove}
-      onPointerUp={handlePointerUp}
-      onPointerCancel={handlePointerCancel}
+    <button
+      type="button"
+      aria-pressed={selected}
+      className={`setup-choice${tall ? " setup-choice-tall" : ""}${selected ? " on" : ""}`}
+      onClick={onClick}
     >
-      <span className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-[var(--surface-raised)] text-xs font-black text-[var(--text)]" aria-hidden="true">!</span>
-      <strong className="flex-1">{alert.message}</strong>
-      <button className="grid h-7 w-7 shrink-0 place-items-center rounded-lg border-0 bg-transparent text-xl leading-none text-[var(--muted)]" type="button" aria-label="Dismiss message" onClick={() => dismiss(1)}>×</button>
-    </div>
+      <span className="setup-choice-copy">
+        <b>{title}</b>
+        <small>{subtitle}</small>
+      </span>
+      <span className="setup-choice-check" aria-hidden="true">✓</span>
+    </button>
   );
 }
 
@@ -158,12 +48,12 @@ export function ProfileSetup({ state, setState, onCancel, onComplete, nameOnly =
   const rulerDrag = useRef(null);
   const nameInputRef = useRef(null);
   const setupHistoryReady = useRef(false);
+  const dismissAlert = (id) => setAlerts((value) => value.filter((alert) => alert.id !== id));
   const showError = (message) => {
     const id = `${Date.now()}-${Math.random()}`;
     setAlerts((value) => [...value.slice(-2), { id, message }]);
-    window.setTimeout(() => setAlerts((value) => value.filter((alert) => alert.id !== id)), 4200);
+    window.setTimeout(() => dismissAlert(id), 4500);
   };
-  const dismissAlert = (id) => setAlerts((value) => value.filter((alert) => alert.id !== id));
 
   const keepNameInputVisible = () => {
     window.setTimeout(() => nameInputRef.current?.scrollIntoView({ behavior: "smooth", block: "center", inline: "nearest" }), 120);
@@ -197,6 +87,10 @@ export function ProfileSetup({ state, setState, onCancel, onComplete, nameOnly =
   }, []);
 
   useEffect(() => {
+    setAlerts([]);
+  }, [step]);
+
+  useEffect(() => {
     const persistedDraft = { ...draft, heightUnit, weightUnit };
     setState((value) => {
       if (value.profileStep === step && JSON.stringify(value.profileDraft) === JSON.stringify(persistedDraft)) return value;
@@ -227,7 +121,7 @@ export function ProfileSetup({ state, setState, onCancel, onComplete, nameOnly =
     if (nameOnly) {
       setState((value) => ({
         ...value,
-        profile: value.profile ? { ...value.profile, name: normalizeName(draft.name) } : value.profile,
+        profile: value.profile ? { ...value.profile, name: formatPersonName(draft.name) } : value.profile,
         profileDraft: null,
         profileStep: null,
       }));
@@ -235,7 +129,7 @@ export function ProfileSetup({ state, setState, onCancel, onComplete, nameOnly =
       return;
     }
     if (step === 4 && (!(+draft.age >= 10 && +draft.age <= 90) || !(+draft.height >= 120 && +draft.height <= 220))) {
-      showError("Choose a valid age and height.");
+      showError("Choose a valid age (10–90) and height (120–220 cm).");
       return;
     }
     if (step === 5) {
@@ -245,15 +139,12 @@ export function ProfileSetup({ state, setState, onCancel, onComplete, nameOnly =
         showError("Choose a valid current and goal weight.");
         return;
       }
-      if ((draft.objective === "muscle" || draft.goal === "gain") && draft.objective !== "fat-loss" && goalW < weight) {
-        showError("Goal weight cannot be below your current weight when gaining muscle.");
-        return;
-      }
       if ((draft.objective === "fat-loss" || draft.goal === "lose") && goalW >= weight) {
         showError("Goal weight must be below your current weight for fat loss.");
         return;
       }
     }
+    setAlerts([]);
     if (step < 6) {
       const nextStep = step + 1;
       setDirection("forward");
@@ -266,10 +157,10 @@ export function ProfileSetup({ state, setState, onCancel, onComplete, nameOnly =
     const resolvedGoal = draft.objective === "fat-loss"
       ? "lose"
       : draft.objective === "muscle"
-        ? "gain"
+        ? (goalW < weight ? "recomp" : "gain")
         : goalW > weight ? "gain" : goalW < weight ? "lose" : "maintain";
     const profile = {
-      name: normalizeName(draft.name),
+      name: formatPersonName(draft.name),
       age: +draft.age,
       weight,
       goalW,
@@ -386,12 +277,18 @@ export function ProfileSetup({ state, setState, onCancel, onComplete, nameOnly =
     rulerDrag.current = null;
   };
 
-  const KG_TO_LBS = 2.2046226218;
   const weightDisplayKg = Math.round(+draft.weight * 10) / 10;
   const weightDisplayLbs = Math.round(+draft.weight * KG_TO_LBS * 10) / 10;
   const goalDisplayKg = Math.round(+draft.goalW * 10) / 10;
   const goalDisplayLbs = Math.round(+draft.goalW * KG_TO_LBS * 10) / 10;
   const heightDisplayIn = Math.round(+draft.height / 2.54);
+  const weightNotice = step === 5
+    ? (+draft.goalW < 40
+      ? "Goal weight is below 40 kg (88 lbs) — double-check that this target is safe for you."
+      : (draft.objective === "muscle" && +draft.goalW <= +draft.weight)
+        ? "Goal weight is at or below current weight — we'll treat this as body recomposition."
+        : "")
+    : "";
 
   const ruler = ({
     label,
@@ -431,12 +328,32 @@ export function ProfileSetup({ state, setState, onCancel, onComplete, nameOnly =
           <span className="text-sm font-bold text-[var(--muted)]">{label}</span>
           {switcher}
         </div>
-        <b className="col-span-full flex items-baseline justify-center gap-2">
-          <span className={`ruler-value ruler-value-${rulerDirections[key] || "idle"}`} key={`${key}-${value}`}>
-            {displayValue}
-          </span>
-          <small>{unit}</small>
-        </b>
+        <div className="col-span-full flex items-center justify-center gap-4">
+          <button
+            type="button"
+            className="ruler-step-btn"
+            aria-label={`Decrease ${label}`}
+            disabled={numValue <= min}
+            onClick={() => updateRuler(key, String(Math.max(min, roundStep(numValue - inputStep, inputStep))), onChange, numValue)}
+          >
+            −
+          </button>
+          <b className="ruler-readout flex items-baseline justify-center gap-2">
+            <span className={`ruler-value ruler-value-${rulerDirections[key] || "idle"}`} key={`${key}-${value}`}>
+              {displayValue}
+            </span>
+            <small>{unit}</small>
+          </b>
+          <button
+            type="button"
+            className="ruler-step-btn"
+            aria-label={`Increase ${label}`}
+            disabled={numValue >= max}
+            onClick={() => updateRuler(key, String(Math.min(max, roundStep(numValue + inputStep, inputStep))), onChange, numValue)}
+          >
+            +
+          </button>
+        </div>
         <div
           className="ruler-control"
           data-dragging={activeRulerKey === key ? "true" : "false"}
@@ -453,6 +370,7 @@ export function ProfileSetup({ state, setState, onCancel, onComplete, nameOnly =
             step={inputStep}
             value={numValue}
             aria-label={`${label} picker`}
+            aria-valuetext={key === "height" && unit === "ft / in" ? String(displayValue) : `${displayValue} ${unit}`}
             onClick={(event) => event.preventDefault()}
             onChange={(event) => updateRuler(key, event.target.value, onChange, numValue)}
           />
@@ -500,7 +418,9 @@ export function ProfileSetup({ state, setState, onCancel, onComplete, nameOnly =
               placeholder="e.g. Raj"
               value={draft.name}
               onFocus={keepNameInputVisible}
-              onChange={(event) => setDraft((item) => ({ ...item, name: event.target.value }))}
+              onChange={(event) => {
+                setDraft((item) => ({ ...item, name: event.target.value }));
+              }}
             />
             <small>We'll use this name in your Train greeting.</small>
           </label>}
@@ -516,12 +436,27 @@ export function ProfileSetup({ state, setState, onCancel, onComplete, nameOnly =
             </div>
           </section>}
           {step === 2 && <div className="choice-grid">
-            {[["3", "3 sessions a week"], ["4", "4 sessions a week"], ["5", "5 sessions a week"], ["6", "6 sessions a week"]].map(([value, label]) =>
-              <button type="button" key={value} aria-pressed={draft.frequency === value} className={`choice !flex !min-h-[68px] items-center justify-between gap-3 transition-[border-color,background-color,box-shadow,transform] duration-200 ease-out hover:-translate-y-px focus-visible:outline-2 focus-visible:outline-[var(--accent)] focus-visible:outline-offset-2 ${draft.frequency === value ? "on !border-2 !border-[var(--accent)] shadow-[0_0_0_3px_var(--accent-muted)]" : ""}`} onClick={() => setDraft((item) => ({ ...item, frequency: value }))}><span className="grid gap-1 text-left"><b>{label}</b><small className="text-xs font-medium text-[var(--muted)]">{value === "3" ? "Best for beginners" : value === "6" ? "For a more intensive routine" : "A balanced weekly routine"}</small></span><span className={`grid h-6 w-6 shrink-0 place-items-center rounded-full border-2 text-sm font-black transition-[background-color,border-color,color,transform] duration-200 ${draft.frequency === value ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-ink)] scale-105" : "border-[var(--border)] bg-transparent text-transparent"}`} aria-hidden="true">✓</span></button>)}
+            {[["3", "3 sessions a week"], ["4", "4 sessions a week"], ["5", "5 sessions a week"], ["6", "6 sessions a week"]].map(([value, label]) => (
+              <ChoiceCard
+                key={value}
+                selected={draft.frequency === value}
+                title={label}
+                subtitle={value === "3" ? "Best for beginners" : value === "6" ? "For a more intensive routine" : "A balanced weekly routine"}
+                onClick={() => setDraft((item) => ({ ...item, frequency: value }))}
+              />
+            ))}
           </div>}
           {step === 3 && <div className="focus-grid">
-            {[["muscle", "Build muscle", "Strength and size"], ["fat-loss", "Burn fat", "Lean and athletic"], ["strength", "Get stronger", "Power and performance"], ["fitness", "Improve fitness", "Move and feel better"]].map(([value, title, copy]) =>
-              <button type="button" key={value} aria-pressed={draft.objective === value} className={`choice focus-choice !flex !min-h-[88px] items-center justify-between gap-3 transition-[border-color,background-color,box-shadow,transform] duration-200 ease-out hover:-translate-y-px focus-visible:outline-2 focus-visible:outline-[var(--accent)] focus-visible:outline-offset-2 ${draft.objective === value ? "on !border-2 !border-[var(--accent)] shadow-[0_0_0_3px_var(--accent-muted)]" : ""}`} onClick={() => setDraft((item) => ({ ...item, objective: value, goal: value === "fat-loss" ? "lose" : value === "muscle" ? "gain" : "maintain" }))}><span className="grid gap-1 text-left"><b>{title}</b><small className="text-xs font-medium text-[var(--muted)]">{copy}</small></span><span className={`grid h-6 w-6 shrink-0 place-items-center rounded-full border-2 text-sm font-black transition-[background-color,border-color,color,transform] duration-200 ${draft.objective === value ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-ink)] scale-105" : "border-[var(--border)] bg-transparent text-transparent"}`} aria-hidden="true">✓</span></button>)}
+            {[["muscle", "Build muscle", "Strength and size"], ["fat-loss", "Burn fat", "Lean and athletic"], ["strength", "Get stronger", "Power and performance"], ["fitness", "Improve fitness", "Move and feel better"]].map(([value, title, copy]) => (
+              <ChoiceCard
+                key={value}
+                tall
+                selected={draft.objective === value}
+                title={title}
+                subtitle={copy}
+                onClick={() => setDraft((item) => ({ ...item, objective: value, goal: value === "fat-loss" ? "lose" : value === "muscle" ? "gain" : "maintain" }))}
+              />
+            ))}
           </div>}
           {step === 4 && <div className="ruler-stack">
             {ruler({
@@ -638,19 +573,28 @@ export function ProfileSetup({ state, setState, onCancel, onComplete, nameOnly =
                 })}
           </div>}
           {step === 6 && <div className="choice-grid">
-            {LEVELS.map((level, index) => <button type="button" key={level} aria-pressed={draft.plan === index} className={`choice !flex !min-h-[68px] items-center justify-between gap-3 transition-[border-color,background-color,box-shadow,transform] duration-200 ease-out hover:-translate-y-px focus-visible:outline-2 focus-visible:outline-[var(--accent)] focus-visible:outline-offset-2 ${draft.plan === index ? "on !border-2 !border-[var(--accent)] shadow-[0_0_0_3px_var(--accent-muted)]" : ""}`} onClick={() => setDraft((item) => ({ ...item, plan: index }))}>
-              <span className="grid gap-1 text-left"><b>{LEVEL_NAMES[level]}</b><small className="text-xs font-medium text-[var(--muted)]">{["Table and chair versions", "Floor work", "Advanced variations", "Hardest variations"][index]}</small></span><span className={`grid h-6 w-6 shrink-0 place-items-center rounded-full border-2 text-sm font-black transition-[background-color,border-color,color,transform] duration-200 ${draft.plan === index ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-ink)] scale-105" : "border-[var(--border)] bg-transparent text-transparent"}`} aria-hidden="true">✓</span>
-            </button>)}
+            {LEVELS.map((level, index) => (
+              <ChoiceCard
+                key={level}
+                selected={draft.plan === index}
+                title={LEVEL_NAMES[level]}
+                subtitle={["Table and chair versions", "Floor work", "Advanced variations", "Hardest variations"][index]}
+                onClick={() => setDraft((item) => ({ ...item, plan: index }))}
+              />
+            ))}
           </div>}
           <div className="row !flex-col !items-stretch !justify-end !gap-3 setup-actions">
+            {weightNotice && (
+              <p className="setup-inline-warning" role="status">
+                {weightNotice}
+              </p>
+            )}
             <button className="primary setup-next" type="submit">{nameOnly ? "Save name" : step === 6 ? "Create my plan" : "Continue"}<span aria-hidden="true">→</span></button>
             {(step > 1 || state.profile) ? <button type="button" className="!min-h-11 !self-center !bg-transparent !text-[var(--muted)] text-sm font-bold transition-colors duration-200 hover:!text-[var(--text)] focus-visible:outline-2 focus-visible:outline-[var(--accent)] focus-visible:outline-offset-2" onClick={goBack}>Go back</button> : null}
           </div>
         </form>
       </section>
-      <div className="fixed left-1/2 top-[max(12px,env(safe-area-inset-top))] z-40 grid w-[min(calc(100%-28px),410px)] -translate-x-1/2 gap-2 pointer-events-none" aria-live="assertive" aria-atomic="false">
-        {alerts.map((alert) => <SetupAlert key={alert.id} alert={alert} onDismiss={dismissAlert} />)}
-      </div>
+      <SwipeAlertStack alerts={alerts} onDismiss={dismissAlert} />
     </main>
   );
 }

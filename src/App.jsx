@@ -4,16 +4,16 @@ import { EXERCISES, getExerciseVariant, WARMUPS } from "./data/training";
 import { ProfileSetup } from "./components/onboarding/ProfileSetup";
 import { Nav, TopBar } from "./components/navigation/AppNavigation";
 import { Icon } from "./components/ui/Icon";
-import { HTFPreloader } from "./components/ui/HTFPreloader";
+import { SwipeAlertStack } from "./components/ui/SwipeAlert";
 import { PlanGenerationScreen } from "./components/onboarding/PlanGenerationScreen";
 import { ExerciseIllustration } from "./features/exercise/components/ExerciseIllustration";
-import { FullCueDialog, LeaveSessionDialog } from "./components/workout/WorkoutDialogs";
-import { hasCachedCriticalAssets, preloadCriticalAssets } from "./services/assetPreloader";
-import { BODY_PARTS, dateKey, exercisesForBodyPart, formatElapsedTime, formatHeight, formatWeight, getGreeting, getSuggestedDay, getWeeklyStreak, getWeekNumber, isTimedExercise, KG_TO_LBS, LEVEL_NAMES, matchesBodyPart, parseTargetReps, parseUpperTargetReps, startOfWeek, TRACK_LEVELS } from "./features/dashboard/utils/dashboardUtils";
+import { FullCueDialog, HistoryDetailDialog, LeaveSessionDialog, SwitchSessionDialog } from "./components/workout/WorkoutDialogs";
+import { preloadCriticalAssets } from "./services/assetPreloader";
+import { BODY_PARTS, dateKey, estimateSessionMinutes, exercisesForBodyPart, formatElapsedTime, formatHeight, formatPersonName, formatWeight, getGreeting, getMuscleTone, getSuggestedDay, getWeeklyStreak, getWeekNumber, isTimedExercise, KG_TO_LBS, LEVEL_NAMES, matchesBodyPart, parseTargetReps, parseUpperTargetReps, startOfWeek, TRACK_LEVELS } from "./features/dashboard/utils/dashboardUtils";
 
 const ExerciseScene = lazy(() => import("./features/exercise/three/ExerciseScene"));
 
-import { defaultState, LEGACY_STORAGE_KEY, loadState, STORAGE_KEY, STORAGE_VERSION } from "./app/appState";
+import { defaultState, formatLogEntryTitle, LEGACY_STORAGE_KEY, loadState, parseImportedState, STORAGE_KEY, STORAGE_VERSION } from "./app/appState";
 
 function formatRestShort(seconds = 90) {
   const safe = Math.max(0, Math.round(seconds));
@@ -153,11 +153,25 @@ function ProgressCharts({ log, startedAt, onStartWorkout }) {
           </svg>
         )}
         {hasHistory && (
-          <div className="chart-caption">
-            {chartMetric === "reps"
-              ? `${totalReps} total rep${totalReps === 1 ? "" : "s"} logged`
-              : `${validLog.length} completed workout${validLog.length === 1 ? "" : "s"} recorded`}
-          </div>
+          <>
+            <table className="sr-only">
+              <caption>{chartMetric === "reps" ? "Reps per week" : "Workouts per week"}</caption>
+              <thead><tr><th>Week</th><th>{chartMetric === "reps" ? "Reps" : "Sessions"}</th></tr></thead>
+              <tbody>
+                {weeks.map((week) => (
+                  <tr key={week.start.toISOString()}>
+                    <td>{week.start.toLocaleDateString(undefined, { month: "short", day: "numeric" })}</td>
+                    <td>{week.count}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <div className="chart-caption">
+              {chartMetric === "reps"
+                ? `${totalReps} total rep${totalReps === 1 ? "" : "s"} logged`
+                : `${validLog.length} completed workout${validLog.length === 1 ? "" : "s"} recorded`}
+            </div>
+          </>
         )}
       </section>
       <section className="muscle-progress">
@@ -216,6 +230,7 @@ function MobileTrainDashboard({ state, nowMs, log, target, weekNumber, activeSes
   const [selectedDay, setSelectedDay] = useState(todayIndex);
   const [showYearSummary, setShowYearSummary] = useState(false);
   const weekEntries = log.filter((entry) => new Date(entry.d) >= firstDay);
+  const plannedWeekEntries = weekEntries.filter((entry) => entry.kind !== "body-part");
   const currentYear = new Date().getFullYear();
   const yearEntries = log.filter((entry) => new Date(entry.d).getFullYear() === currentYear);
   const scheduledSession = Array.from({ length: target }, (_, index) => index)
@@ -225,7 +240,7 @@ function MobileTrainDashboard({ state, nowMs, log, target, weekNumber, activeSes
   const dayEntries = weekEntries.filter((entry) => dateKey(entry.d) === dateKey(selectedDate));
   const scheduledLog = scheduledSession === undefined
     ? null
-    : weekEntries.find((entry) => entry.session === scheduledSession) || null;
+    : plannedWeekEntries.find((entry) => entry.session === scheduledSession) || null;
   const scheduledToday = Array.from({ length: target }, (_, index) => index)
     .find((index) => getSuggestedDay(index, target) === todayIndex);
   const todayComplete = weekEntries.some((entry) => dateKey(entry.d) === dateKey(new Date()));
@@ -282,7 +297,7 @@ function MobileTrainDashboard({ state, nowMs, log, target, weekNumber, activeSes
 
       <section className="mobile-week-card" aria-label="Weekly training summary">
         <div className="mobile-week-stats">
-          <div><span>This week</span><strong>{weekEntries.length}<small> / {target} sessions</small></strong></div>
+          <div><span>Week {weekNumber}</span><strong>{plannedWeekEntries.length}<small> / {target} sessions</small></strong></div>
           <div><span>Sets</span><strong>{weeklySets}</strong></div>
           <div><span>Streak</span><strong>{streakWeeks}<small> wk{streakWeeks === 1 ? "" : "s"}</small></strong></div>
         </div>
@@ -301,27 +316,36 @@ function MobileTrainDashboard({ state, nowMs, log, target, weekNumber, activeSes
         </div>
         <div className="mobile-muscle-mix">
           <div className="mobile-section-heading"><h2>Muscle mix</h2><span>{mixTotal ? "This week" : "No sessions yet"}</span></div>
-          <div className="mobile-muscle-progress" role="progressbar" aria-label="This week's muscle mix" aria-valuemin={0} aria-valuemax={100} aria-valuenow={mixTotal ? 100 : 0}>
-            <div className="mobile-muscle-track">
-              {mix.map((part) => {
-                const percentage = mixTotal ? Math.round((part.count / mixTotal) * 100) : 0;
-                return <i key={part.name} data-tone={part.name.toLowerCase()} style={{ width: `${percentage}%` }} aria-hidden="true" />;
-              })}
+          {mixTotal > 0 ? (
+            <div
+              className="mobile-muscle-progress"
+              role="img"
+              aria-label={`This week's muscle mix: ${mix.filter((part) => part.count > 0).map((part) => `${part.name} ${Math.round((part.count / mixTotal) * 100)}%`).join(", ")}`}
+            >
+              <div className="mobile-muscle-track" aria-hidden="true">
+                {mix.map((part) => {
+                  const percentage = Math.round((part.count / mixTotal) * 100);
+                  return <i key={part.name} data-tone={part.name.toLowerCase()} style={{ width: `${percentage}%` }} />;
+                })}
+              </div>
+              <div className="mobile-muscle-legend" aria-hidden="true">
+                {mix.map((part) => {
+                  const percentage = Math.round((part.count / mixTotal) * 100);
+                  return <span key={part.name}><i data-tone={part.name.toLowerCase()} />{part.name} <b>{percentage}%</b></span>;
+                })}
+              </div>
             </div>
-            <div className="mobile-muscle-legend">
-              {mix.map((part) => {
-                const percentage = mixTotal ? Math.round((part.count / mixTotal) * 100) : 0;
-                return <span key={part.name}><i aria-hidden="true" data-tone={part.name.toLowerCase()} />{part.name} <b>{percentage}%</b></span>;
-              })}
-            </div>
-          </div>
-          {!mixTotal && (
+          ) : (
             <div className="mobile-empty-mix">
-              <p>{yearEntries.length ? `${yearEntries.length} workout${yearEntries.length === 1 ? "" : "s"} completed this year.` : "No workouts recorded this week yet."}</p>
-              <button type="button" className="mobile-year-summary-toggle" aria-expanded={showYearSummary} onClick={() => setShowYearSummary((value) => !value)}>
-                {showYearSummary ? "Hide yearly activity" : "View this year's activity"} <Icon name="right" size={14} />
-              </button>
-              {showYearSummary && <div className="mobile-year-summary" aria-label="This year's workout summary"><strong>{yearEntries.length}</strong><span>workout{yearEntries.length === 1 ? "" : "s"} completed in {currentYear}</span></div>}
+              <p>{yearEntries.length ? `${yearEntries.length} workout${yearEntries.length === 1 ? "" : "s"} completed this year.` : "Complete your first workout to unlock your weekly muscle mix."}</p>
+              {yearEntries.length > 0 && (
+                <>
+                  <button type="button" className="mobile-year-summary-toggle" aria-expanded={showYearSummary} onClick={() => setShowYearSummary((value) => !value)}>
+                    {showYearSummary ? "Hide yearly activity" : "View this year's activity"} <Icon name="right" size={14} />
+                  </button>
+                  {showYearSummary && <div className="mobile-year-summary" aria-label="This year's workout summary"><strong>{yearEntries.length}</strong><span>workout{yearEntries.length === 1 ? "" : "s"} completed in {currentYear}</span></div>}
+                </>
+              )}
             </div>
           )}
         </div>
@@ -335,7 +359,7 @@ function MobileTrainDashboard({ state, nowMs, log, target, weekNumber, activeSes
         {dayEntries.length > 0 ? (
           <div className="mobile-session-preview completed">
             <span>
-              {dayEntries.map((entry) => `Session ${(entry.session ?? 0) + 1}`).join(" · ")} · {selectedDate.toLocaleDateString(undefined, { weekday: "long" })}
+              {dayEntries.map((entry) => formatLogEntryTitle(entry)).join(" · ")} · {selectedDate.toLocaleDateString(undefined, { weekday: "long" })}
             </span>
             <strong>{dayEntries.length > 1 ? `${dayEntries.length} workouts complete` : "Workout complete"}</strong>
           </div>
@@ -347,10 +371,14 @@ function MobileTrainDashboard({ state, nowMs, log, target, weekNumber, activeSes
             <strong>Workout complete</strong>
           </div>
         ) : hasActiveWorkout ? (
-          <div className="mobile-session-preview scheduled">
+          <button
+            type="button"
+            className="mobile-session-preview scheduled"
+            onClick={() => (!state.mobileBodyPartName && activeSession === scheduledSession ? onResumeWorkout() : onOpenSession(scheduledSession))}
+          >
             <span>Session {scheduledSession + 1} · {selectedDate.toLocaleDateString(undefined, { weekday: "long" })}</span>
-            <strong>{activeSession === scheduledSession ? "In progress" : "Scheduled"} <small>{planCount} exercises</small></strong>
-          </div>
+            <strong>{!state.mobileBodyPartName && activeSession === scheduledSession ? "Resume workout" : "Switch session"} <small>{planCount} exercises</small></strong>
+          </button>
         ) : (
           <button type="button" className="mobile-session-preview" onClick={() => onOpenSession(scheduledSession)}>
             <span>Session {scheduledSession + 1} · {selectedDate.toLocaleDateString(undefined, { weekday: "long" })}</span>
@@ -375,18 +403,17 @@ function MobileTrainDashboard({ state, nowMs, log, target, weekNumber, activeSes
         </div>
       </section>
       </div>
-      <span className="mobile-week-label" aria-hidden="true">Week {weekNumber}</span>
     </main>
   );
 }
 
-function MobileSessionExercises({ title, subtitle, exercises, sets, onBack, onOpenExercise, onFinish }) {
+function MobileSessionExercises({ title, subtitle, exercises, sets, warmup, onChangeWarmup, onBack, onOpenExercise, onFinish }) {
   const tone = BODY_PARTS.find((part) => part.name === title)?.name.toLowerCase();
   const [warmupOpen, setWarmupOpen] = useState(false);
-  const [warmupDone, setWarmupDone] = useState({});
-  const [warmupSeconds, setWarmupSeconds] = useState(150);
   const [warmupRunning, setWarmupRunning] = useState(false);
-  const [warmupSkipped, setWarmupSkipped] = useState(false);
+  const warmupDone = warmup?.done || {};
+  const warmupSeconds = typeof warmup?.seconds === "number" ? warmup.seconds : 150;
+  const warmupSkipped = Boolean(warmup?.skipped);
   const warmupCount = WARMUPS.filter((_, index) => warmupDone[index]).length;
   const loggedSetsCount = Object.values(sets || {}).filter((val) => Number(val) > 0).length;
   const isExerciseComplete = (exercise) => {
@@ -398,16 +425,17 @@ function MobileSessionExercises({ title, subtitle, exercises, sets, onBack, onOp
   useEffect(() => {
     if (!warmupRunning) return undefined;
     const id = window.setInterval(() => {
-      setWarmupSeconds((value) => {
-        if (value <= 1) {
+      onChangeWarmup((current) => {
+        const prevSeconds = typeof current?.seconds === "number" ? current.seconds : 150;
+        if (prevSeconds <= 1) {
           setWarmupRunning(false);
-          return 0;
+          return { ...current, seconds: 0 };
         }
-        return value - 1;
+        return { ...current, seconds: prevSeconds - 1 };
       });
     }, 1000);
     return () => window.clearInterval(id);
-  }, [warmupRunning]);
+  }, [warmupRunning, onChangeWarmup]);
 
   const warmupFinished = warmupSkipped || warmupSeconds === 0 || warmupCount === WARMUPS.length;
   const warmupSubtitle = warmupSkipped
@@ -441,12 +469,11 @@ function MobileSessionExercises({ title, subtitle, exercises, sets, onBack, onOp
               type="button"
               onClick={() => {
                 if (warmupSkipped || warmupSeconds === 0) {
-                  setWarmupSkipped(false);
                   setWarmupRunning(false);
-                  setWarmupSeconds(150);
+                  onChangeWarmup((current) => ({ ...current, skipped: false, seconds: 150 }));
                 } else {
                   setWarmupRunning(false);
-                  setWarmupSkipped(true);
+                  onChangeWarmup((current) => ({ ...current, skipped: true }));
                   setWarmupOpen(false);
                 }
               }}
@@ -465,7 +492,10 @@ function MobileSessionExercises({ title, subtitle, exercises, sets, onBack, onOp
                   key={item}
                   className={`mobile-warmup-step ${checked ? "done" : ""}`}
                   aria-pressed={checked}
-                  onClick={() => setWarmupDone((value) => ({ ...value, [index]: !value[index] }))}
+                  onClick={() => onChangeWarmup((current) => ({
+                    ...current,
+                    done: { ...(current?.done || {}), [index]: !current?.done?.[index] },
+                  }))}
                 >
                   <i>{checked ? <Icon name="check" size={12} /> : index + 1}</i>
                   <span>{item}</span>
@@ -610,9 +640,17 @@ function MobileExercisePlayer({
   const [setReps, setSetReps] = useState(defaultReps);
   const [demoPlaying, setDemoPlaying] = useState(true);
   const [fullCueOpen, setFullCueOpen] = useState(false);
+  const [restAnnouncement, setRestAnnouncement] = useState("");
   const toggleTimerRef = useRef(onToggleTimer);
   toggleTimerRef.current = onToggleTimer;
   const lastCueSecondRef = useRef(null);
+  const prevRestModeRef = useRef(false);
+  const repBarRef = useRef(null);
+  const handleTimeline = useCallback((progress) => {
+    if (repBarRef.current) {
+      repBarRef.current.style.transform = `scaleX(${Math.max(0.04, Math.min(1, progress))})`;
+    }
+  }, []);
   const stepAmount = timed ? 5 : 1;
   const holdRemaining = timed ? Math.max(0, setReps - elapsed) : 0;
 
@@ -660,30 +698,70 @@ function MobileExercisePlayer({
   const restElapsed = Math.max(0, restDuration - restSeconds);
   const restFinished = isRestPhase && restSeconds === 0;
 
-  // Countdown haptic + audio cues in final 3s and at 0s.
+  // Countdown haptic, audio, and screen-reader milestone cues (start, 10s, 3s, 0s).
   useEffect(() => {
     if (mode !== "rest") {
       lastCueSecondRef.current = null;
+      prevRestModeRef.current = false;
+      setRestAnnouncement("");
       return;
+    }
+    if (!prevRestModeRef.current) {
+      prevRestModeRef.current = true;
+      setRestAnnouncement(`Rest timer started, ${formatElapsedTime(restDuration)}`);
     }
     if (lastCueSecondRef.current === restSeconds) return;
     lastCueSecondRef.current = restSeconds;
-    if (restSeconds === 3 || restSeconds === 2 || restSeconds === 1) {
+    if (restSeconds === 10) {
+      setRestAnnouncement("10 seconds of rest remaining");
+    } else if (restSeconds === 3 || restSeconds === 2 || restSeconds === 1) {
+      if (restSeconds === 3) setRestAnnouncement("3 seconds");
       navigator.vibrate?.(35);
       playTimerTone(660, 0.08);
     } else if (restSeconds === 0) {
+      setRestAnnouncement("Rest complete. Ready for next set.");
       navigator.vibrate?.([140, 60, 140]);
       playTimerTone(880, 0.18);
     }
-  }, [mode, restSeconds]);
+  }, [mode, restSeconds, restDuration]);
 
   const isModelPlaying = mode === "active" && !timed && demoPlaying;
   const has3DModel = exercise.id === "push-ups";
-  const cueChips = [
-    exercise.variation,
-    ...(Array.isArray(exercise.technique) ? exercise.technique.slice(0, 2) : []),
-  ].filter(Boolean);
   const lastLoggedSetReps = completedSets[completedSets.length - 1];
+  const primaryStats = Array.isArray(exercise.primary) ? exercise.primary : [];
+  const workingMusclesPanel = (
+    <div className="mobile-muscle-live-card">
+      <div className="mobile-muscle-live-head">
+        <div>
+          <strong>Working muscles</strong>
+          {exercise.variation && <span>{exercise.variation}</span>}
+        </div>
+        <button type="button" className="mobile-full-cue-btn" onClick={() => setFullCueOpen(true)}>
+          Full cue
+        </button>
+      </div>
+      {has3DModel && mode === "active" && (
+        <div className="mobile-muscle-cycle" aria-hidden="true">
+          <span ref={repBarRef} data-tone={getMuscleTone(exercise.muscles?.[0] || "chest")} />
+        </div>
+      )}
+      {Array.isArray(exercise.muscles) && exercise.muscles.length > 0 && (
+        <div className="mobile-muscle-tags" aria-label="Targeted muscle groups">
+          {exercise.muscles.map((muscle, index) => {
+            const tone = getMuscleTone(muscle);
+            const stat = primaryStats[index]?.activation;
+            return (
+              <span key={muscle} className="mobile-muscle-tag">
+                <i aria-hidden="true" data-tone={tone} />
+                <span>{muscle}</span>
+                {stat ? <b>{stat}%</b> : null}
+              </span>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
   const headerSubtitle = mode === "rest"
     ? (isComplete ? "Rest complete" : `Rest after Set ${completedSets.length}/${totalSets}`)
     : isComplete
@@ -742,7 +820,8 @@ function MobileExercisePlayer({
       <div className={`mobile-player-workspace ios-step-${navDirection || "forward"}`} key={exercise.id}>
         <div className="mobile-player-stage-slot">
           {mode === "rest" ? (
-            <section className="mobile-rest-open" role="status" aria-live="polite" aria-label="Rest timer">
+            <section className="mobile-rest-open" aria-label="Rest timer">
+              <span className="sr-only" aria-live="polite">{restAnnouncement}</span>
               <CircularTimer
                 remaining={restSeconds}
                 total={restDuration}
@@ -816,18 +895,15 @@ function MobileExercisePlayer({
                   </>
                 )}
               />
-              <div className="mobile-cue-strip">
-                {cueChips.map((chip) => <span key={chip} className="mobile-cue-chip">{chip}</span>)}
-                <button type="button" className="mobile-full-cue-btn" onClick={() => setFullCueOpen(true)}>Full cue</button>
-              </div>
+              {workingMusclesPanel}
             </section>
           ) : (
             <div className="mobile-active-stage-col">
               <div className="mobile-player-stage" onClick={() => setDemoPlaying((value) => !value)}>
                 {has3DModel ? (
                   <div className="stage">
-                    <Suspense fallback={<div className="stage-loading">Loading 3D model...</div>}>
-                      <ExerciseScene exercise={exercise.name} theme={theme} playing={isModelPlaying} autoRotate={isModelPlaying} slow={false} speed={1} loop musclesVisible cameraView="front" />
+                    <Suspense fallback={<div className="stage-loading"><ExerciseIllustration exercise={exercise} playing={false} /></div>}>
+                      <ExerciseScene exercise={exercise.name} muscles={exercise.muscles} theme={theme} playing={isModelPlaying} autoRotate={isModelPlaying} slow={false} speed={1} loop musclesVisible cameraView="front" onTimeline={handleTimeline} />
                     </Suspense>
                   </div>
                 ) : (
@@ -845,21 +921,12 @@ function MobileExercisePlayer({
                   <Icon name={isModelPlaying ? "pause" : "play"} size={18} />
                 </button>
               </div>
-              <div className="mobile-cue-strip">
-                {cueChips.map((chip) => <span key={chip} className="mobile-cue-chip">{chip}</span>)}
-                <button type="button" className="mobile-full-cue-btn" onClick={() => setFullCueOpen(true)}>Full cue</button>
-              </div>
+              {workingMusclesPanel}
             </div>
           )}
         </div>
 
         <footer className="mobile-player-dock">
-          {undoToast && (
-            <div className="mobile-undo-toast" role="status" aria-live="polite">
-              <span>{undoToast.label}</span>
-              <button type="button" onClick={onUndoLastSet}>Undo</button>
-            </div>
-          )}
 
           {mode === "active" && (
             <div className="mobile-active-context-line">
@@ -917,6 +984,13 @@ function MobileExercisePlayer({
         onClose={() => setFullCueOpen(false)}
         onChangeLevel={(nextLevel) => onChangeLevel?.(exercise.id, nextLevel)}
       />
+      {undoToast && (
+        <div className="mobile-top-toast" role="status" aria-live="polite">
+          <Icon name="check" size={15} />
+          <span>{undoToast.label}</span>
+          <button type="button" onClick={onUndoLastSet}>Undo</button>
+        </div>
+      )}
     </main>
   );
 }
@@ -924,14 +998,14 @@ function MobileExercisePlayer({
 function MobileWorkoutSummary({ summary, currentTrack, onUpgradeTrack, onApplyExerciseProgression, onDone, onViewProgress }) {
   const trackIndex = TRACK_LEVELS.indexOf(currentTrack);
   const nextTrack = trackIndex >= 0 && trackIndex < TRACK_LEVELS.length - 1 ? TRACK_LEVELS[trackIndex + 1] : null;
-  const [upgraded, setUpgraded] = useState(false);
+  const [upgradedTrack, setUpgradedTrack] = useState(null);
   const [acceptedSuggestions, setAcceptedSuggestions] = useState({});
 
   return (
     <main className="mobile-flow-shell mobile-summary-shell">
       <div className="mobile-summary-hero">
         <span className="mobile-summary-badge" aria-hidden="true"><Icon name="check" size={28} /></span>
-        <span>Session {summary.sessionNumber} complete</span>
+        <span>{summary.workoutLabel || `Session ${summary.sessionNumber}`} complete</span>
         <h1>Nice work!</h1>
         <p>Your workout is saved to your progress log.</p>
       </div>
@@ -985,14 +1059,17 @@ function MobileWorkoutSummary({ summary, currentTrack, onUpgradeTrack, onApplyEx
           </div>
         </section>
       )}
-      {summary.canAdvance && nextTrack && (
+      {(upgradedTrack || (summary.canAdvance && nextTrack)) && (
         <section className="card mobile-progression-card">
-          <div className="mobile-section-heading"><h2>Track upgrade ready</h2><span>{LEVEL_NAMES[currentTrack]} → {LEVEL_NAMES[nextTrack]}</span></div>
-          <p className="muted mt-2 mb-3">You hit the top target reps across every set. Step up to {LEVEL_NAMES[nextTrack]}?</p>
-          {upgraded ? (
-            <span className="chip session-complete"><Icon name="check" size={14} />Upgraded to {LEVEL_NAMES[currentTrack]}</span>
+          <div className="mobile-section-heading">
+            <h2>Track upgrade ready</h2>
+            <span>{upgradedTrack ? LEVEL_NAMES[upgradedTrack] : `${LEVEL_NAMES[currentTrack]} → ${LEVEL_NAMES[nextTrack]}`}</span>
+          </div>
+          {!upgradedTrack && <p className="muted mt-2 mb-3">You hit the top target reps across every set. Step up to {LEVEL_NAMES[nextTrack]}?</p>}
+          {upgradedTrack ? (
+            <span className="chip session-complete"><Icon name="check" size={14} />Upgraded to {LEVEL_NAMES[upgradedTrack]}</span>
           ) : (
-            <button type="button" className="primary full" onClick={() => { onUpgradeTrack(nextTrack); setUpgraded(true); }}>
+            <button type="button" className="primary full" onClick={() => { const targetTrack = nextTrack; onUpgradeTrack(targetTrack); setUpgradedTrack(targetTrack); }}>
               Step up to {LEVEL_NAMES[nextTrack]}
             </button>
           )}
@@ -1284,13 +1361,15 @@ function ExercisePickerDialog({ open, sessionNumber, planIds, onClose, onAddExer
   );
 }
 
-function MobilePlan({ state, target, currentWeekLogs, activeSession, onOpenProfile, onStartSession, onResumeWorkout, onChangeSessionPlan, onUpdateOverride, onChangeLevel, onUpgradeTrack }) {
+function MobilePlan({ state, target, currentWeekLogs, activeSession, hasActiveWorkout, activeWorkoutLabel, onOpenProfile, onStartSession, onResumeWorkout, onChangeSessionPlan, onUpdateOverride, onChangeLevel, onUpgradeTrack }) {
   const [selectedSession, setSelectedSession] = useState(activeSession);
+  const [sessionMenuOpen, setSessionMenuOpen] = useState(false);
   const [expandedExercise, setExpandedExercise] = useState(null);
   const [editingExercise, setEditingExercise] = useState(null);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [recentAddedId, setRecentAddedId] = useState(null);
-  const [toastMessage, setToastMessage] = useState("");
+  const [planToast, setPlanToast] = useState(null);
+  const dropdownRef = useRef(null);
   const rowRefs = useRef({});
   const feedbackTimerRef = useRef(null);
 
@@ -1298,11 +1377,31 @@ function MobilePlan({ state, target, currentWeekLogs, activeSession, onOpenProfi
     if (selectedSession >= target) setSelectedSession(0);
   }, [selectedSession, target]);
 
+  useEffect(() => {
+    if (!sessionMenuOpen) return undefined;
+    const handleOutside = (event) => {
+      if (dropdownRef.current && !dropdownRef.current.contains(event.target)) {
+        setSessionMenuOpen(false);
+      }
+    };
+    const handleKey = (event) => {
+      if (event.key === "Escape") setSessionMenuOpen(false);
+    };
+    document.addEventListener("pointerdown", handleOutside);
+    document.addEventListener("keydown", handleKey);
+    return () => {
+      document.removeEventListener("pointerdown", handleOutside);
+      document.removeEventListener("keydown", handleKey);
+    };
+  }, [sessionMenuOpen]);
+
   const planIds = getSessionPlanIds(state, selectedSession);
   const planExercises = buildExercisesForIds(planIds, state.planOverrides, state.exerciseLevels);
-  const isViewingActiveWorkout = Boolean(state.start && !state.mobileBodyPartName && state.mobileSessionIndex === selectedSession);
+  const estimatedMinutes = estimateSessionMinutes(planExercises);
+  const isViewingActiveWorkout = Boolean(hasActiveWorkout && !state.mobileBodyPartName && state.mobileSessionIndex === selectedSession);
   const activeSetsCount = Object.values(state.sets || {}).filter((val) => Number(val) > 0).length;
-  const sessionWeekLogs = currentWeekLogs.filter((entry) => entry.session === selectedSession);
+  const plannedWeekLogs = currentWeekLogs.filter((entry) => entry.kind !== "body-part");
+  const sessionWeekLogs = plannedWeekLogs.filter((entry) => entry.session === selectedSession);
   const completedExercises = new Set([
     ...sessionWeekLogs.flatMap((entry) => entry.exercises || []),
     ...(isViewingActiveWorkout
@@ -1318,6 +1417,14 @@ function MobilePlan({ state, target, currentWeekLogs, activeSession, onOpenProfi
   const hasLoggedProgress = completedCount > 0 || (isViewingActiveWorkout && activeSetsCount > 0);
   const trackIndex = TRACK_LEVELS.indexOf(state.track);
   const nextTrack = trackIndex >= 0 && trackIndex < TRACK_LEVELS.length - 1 ? TRACK_LEVELS[trackIndex + 1] : null;
+  const showPlanToast = (toast, duration = 2800) => {
+    setPlanToast(toast);
+    if (feedbackTimerRef.current) window.clearTimeout(feedbackTimerRef.current);
+    feedbackTimerRef.current = window.setTimeout(() => {
+      setRecentAddedId(null);
+      setPlanToast(null);
+    }, duration);
+  };
   const swapExercise = (index) => {
     const replacement = EXERCISES.find((item) => !planIds.includes(item.id));
     if (!replacement) return;
@@ -1325,20 +1432,25 @@ function MobilePlan({ state, target, currentWeekLogs, activeSession, onOpenProfi
   };
   const removeExercise = (index) => {
     const removedId = planIds[index];
+    const removedExercise = EXERCISES.find((item) => item.id === removedId);
+    const snapshotIds = [...planIds];
+    const snapshotSession = selectedSession;
     if (expandedExercise === removedId) setExpandedExercise(null);
     if (editingExercise === removedId) setEditingExercise(null);
     onChangeSessionPlan(selectedSession, planIds.filter((_, itemIndex) => itemIndex !== index));
+    showPlanToast({
+      message: `Removed "${removedExercise?.name || "exercise"}"`,
+      onUndo: () => {
+        onChangeSessionPlan(snapshotSession, snapshotIds);
+        setPlanToast(null);
+      },
+    }, 5000);
   };
   const addExerciseToPlan = (exercise) => {
     if (!exercise || planIds.includes(exercise.id)) return;
     onChangeSessionPlan(selectedSession, [...planIds, exercise.id]);
     setRecentAddedId(exercise.id);
-    setToastMessage(`Added "${exercise.name}" to Session ${selectedSession + 1}`);
-    if (feedbackTimerRef.current) window.clearTimeout(feedbackTimerRef.current);
-    feedbackTimerRef.current = window.setTimeout(() => {
-      setRecentAddedId(null);
-      setToastMessage("");
-    }, 2600);
+    showPlanToast({ message: `Added "${exercise.name}" to Session ${selectedSession + 1}` }, 2600);
     window.requestAnimationFrame(() => {
       window.setTimeout(() => {
         rowRefs.current[exercise.id]?.scrollIntoView({ behavior: "smooth", block: "center" });
@@ -1365,38 +1477,80 @@ function MobilePlan({ state, target, currentWeekLogs, activeSession, onOpenProfi
       />
       <div className="mobile-plan-stack">
       <section className="mobile-plan-summary card">
-        <div className="mobile-session-switcher" role="tablist" aria-label="Switch weekly session">
-          {Array.from({ length: target }, (_, index) => {
-            const sessionDone = currentWeekLogs.some((entry) => entry.session === index);
-            const active = selectedSession === index;
-            return (
-              <button
-                type="button"
-                role="tab"
-                aria-selected={active}
-                key={index}
-                className={active ? "on" : undefined}
-                onClick={() => {
-                  setSelectedSession(index);
-                  setExpandedExercise(null);
-                  setEditingExercise(null);
-                }}
-              >
-                <span>Session {index + 1}</span>
-                {sessionDone && <Icon name="check" size={12} />}
-              </button>
-            );
-          })}
+        <div className="mobile-plan-summary-head">
+          <div className="mobile-session-dropdown" ref={dropdownRef}>
+            <span className="muted">This week&apos;s workout</span>
+            <button
+              type="button"
+              className="mobile-session-dropdown-trigger"
+              aria-haspopup="listbox"
+              aria-expanded={sessionMenuOpen}
+              onClick={() => setSessionMenuOpen((value) => !value)}
+            >
+              <span>Session {selectedSession + 1}</span>
+              {plannedWeekLogs.some((entry) => entry.session === selectedSession) && (
+                <Icon name="check" size={14} />
+              )}
+              <Icon name="down" size={16} />
+            </button>
+            {sessionMenuOpen && (
+              <div className="mobile-session-dropdown-menu" role="listbox" aria-label="Choose weekly session">
+                {Array.from({ length: target }, (_, index) => {
+                  const sessionDone = plannedWeekLogs.some((entry) => entry.session === index);
+                  const isRunning = Boolean(hasActiveWorkout && !state.mobileBodyPartName && state.mobileSessionIndex === index);
+                  const active = selectedSession === index;
+                  const count = getSessionPlanIds(state, index).length;
+                  return (
+                    <button
+                      type="button"
+                      role="option"
+                      aria-selected={active}
+                      key={index}
+                      className={`mobile-session-option ${active ? "on" : ""}`}
+                      onClick={() => {
+                        setSelectedSession(index);
+                        setSessionMenuOpen(false);
+                        setExpandedExercise(null);
+                        setEditingExercise(null);
+                      }}
+                    >
+                      <span>
+                        <strong>Session {index + 1}</strong>
+                        <small>{count} exercise{count === 1 ? "" : "s"}{isRunning ? " · In progress" : ""}</small>
+                      </span>
+                      {sessionDone ? <Icon name="check" size={15} /> : active ? <i className="mobile-session-dot" aria-hidden="true" /> : null}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+          <span className="chip">{plannedWeekLogs.length >= target ? "Weekly goal met" : `Week: ${plannedWeekLogs.length}/${target}`}</span>
         </div>
-        <div className="mobile-plan-summary-head"><div><span className="muted">This week's workout</span><h2>Session {selectedSession + 1}</h2></div><span className="chip">{currentWeekLogs.length >= target ? "Weekly goal met" : `Week: ${currentWeekLogs.length}/${target}`}</span></div>
-        <div className="mobile-plan-progress" role="progressbar" aria-label="Workout plan progress" aria-valuemin="0" aria-valuemax={planExercises.length} aria-valuenow={completedCount}><span style={{ width: `${planExercises.length ? (completedCount / planExercises.length) * 100 : 0}%` }} /></div>
-        <div className="mobile-plan-progress-label"><span>{completedCount} of {planExercises.length} exercises complete</span><span>About {Math.max(10, planExercises.length * 5)} min</span></div>
+        <div className="mobile-plan-progress" role="progressbar" aria-label="Workout plan progress" aria-valuemin="0" aria-valuemax={Math.max(1, planExercises.length)} aria-valuenow={completedCount}><span style={{ width: `${planExercises.length ? (completedCount / planExercises.length) * 100 : 0}%` }} /></div>
+        <div className="mobile-plan-progress-label">
+          <span>{completedCount} of {planExercises.length} exercises complete</span>
+          <span>{planExercises.length ? `About ${estimatedMinutes} min` : "0 min"}</span>
+        </div>
+        {hasActiveWorkout && !isViewingActiveWorkout && (
+          <p className="mobile-plan-active-note">{activeWorkoutLabel} is currently in progress.</p>
+        )}
         <button
           type="button"
           className="primary full"
-          onClick={() => (isViewingActiveWorkout ? onResumeWorkout() : onStartSession(selectedSession))}
+          onClick={() => {
+            if (!planExercises.length) { setPickerOpen(true); return; }
+            if (isViewingActiveWorkout) { onResumeWorkout(); return; }
+            onStartSession(selectedSession);
+          }}
         >
-          {hasLoggedProgress ? "Continue workout" : "Start workout"}
+          {!planExercises.length
+            ? "Add exercises"
+            : isViewingActiveWorkout
+              ? `Resume Session ${selectedSession + 1}`
+              : hasActiveWorkout
+                ? `Start Session ${selectedSession + 1}`
+                : (hasLoggedProgress ? "Continue workout" : "Start workout")}
         </button>
       </section>
       {state.progressionReady && nextTrack && (
@@ -1409,6 +1563,9 @@ function MobilePlan({ state, target, currentWeekLogs, activeSession, onOpenProfi
       <section className="mobile-plan-exercises card">
         <div className="mobile-section-heading"><div><h2>Exercises</h2><span>Tap an exercise for details</span></div><button type="button" className="mobile-add-pill" onClick={() => setPickerOpen(true)}><Icon name="plus" size={14} /><span>Add</span></button></div>
         <div className="mobile-plan-exercise-list">
+          {!planExercises.length && (
+            <p className="mobile-plan-empty">No exercises in Session {selectedSession + 1} yet. Tap Add above to build it.</p>
+          )}
           {planExercises.map((exercise, index) => {
             const complete = completedExercises.has(exercise.id);
             const open = expandedExercise === exercise.id;
@@ -1502,24 +1659,30 @@ function MobilePlan({ state, target, currentWeekLogs, activeSession, onOpenProfi
         onClose={() => setPickerOpen(false)}
         onAddExercise={addExerciseToPlan}
       />
-      {toastMessage && (
+      {planToast && (
         <div className="mobile-plan-toast" role="status" aria-live="polite">
           <Icon name="check" size={15} />
-          <span>{toastMessage}</span>
+          <span>{planToast.message}</span>
+          {planToast.onUndo && (
+            <button type="button" onClick={planToast.onUndo}>Undo</button>
+          )}
         </div>
       )}
     </main>
   );
 }
 
-function MobileProfileDialog({ open, profile, theme, onChangeTheme, onClose, onEdit, onLogout }) {
+function MobileProfileDialog({ open, profile, theme, storageError, onChangeTheme, onExportData, onImportData, onClose, onEdit, onLogout }) {
   const dialogRef = useRef(null);
+  const importInputRef = useRef(null);
   const [confirmingLogout, setConfirmingLogout] = useState(false);
+  const [dataFeedback, setDataFeedback] = useState(null);
   const closeDialogRef = useRef(null);
   const sheet = useBottomSheetDrag(dialogRef, () => closeDialogRef.current?.());
 
   const closeDialog = () => {
     setConfirmingLogout(false);
+    setDataFeedback(null);
     sheet.resetSheet();
     onClose();
   };
@@ -1626,6 +1789,56 @@ function MobileProfileDialog({ open, profile, theme, onChangeTheme, onClose, onE
         </div>
         <div className="mobile-profile-actions">
           <button type="button" className="primary full" onClick={onEdit}>Edit profile</button>
+          <div className="mobile-profile-data-row">
+            <button
+              type="button"
+              className="secondary full"
+              onClick={() => {
+                onExportData?.();
+                setDataFeedback({ type: "ok", text: "Backup downloaded." });
+              }}
+            >
+              Export data
+            </button>
+            <button
+              type="button"
+              className="secondary full"
+              onClick={() => importInputRef.current?.click()}
+            >
+              Import data
+            </button>
+            <input
+              ref={importInputRef}
+              type="file"
+              accept="application/json,.json"
+              className="sr-only"
+              aria-label="Import HTF backup file"
+              onChange={async (event) => {
+                const file = event.target.files?.[0];
+                event.target.value = "";
+                if (!file) return;
+                try {
+                  const text = await file.text();
+                  const result = onImportData?.(text);
+                  if (result?.error) setDataFeedback({ type: "error", text: result.error });
+                  else setDataFeedback({ type: "ok", text: "Backup restored." });
+                } catch {
+                  setDataFeedback({ type: "error", text: "Could not read selected file." });
+                }
+              }}
+            />
+          </div>
+          {dataFeedback && (
+            <p className="mobile-profile-data-note" role={dataFeedback.type === "error" ? "alert" : "status"}>
+              {dataFeedback.text}
+            </p>
+          )}
+          <a className="secondary full mobile-legal-link" href="/legal.html" target="_blank" rel="noopener noreferrer">
+            Privacy &amp; terms
+          </a>
+          <p className="mobile-profile-data-note">
+            {storageError || "Saved locally on this device"}
+          </p>
           <button type="button" className="mobile-logout-text" onClick={() => setConfirmingLogout(true)}>Log out</button>
         </div>
       </div>
@@ -1661,7 +1874,17 @@ function MobileProfileEdit({ profile, onBack, onSave }) {
     gender: profile?.gender || "male",
     objective: profile?.objective || "muscle",
   });
-  const [error, setError] = useState("");
+  const [alerts, setAlerts] = useState([]);
+  const dismissAlert = (id) => setAlerts((value) => value.filter((item) => item.id !== id));
+  const setError = (message) => {
+    if (!message) {
+      setAlerts([]);
+      return;
+    }
+    const id = `${Date.now()}-${Math.random()}`;
+    setAlerts((value) => [...value.slice(-2), { id, message }]);
+    window.setTimeout(() => dismissAlert(id), 4500);
+  };
 
   const update = (key) => (event) => {
     setError("");
@@ -1696,7 +1919,15 @@ function MobileProfileEdit({ profile, onBack, onSave }) {
 
   const save = (event) => {
     event.preventDefault();
-    if (!draft.name.trim()) return;
+    if (!draft.name.trim()) {
+      setError("Enter your name.");
+      return;
+    }
+    const ageVal = Number(draft.age);
+    if (!Number.isFinite(ageVal) || ageVal < 10 || ageVal > 90) {
+      setError("Enter a valid age between 10 and 90.");
+      return;
+    }
     const heightCm = heightUnit === "ft / in"
       ? Math.round(((Number(draft.heightFt) || 0) * 12 + (Number(draft.heightIn) || 0)) * 2.54)
       : Math.round(Number(draft.heightCm));
@@ -1712,10 +1943,6 @@ function MobileProfileEdit({ profile, onBack, onSave }) {
       setError("Enter a valid weight and goal weight.");
       return;
     }
-    if (draft.objective === "muscle" && goalW < weight) {
-      setError("Goal weight cannot be below your current weight when building muscle.");
-      return;
-    }
     if (draft.objective === "fat-loss" && goalW >= weight) {
       setError("Goal weight must be below your current weight for fat loss.");
       return;
@@ -1723,12 +1950,12 @@ function MobileProfileEdit({ profile, onBack, onSave }) {
     const goal = draft.objective === "fat-loss"
       ? "lose"
       : draft.objective === "muscle"
-        ? "gain"
+        ? (goalW < weight ? "recomp" : "gain")
         : goalW > weight ? "gain" : goalW < weight ? "lose" : "maintain";
     onSave({
       ...profile,
-      name: draft.name.trim().split(/\s+/).filter(Boolean).map((part) => `${part.charAt(0).toUpperCase()}${part.slice(1).toLowerCase()}`).join(" "),
-      age: Number(draft.age),
+      name: formatPersonName(draft.name),
+      age: Math.round(ageVal),
       height: heightCm,
       heightUnit,
       weight,
@@ -1747,10 +1974,9 @@ function MobileProfileEdit({ profile, onBack, onSave }) {
         <button type="button" className="mobile-back-button" aria-label="Back to profile" onClick={onBack}><Icon name="left" size={22} /></button>
         <div><span>Your account</span><h1>Edit profile</h1></div>
       </header>
-      <form className="mobile-profile-edit-form" onSubmit={save}>
+      <form className="mobile-profile-edit-form" onSubmit={save} noValidate>
         <p className="mobile-flow-copy">Update your details in one place.</p>
-        {error && <p className="error" role="alert">{error}</p>}
-        <label><span>Name</span><input value={draft.name} onChange={update("name")} autoComplete="name" required /></label>
+        <label><span>Name</span><input value={draft.name} onChange={update("name")} autoComplete="name" /></label>
         <div className="mobile-profile-edit-unit-row">
           <span>Height</span>
           <div className="inline-flex rounded-xl border border-[var(--border)] bg-[var(--surface-raised)] p-1" role="group" aria-label="Height unit">
@@ -1786,23 +2012,25 @@ function MobileProfileEdit({ profile, onBack, onSave }) {
         <label><span>Goal</span><select value={draft.objective} onChange={update("objective")}><option value="muscle">Build muscle</option><option value="fat-loss">Burn fat</option><option value="strength">Get stronger</option><option value="fitness">Improve fitness</option></select></label>
         <div className="mobile-profile-edit-actions"><button type="button" className="secondary full" onClick={onBack}>Cancel</button><button type="submit" className="primary full">Save changes</button></div>
       </form>
+      <SwipeAlertStack alerts={alerts} onDismiss={dismissAlert} />
     </main>
   );
 }
 
 export default function App() {
   const [state, setState] = useState(loadState);
-  const [booting, setBooting] = useState(() => !hasCachedCriticalAssets());
-  const [bootProgress, setBootProgress] = useState(0);
-  const [bootStatus, setBootStatus] = useState("Preparing your experience");
   const [planGenerating, setPlanGenerating] = useState(false);
-  const [resolvedTheme, setResolvedTheme] = useState("dark");
+  const [resolvedTheme, setResolvedTheme] = useState(() => document.documentElement.dataset.theme || "dark");
   const [setupOpen, setSetupOpen] = useState(() => Boolean(state.profile && !String(state.profile.name || "").trim()));
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [sessionSummary, setSessionSummary] = useState(null);
+  const [selectedHistoryEntry, setSelectedHistoryEntry] = useState(null);
+  const [showAllHistory, setShowAllHistory] = useState(false);
   const [mobileProfileOpen, setMobileProfileOpen] = useState(false);
   const [mobileProfileEditOpen, setMobileProfileEditOpen] = useState(false);
   const [leaveConfirmOpen, setLeaveConfirmOpen] = useState(false);
+  const [pendingSwitchTarget, setPendingSwitchTarget] = useState(null);
+  const [storageError, setStorageError] = useState("");
   const [navDirection, setNavDirection] = useState("forward");
   const [undoToast, setUndoToast] = useState(null);
   const undoTimerRef = useRef(null);
@@ -1823,21 +2051,7 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    let alive = true;
-    const startedAt = performance.now();
-    preloadCriticalAssets(
-      (progress) => alive && setBootProgress(progress),
-      (status) => alive && setBootStatus(status),
-    ).finally(() => {
-      const remaining = Math.max(0, 420 - (performance.now() - startedAt));
-      window.setTimeout(() => {
-        if (!alive) return;
-        setBootProgress(100);
-        setBootStatus("Almost ready");
-        setBooting(false);
-      }, remaining);
-    });
-    return () => { alive = false; };
+    preloadCriticalAssets().catch(() => {});
   }, []);
 
   useEffect(() => {
@@ -1853,24 +2067,19 @@ export default function App() {
 
     const handleBack = (event) => {
       const nextState = event.state;
-      if (!nextState?.trackerApp) {
-        window.history.pushState({ trackerApp: true, tab: "today", mobileView: "home" }, "", currentLocation);
+      if (!nextState?.trackerApp) return;
+      if (nextState.trackerRoot) {
         setState((value) => ({ ...value, tab: "today", mobileView: "home", timerStartedAt: null }));
         setMobileProfileOpen(false);
         return;
       }
-      if (nextState.trackerRoot) {
-        window.history.pushState({ trackerApp: true, tab: "today", mobileView: "home" }, "", currentLocation);
-        setState((value) => ({ ...value, tab: "today", mobileView: "home", timerStartedAt: null }));
-      } else {
-        setState((value) => ({
-          ...value,
-          tab: nextState.tab || "today",
-          mobileView: nextState.mobileView || "home",
-          timerStartedAt: null,
-        }));
-        setMobileProfileOpen(false);
-      }
+      setState((value) => ({
+        ...value,
+        tab: nextState.tab || "today",
+        mobileView: nextState.mobileView || "home",
+        timerStartedAt: null,
+      }));
+      setMobileProfileOpen(false);
     };
 
     window.addEventListener("popstate", handleBack);
@@ -1911,8 +2120,9 @@ export default function App() {
   useEffect(() => {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...state, _version: STORAGE_VERSION }));
+      setStorageError((prev) => (prev ? "" : prev));
     } catch {
-      // Storage can be unavailable in private browsing or restricted webviews.
+      setStorageError("Couldn't save locally — browser storage is full or restricted.");
     }
   }, [state]);
 
@@ -1971,8 +2181,9 @@ export default function App() {
   const planWeek = getWeekNumber(state.profile?.planStartedAt || state.log[0]?.d || Date.now());
   const weekStart = startOfWeek(new Date());
   const currentWeekLogs = state.log.filter((entry) => new Date(entry.d) >= weekStart);
+  const plannedWeekLogs = currentWeekLogs.filter((entry) => entry.kind !== "body-part");
   const nextOpenSession = Array.from({ length: sessionTarget }, (_, index) => index)
-    .find((index) => !currentWeekLogs.some((entry) => entry.session === index)) ?? 0;
+    .find((index) => !plannedWeekLogs.some((entry) => entry.session === index)) ?? 0;
   const historyEntries = [...state.log].sort((a, b) => new Date(b.d) - new Date(a.d));
   const planExercises = buildExercisesForIds(
     getSessionPlanIds(state, mobileSessionIndex),
@@ -1980,39 +2191,63 @@ export default function App() {
     state.exerciseLevels,
   );
 
-  const openMobileSession = (sessionIndex) => {
+  const activeLoggedSetsCount = Object.values(state.sets || {}).filter((val) => Number(val) > 0).length;
+  const hasActiveWorkout = Boolean(state.start || activeLoggedSetsCount > 0);
+  const activeWorkoutLabel = state.mobileBodyPartName || `Session ${mobileSessionIndex + 1}`;
+
+  const resetAndStartWorkout = (patch) => {
+    setUndoToast(null);
+    setPendingSwitchTarget(null);
     setState((value) => ({
       ...value,
-      start: value.start || Date.now(),
+      start: Date.now(),
       done: value.done || 0,
       tab: "today",
-      activeSession: sessionIndex,
-      mobileSessionIndex: sessionIndex,
-      mobileBodyPartName: null,
+      sets: {},
+      effort: {},
+      sd: {},
       mobileExerciseId: null,
       workoutHistory: [{ mobileView: "home", mobileExerciseId: null }],
       timerBase: 0,
       timerStartedAt: null,
+      restEndsAt: null,
+      restPendingFor: null,
+      warmupSession: { ...defaultState.warmupSession },
       mobileView: "exercise-list",
+      ...patch,
     }));
   };
 
+  const openMobileSession = (sessionIndex) => {
+    if (hasActiveWorkout) {
+      if (!state.mobileBodyPartName && mobileSessionIndex === sessionIndex) {
+        resumeMobileWorkout();
+        return;
+      }
+      setPendingSwitchTarget({ type: "session", sessionIndex, label: `Session ${sessionIndex + 1}` });
+      return;
+    }
+    resetAndStartWorkout({
+      activeSession: sessionIndex,
+      mobileSessionIndex: sessionIndex,
+      mobileBodyPartName: null,
+    });
+  };
+
   const openMobileBodyPart = (part) => {
-    const targetSession = state.start ? activeSession : nextOpenSession;
-    setState((value) => ({
-      ...value,
-      start: value.start || Date.now(),
-      done: value.done || 0,
-      tab: "today",
-      activeSession: targetSession,
-      mobileSessionIndex: targetSession,
+    if (hasActiveWorkout) {
+      if (state.mobileBodyPartName === part.name) {
+        resumeMobileWorkout();
+        return;
+      }
+      setPendingSwitchTarget({ type: "bodyPart", part, label: part.name });
+      return;
+    }
+    resetAndStartWorkout({
+      activeSession: nextOpenSession,
+      mobileSessionIndex: nextOpenSession,
       mobileBodyPartName: part.name,
-      mobileExerciseId: null,
-      workoutHistory: [{ mobileView: "home", mobileExerciseId: null }],
-      timerBase: 0,
-      timerStartedAt: null,
-      mobileView: "exercise-list",
-    }));
+    });
   };
 
   const resumeMobileWorkout = () => {
@@ -2125,6 +2360,7 @@ export default function App() {
       timerStartedAt: null,
       restEndsAt: null,
       restPendingFor: null,
+      warmupSession: { ...defaultState.warmupSession },
     }));
   };
 
@@ -2191,11 +2427,15 @@ export default function App() {
       return Array.from({ length: count }, (_, idx) => idx).every((idx) => Number(state.sets[`${id}-${idx}`]) >= upperTarget);
     });
     const canAdvance = hitAllTargets && state.track !== "D";
+    const isBodyPartSession = Boolean(state.mobileBodyPartName);
+    const workoutLabel = isBodyPartSession ? `${state.mobileBodyPartName} workout` : `Session ${activeSession + 1}`;
     const entry = {
       id: globalThis.crypto?.randomUUID?.() || `${completedAt}-${Math.random().toString(36).slice(2, 8)}`,
       d: completedAt,
       w: getWeekNumber(state.profile?.planStartedAt || state.log[0]?.d || completedAt),
-      session: activeSession,
+      kind: isBodyPartSession ? "body-part" : "planned",
+      bodyPart: state.mobileBodyPartName || null,
+      session: isBodyPartSession ? null : activeSession,
       dur: durationMs,
       sets: completedSets,
       reps: totalReps,
@@ -2214,7 +2454,7 @@ export default function App() {
       sets: {},
       effort: {},
       sd: {},
-      done: Math.min(sessionTarget, value.done + 1),
+      done: isBodyPartSession ? value.done : Math.min(sessionTarget, value.done + 1),
       mobileView: "home",
       mobileBodyPartName: null,
       mobileExerciseId: null,
@@ -2223,9 +2463,11 @@ export default function App() {
       timerStartedAt: null,
       restEndsAt: null,
       restPendingFor: null,
+      warmupSession: { ...defaultState.warmupSession },
     }));
     setSessionSummary({
       sessionNumber: activeSession + 1,
+      workoutLabel,
       sets: completedSets,
       reps: totalReps,
       durationSeconds: Math.round(durationMs / 1000),
@@ -2237,18 +2479,38 @@ export default function App() {
     });
   };
 
+  const exportBackup = () => {
+    const payload = JSON.stringify({ ...state, _version: STORAGE_VERSION }, null, 2);
+    const blob = new Blob([payload], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = `htf-backup-${dateKey(new Date())}.json`;
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    URL.revokeObjectURL(url);
+  };
+
+  const importBackup = (rawText) => {
+    const result = parseImportedState(rawText);
+    if (result.error) return result;
+    setState(result.state);
+    return { ok: true };
+  };
+
   const logout = () => {
     localStorage.removeItem(STORAGE_KEY);
     localStorage.removeItem(LEGACY_STORAGE_KEY);
     setState(defaultState);
     setSetupOpen(false);
     setSessionSummary(null);
+    setSelectedHistoryEntry(null);
     setMobileProfileOpen(false);
   };
 
   const finishPlanGeneration = useCallback(() => setPlanGenerating(false), []);
 
-  if (booting) return <HTFPreloader progress={bootProgress} status={bootStatus} />;
   if (!state.profile) return <ProfileSetup state={state} setState={setState} onCancel={() => setTab("today")} onComplete={() => setPlanGenerating(true)} />;
   if (planGenerating) return <PlanGenerationScreen profile={state.profile} track={LEVEL_NAMES[state.track]} onFinished={finishPlanGeneration} />;
   if (setupOpen) return <ProfileSetup
@@ -2281,8 +2543,43 @@ export default function App() {
     />;
   }
 
-  const activeLoggedSetsCount = Object.values(state.sets || {}).filter((val) => Number(val) > 0).length;
-  const hasActiveWorkout = Boolean(state.start || activeLoggedSetsCount > 0);
+  const storageBanner = storageError ? (
+    <div className="mobile-storage-banner" role="alert">
+      <span>{storageError}</span>
+      <button type="button" aria-label="Dismiss storage notice" onClick={() => setStorageError("")}>×</button>
+    </div>
+  ) : null;
+
+  const switchDialog = (
+    <SwitchSessionDialog
+      open={Boolean(pendingSwitchTarget)}
+      currentLabel={activeWorkoutLabel}
+      nextLabel={pendingSwitchTarget?.label || "new workout"}
+      loggedSetsCount={activeLoggedSetsCount}
+      onKeepCurrent={() => {
+        setPendingSwitchTarget(null);
+        resumeMobileWorkout();
+      }}
+      onConfirmSwitch={() => {
+        const target = pendingSwitchTarget;
+        if (!target) return;
+        if (target.type === "session") {
+          resetAndStartWorkout({
+            activeSession: target.sessionIndex,
+            mobileSessionIndex: target.sessionIndex,
+            mobileBodyPartName: null,
+          });
+        } else {
+          resetAndStartWorkout({
+            activeSession: nextOpenSession,
+            mobileSessionIndex: nextOpenSession,
+            mobileBodyPartName: target.part.name,
+          });
+        }
+      }}
+    />
+  );
+
   const leaveDialog = (
     <LeaveSessionDialog
       open={leaveConfirmOpen}
@@ -2315,10 +2612,14 @@ export default function App() {
         subtitle={mobileBodyPart ? "Body part exercises" : `Week ${planWeek} · ${LEVEL_NAMES[state.track]} plan`}
         exercises={exercises}
         sets={state.sets}
+        warmup={state.warmupSession || defaultState.warmupSession}
+        onChangeWarmup={(updater) => setState((value) => {
+          const prev = value.warmupSession || defaultState.warmupSession;
+          return { ...value, warmupSession: typeof updater === "function" ? updater(prev) : updater };
+        })}
         onBack={() => setState((value) => ({
           ...value,
           mobileView: "home",
-          mobileBodyPartName: null,
           timerStartedAt: null,
         }))}
         onOpenExercise={openMobileExercise}
@@ -2465,7 +2766,10 @@ export default function App() {
       open={mobileProfileOpen}
       profile={state.profile}
       theme={state.theme}
+      storageError={storageError}
       onChangeTheme={(theme) => setState((item) => ({ ...item, theme }))}
+      onExportData={exportBackup}
+      onImportData={importBackup}
       onClose={() => setMobileProfileOpen(false)}
       onEdit={() => { setMobileProfileOpen(false); setMobileProfileEditOpen(true); }}
       onLogout={logout}
@@ -2474,6 +2778,7 @@ export default function App() {
 
   if (tab === "today") {
     return <>
+      {storageBanner}
       <MobileTrainDashboard
         state={state}
         nowMs={nowMs}
@@ -2490,16 +2795,20 @@ export default function App() {
       />
       <Nav tab={tab} setTab={setTab} hasActiveWorkout={hasActiveWorkout} />
       {profileDialog}
+      {switchDialog}
     </>;
   }
 
   if (tab === "plan") {
     return <>
+      {storageBanner}
       <MobilePlan
         state={state}
         target={sessionTarget}
         currentWeekLogs={currentWeekLogs}
         activeSession={displaySession}
+        hasActiveWorkout={hasActiveWorkout}
+        activeWorkoutLabel={activeWorkoutLabel}
         onOpenProfile={() => setMobileProfileOpen(true)}
         onStartSession={openMobileSession}
         onResumeWorkout={resumeMobileWorkout}
@@ -2520,11 +2829,15 @@ export default function App() {
       />
       <Nav tab={tab} setTab={setTab} hasActiveWorkout={hasActiveWorkout} />
       {profileDialog}
+      {switchDialog}
     </>;
   }
 
+  const visibleHistory = showAllHistory ? historyEntries : historyEntries.slice(0, 8);
+
   return (
     <>
+      {storageBanner}
       <main className="app-shell ios-tab-enter" ref={pageRef}>
         <TopBar
           profile={state.profile}
@@ -2534,17 +2847,17 @@ export default function App() {
         <section className="progress-stats" aria-label="Progress summary">
           <article className="progress-stat-card">
             <span>This week</span>
-            <b>{currentWeekLogs.length}/{sessionTarget}</b>
+            <b>{plannedWeekLogs.length}/{sessionTarget}</b>
             <div
               className="weekly-goal-segments"
               role="progressbar"
               aria-label="Weekly workout goal"
               aria-valuemin={0}
               aria-valuemax={sessionTarget}
-              aria-valuenow={Math.min(currentWeekLogs.length, sessionTarget)}
+              aria-valuenow={Math.min(plannedWeekLogs.length, sessionTarget)}
             >
               {Array.from({ length: sessionTarget }, (_, index) => (
-                <span key={index} className={index < currentWeekLogs.length ? "done" : undefined} />
+                <span key={index} className={index < plannedWeekLogs.length ? "done" : undefined} />
               ))}
             </div>
           </article>
@@ -2559,11 +2872,50 @@ export default function App() {
         </section>
         <ProgressCharts log={state.log} startedAt={state.profile?.planStartedAt || state.log[0]?.d} onStartWorkout={() => setTab("today")} />
         {historyEntries.length > 0 && (
-          <section className="card"><h2>Training history</h2>{historyEntries.slice(0, 8).map((entry, index) => <div className="exercise-row training-history-row" key={entry.id || `${entry.d}-${index}`}><div><b>{new Date(entry.d).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })}</b><span>Session {(entry.session ?? 0) + 1} · {entry.exercises?.length || 0} exercises{entry.reps ? ` · ${entry.reps} reps` : ""}</span></div><strong>{entry.dur ? formatElapsedTime(Math.round(entry.dur / 1000)) : "—"}</strong></div>)}</section>
+          <section className="card">
+            <h2>Training history</h2>
+            {visibleHistory.map((entry, index) => (
+              <button
+                type="button"
+                className="exercise-row training-history-row training-history-btn"
+                key={entry.id || `${entry.d}-${index}`}
+                onClick={() => setSelectedHistoryEntry(entry)}
+              >
+                <div>
+                  <b>{new Date(entry.d).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })}</b>
+                  <span>{formatLogEntryTitle(entry)} · {entry.exercises?.length || 0} exercises{entry.reps ? ` · ${entry.reps} reps` : ""}</span>
+                </div>
+                <span className="training-history-meta">
+                  <strong>{entry.dur ? formatElapsedTime(Math.round(entry.dur / 1000)) : "—"}</strong>
+                  <Icon name="right" size={16} />
+                </span>
+              </button>
+            ))}
+            {historyEntries.length > 8 && (
+              <button
+                type="button"
+                className="secondary full mobile-history-more"
+                onClick={() => setShowAllHistory((value) => !value)}
+              >
+                {showAllHistory ? "Show recent" : `Show all (${historyEntries.length})`}
+              </button>
+            )}
+          </section>
         )}
       </main>
       <Nav tab={tab} setTab={setTab} hasActiveWorkout={hasActiveWorkout} />
       {profileDialog}
+      <HistoryDetailDialog
+        open={Boolean(selectedHistoryEntry)}
+        entry={selectedHistoryEntry}
+        onClose={() => setSelectedHistoryEntry(null)}
+        onDelete={(targetEntry) => {
+          setState((value) => ({
+            ...value,
+            log: value.log.filter((item) => (targetEntry.id ? item.id !== targetEntry.id : item.d !== targetEntry.d)),
+          }));
+        }}
+      />
     </>
   );
 }

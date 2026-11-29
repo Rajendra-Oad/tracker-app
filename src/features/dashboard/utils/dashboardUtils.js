@@ -84,6 +84,11 @@ export function matchesBodyPart(part, muscle) {
   return part.keywords.some((keyword) => value.includes(keyword));
 }
 
+export function getMuscleTone(muscle = "") {
+  const match = BODY_PARTS.find((part) => matchesBodyPart(part, muscle));
+  return match ? match.name.toLowerCase() : "neutral";
+}
+
 export function exercisesForBodyPart(part) {
   return EXERCISES.filter((exercise) => exercise.muscles.some((muscle) => matchesBodyPart(part, muscle)));
 }
@@ -101,12 +106,33 @@ export function getSuggestedDay(index, target) {
   return (daySets[target] || daySets[3])[index] ?? 6;
 }
 
+export function formatPersonName(value = "") {
+  return String(value)
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((part) => (/[A-Z]/.test(part) ? part : `${part.charAt(0).toUpperCase()}${part.slice(1)}`))
+    .join(" ");
+}
+
+export function estimateSessionMinutes(exercises = []) {
+  if (!Array.isArray(exercises) || !exercises.length) return 0;
+  const totalSeconds = exercises.reduce((sum, exercise) => {
+    const sets = Math.max(1, Number(exercise?.setsCount) || 3);
+    const targetVal = parseTargetReps(exercise?.target);
+    const timed = isTimedExercise(exercise);
+    const workPerSet = timed ? targetVal : Math.max(25, targetVal * 3);
+    const restSeconds = Math.max(15, Number(exercise?.restSeconds) || 90);
+    return sum + sets * workPerSet + Math.max(0, sets - 1) * restSeconds + 45;
+  }, 0);
+  return Math.max(5, Math.round(totalSeconds / 60));
+}
+
 export function getGreeting(name) {
   const hour = new Date().getHours();
   const greeting = hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
-  const firstName = name?.trim().split(/\s+/)[0];
-  const normalizedName = firstName ? `${firstName.charAt(0).toUpperCase()}${firstName.slice(1).toLowerCase()}` : "";
-  return normalizedName ? `${greeting}, ${normalizedName}` : greeting;
+  const firstName = formatPersonName(name).split(/\s+/)[0];
+  return firstName ? `${greeting}, ${firstName}` : greeting;
 }
 
 export function formatElapsedTime(seconds) {
