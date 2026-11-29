@@ -22,7 +22,7 @@ export function TopBar({ profile, onOpenProfile, subtitle, rightSlot = null }) {
   );
 }
 
-export function Nav({ tab, setTab, hasActiveWorkout = false }) {
+export function Nav({ tab, setTab, hasActiveWorkout = false, activeTone = "chest" }) {
   const items = [["today", "dumbbell", "Train"], ["plan", "calendar", "Plan"], ["progress", "trend", "Progress"]];
 
   return <nav className="bottom-nav" aria-label="Primary navigation">
@@ -31,7 +31,7 @@ export function Nav({ tab, setTab, hasActiveWorkout = false }) {
       return <button key={value} type="button" className={active ? "on" : ""} aria-label={label} aria-current={active ? "page" : undefined} onClick={() => setTab(value)}>
         <span className="nav-icon-wrap">
           <Icon name={icon} />
-          {value === "today" && hasActiveWorkout && <i className="nav-active-dot" aria-hidden="true" />}
+          {value === "today" && hasActiveWorkout && <i className="nav-active-dot" data-tone={activeTone} aria-hidden="true" />}
         </span>
         <span>{label}</span>
       </button>;

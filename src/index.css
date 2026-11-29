@@ -37,7 +37,7 @@
   --mix-arms: #8b5cf6;
   --mix-back: #3b82f6;
   --mix-chest: #ef4444;
-  --mix-core: #ec4899;
+  --mix-core: #06b6d4;
   --mix-legs: #22c55e;
   --mix-shoulders: #f59e0b;
   font-synthesis: none;
@@ -65,7 +65,7 @@
   --mix-arms: #7c3aed;
   --mix-back: #2563eb;
   --mix-chest: #dc2626;
-  --mix-core: #db2777;
+  --mix-core: #0891b2;
   --mix-legs: #16a34a;
   --mix-shoulders: #d97706;
 }
@@ -165,7 +165,13 @@
 .bottom-nav button { min-width: 0; min-height: 52px; flex: 1 1 0; border: 0; background: transparent; color: var(--muted); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; padding: 6px 8px; border-radius: 999px; font-size: 0.72rem; font-weight: 700; line-height: 1; transition: background-color 180ms ease, color 180ms ease; }
 .bottom-nav button span { display: block; white-space: nowrap; }
 .nav-icon-wrap { position: relative; display: inline-flex; }
-.nav-active-dot { position: absolute; top: -1px; right: -4px; width: 7px; height: 7px; border-radius: 50%; background: var(--success); box-shadow: 0 0 0 2px var(--surface); }
+.nav-active-dot { position: absolute; top: -2px; right: -5px; width: 8px; height: 8px; border-radius: 50%; background: var(--success); box-shadow: 0 0 0 2px var(--surface); }
+.nav-active-dot[data-tone="chest"] { background: var(--mix-chest); }
+.nav-active-dot[data-tone="arms"] { background: var(--mix-arms); }
+.nav-active-dot[data-tone="shoulders"] { background: var(--mix-shoulders); }
+.nav-active-dot[data-tone="core"] { background: var(--mix-core); }
+.nav-active-dot[data-tone="back"] { background: var(--mix-back); }
+.nav-active-dot[data-tone="legs"] { background: var(--mix-legs); }
 .bottom-nav button.on { background: var(--accent); color: var(--accent-ink); }
 .bottom-nav button.on .nav-active-dot { box-shadow: 0 0 0 2px var(--accent); }
 .bottom-nav button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -723,14 +729,15 @@ body { min-height: 100svh; }
   .mobile-muscle-live-head strong { font-size: 0.875rem; font-weight: 600; color: var(--text); }
   .mobile-muscle-live-head span { font-size: 0.75rem; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .mobile-full-cue-btn { flex: 0 0 auto; min-height: 44px; padding: 0 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-raised); color: var(--text); font: inherit; font-size: 0.8125rem; font-weight: 600; }
-  .mobile-muscle-cycle { width: 100%; height: 3px; overflow: hidden; border-radius: 999px; background: var(--surface-raised); }
-  .mobile-muscle-cycle > span { display: block; width: 100%; height: 100%; transform-origin: left center; transform: scaleX(0.08); border-radius: inherit; background: var(--accent); will-change: transform; }
-  .mobile-muscle-cycle > span[data-tone="chest"] { background: var(--mix-chest); }
-  .mobile-muscle-cycle > span[data-tone="arms"] { background: var(--mix-arms); }
-  .mobile-muscle-cycle > span[data-tone="shoulders"] { background: var(--mix-shoulders); }
-  .mobile-muscle-cycle > span[data-tone="core"] { background: var(--mix-core); }
-  .mobile-muscle-cycle > span[data-tone="back"] { background: var(--mix-back); }
-  .mobile-muscle-cycle > span[data-tone="legs"] { background: var(--mix-legs); }
+  .mobile-muscle-focus-bar { display: flex; width: 100%; height: 8px; overflow: hidden; border-radius: 999px; background: var(--surface-raised); }
+  .mobile-muscle-focus-bar > i { display: block; height: 100%; min-width: 0; }
+  .mobile-muscle-focus-bar > i[data-tone="chest"] { background: var(--mix-chest); }
+  .mobile-muscle-focus-bar > i[data-tone="arms"] { background: var(--mix-arms); }
+  .mobile-muscle-focus-bar > i[data-tone="shoulders"] { background: var(--mix-shoulders); }
+  .mobile-muscle-focus-bar > i[data-tone="core"] { background: var(--mix-core); }
+  .mobile-muscle-focus-bar > i[data-tone="back"] { background: var(--mix-back); }
+  .mobile-muscle-focus-bar > i[data-tone="legs"] { background: var(--mix-legs); }
+  .mobile-muscle-focus-bar > i[data-tone="neutral"] { background: var(--muted); }
   .mobile-muscle-tags { display: flex; flex-wrap: wrap; gap: 8px 12px; }
   .mobile-muscle-tag { display: inline-flex; align-items: center; gap: 6px; font-size: 0.78rem; color: var(--muted); font-weight: 500; }
   .mobile-muscle-tag > i { width: 8px; height: 8px; border-radius: 50%; background: var(--border); flex: 0 0 auto; }

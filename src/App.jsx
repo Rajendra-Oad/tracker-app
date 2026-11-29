@@ -645,12 +645,6 @@ function MobileExercisePlayer({
   toggleTimerRef.current = onToggleTimer;
   const lastCueSecondRef = useRef(null);
   const prevRestModeRef = useRef(false);
-  const repBarRef = useRef(null);
-  const handleTimeline = useCallback((progress) => {
-    if (repBarRef.current) {
-      repBarRef.current.style.transform = `scaleX(${Math.max(0.04, Math.min(1, progress))})`;
-    }
-  }, []);
   const stepAmount = timed ? 5 : 1;
   const holdRemaining = timed ? Math.max(0, setReps - elapsed) : 0;
 
@@ -728,7 +722,27 @@ function MobileExercisePlayer({
   const isModelPlaying = mode === "active" && !timed && demoPlaying;
   const has3DModel = exercise.id === "push-ups";
   const lastLoggedSetReps = completedSets[completedSets.length - 1];
-  const primaryStats = Array.isArray(exercise.primary) ? exercise.primary : [];
+  const muscleList = Array.isArray(exercise.muscles) ? exercise.muscles : [];
+  const allActivationStats = [
+    ...(Array.isArray(exercise.primary) ? exercise.primary : []),
+    ...(Array.isArray(exercise.secondary) ? exercise.secondary : []),
+    ...(Array.isArray(exercise.stabilizers) ? exercise.stabilizers : []),
+  ];
+  const fallbackWeights = [45, 28, 17, 10];
+  const rawShares = muscleList.map((muscle, index) => {
+    const stat = allActivationStats[index];
+    const raw = Number(stat?.activation) || fallbackWeights[index] || 10;
+    return { muscle, tone: getMuscleTone(muscle), raw };
+  });
+  const totalRaw = rawShares.reduce((sum, item) => sum + item.raw, 0) || 100;
+  const muscleShares = rawShares.map((item, index) => {
+    const pct = Math.max(4, Math.round((item.raw / totalRaw) * 100));
+    return { ...item, pct, index };
+  });
+  if (muscleShares.length > 0) {
+    const sumPct = muscleShares.reduce((sum, item) => sum + item.pct, 0);
+    muscleShares[0].pct = Math.max(4, muscleShares[0].pct + (100 - sumPct));
+  }
   const workingMusclesPanel = (
     <div className="mobile-muscle-live-card">
       <div className="mobile-muscle-live-head">
@@ -740,25 +754,27 @@ function MobileExercisePlayer({
           Full cue
         </button>
       </div>
-      {has3DModel && mode === "active" && (
-        <div className="mobile-muscle-cycle" aria-hidden="true">
-          <span ref={repBarRef} data-tone={getMuscleTone(exercise.muscles?.[0] || "chest")} />
-        </div>
-      )}
-      {Array.isArray(exercise.muscles) && exercise.muscles.length > 0 && (
-        <div className="mobile-muscle-tags" aria-label="Targeted muscle groups">
-          {exercise.muscles.map((muscle, index) => {
-            const tone = getMuscleTone(muscle);
-            const stat = primaryStats[index]?.activation;
-            return (
-              <span key={muscle} className="mobile-muscle-tag">
-                <i aria-hidden="true" data-tone={tone} />
-                <span>{muscle}</span>
-                {stat ? <b>{stat}%</b> : null}
+      {muscleShares.length > 0 && (
+        <>
+          <div
+            className="mobile-muscle-focus-bar"
+            role="img"
+            aria-label={`Muscle focus: ${muscleShares.map((item) => `${item.muscle} ${item.pct}%`).join(", ")}`}
+          >
+            {muscleShares.map((item) => (
+              <i key={item.muscle} data-tone={item.tone} style={{ width: `${item.pct}%` }} aria-hidden="true" />
+            ))}
+          </div>
+          <div className="mobile-muscle-tags">
+            {muscleShares.map((item) => (
+              <span key={item.muscle} className="mobile-muscle-tag">
+                <i aria-hidden="true" data-tone={item.tone} />
+                <span>{item.muscle}</span>
+                <b>{item.pct}%</b>
               </span>
-            );
-          })}
-        </div>
+            ))}
+          </div>
+        </>
       )}
     </div>
   );
@@ -903,7 +919,7 @@ function MobileExercisePlayer({
                 {has3DModel ? (
                   <div className="stage">
                     <Suspense fallback={<div className="stage-loading"><ExerciseIllustration exercise={exercise} playing={false} /></div>}>
-                      <ExerciseScene exercise={exercise.name} muscles={exercise.muscles} theme={theme} playing={isModelPlaying} autoRotate={isModelPlaying} slow={false} speed={1} loop musclesVisible cameraView="front" onTimeline={handleTimeline} />
+                      <ExerciseScene exercise={exercise.name} muscles={exercise.muscles} theme={theme} playing={isModelPlaying} autoRotate={isModelPlaying} slow={false} speed={1} loop musclesVisible cameraView="front" />
                     </Suspense>
                   </div>
                 ) : (
@@ -2761,6 +2777,9 @@ export default function App() {
   }
 
   const displaySession = state.start ? activeSession : nextOpenSession;
+  const activeWorkoutTone = mobileBodyPart
+    ? mobileBodyPart.name.toLowerCase()
+    : getMuscleTone((activeExercise || planExercises[0])?.muscles?.[0] || "chest");
   const profileDialog = (
     <MobileProfileDialog
       open={mobileProfileOpen}
@@ -2793,7 +2812,7 @@ export default function App() {
         onOpenBodyPart={openMobileBodyPart}
         onManagePlan={() => setTab("plan")}
       />
-      <Nav tab={tab} setTab={setTab} hasActiveWorkout={hasActiveWorkout} />
+      <Nav tab={tab} setTab={setTab} hasActiveWorkout={hasActiveWorkout} activeTone={activeWorkoutTone} />
       {profileDialog}
       {switchDialog}
     </>;
@@ -2827,7 +2846,7 @@ export default function App() {
         }))}
         onUpgradeTrack={(nextTrack) => setState((item) => ({ ...item, track: nextTrack, progressionReady: false }))}
       />
-      <Nav tab={tab} setTab={setTab} hasActiveWorkout={hasActiveWorkout} />
+      <Nav tab={tab} setTab={setTab} hasActiveWorkout={hasActiveWorkout} activeTone={activeWorkoutTone} />
       {profileDialog}
       {switchDialog}
     </>;
@@ -2903,7 +2922,7 @@ export default function App() {
           </section>
         )}
       </main>
-      <Nav tab={tab} setTab={setTab} hasActiveWorkout={hasActiveWorkout} />
+      <Nav tab={tab} setTab={setTab} hasActiveWorkout={hasActiveWorkout} activeTone={activeWorkoutTone} />
       {profileDialog}
       <HistoryDetailDialog
         open={Boolean(selectedHistoryEntry)}
