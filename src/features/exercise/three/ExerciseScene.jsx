@@ -86,6 +86,7 @@ export default function ExerciseScene({
           exercise={exercise}
           modelUrl={modelUrl}
           groundContact={groundContact}
+          muscles={muscles}
           activeTones={activeTones}
           playing={playing}
           slow={slow}
@@ -109,7 +110,7 @@ export default function ExerciseScene({
         enableRotate
         minDistance={2.0}
         maxDistance={5.2}
-        autoRotate={autoRotate}
+        autoRotate={autoRotate && !isolationMode}
         autoRotateSpeed={0.85}
       />
     </Canvas>

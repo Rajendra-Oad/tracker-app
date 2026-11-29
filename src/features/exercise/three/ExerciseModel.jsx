@@ -2,32 +2,69 @@ import { useEffect, useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import { useGLTF } from "@react-three/drei";
 import * as THREE from "three";
+import {
+  ALL_REGIONS,
+  blendVertexRegionColor,
+  buildAnatomyFrame,
+  computeVertexRegionWeights,
+  resolveMuscleRegions,
+  resolveNamedMuscleRegion,
+  resolveRegionDisplayTone,
+} from "./muscleMapping";
 
 const FLOOR_Y = -0.74;
 const PALM_SOLE_OFFSET = 0.032;
 
-function resolveBoneTone(boneName, activeSet) {
-  if (/head|neck|hand|thumb|index|middle|ring|pinky|toe/.test(boneName)) return "neutral";
-  if (/spine2/.test(boneName)) {
-    if (activeSet.has("chest")) return "chest";
-    if (activeSet.has("back")) return "back";
-    return "neutral";
+function ensureGeometryRegionWeights(child) {
+  const skinIndex = child.geometry.attributes.skinIndex;
+  const skinWeight = child.geometry.attributes.skinWeight;
+  if (!child.isSkinnedMesh || !skinIndex || !skinWeight || !child.skeleton?.bones?.length) {
+    return null;
   }
-  if (/shoulder/.test(boneName)) return activeSet.has("shoulders") ? "shoulders" : "neutral";
-  if (/arm|forearm/.test(boneName)) return activeSet.has("arms") ? "arms" : "neutral";
-  if (/spine1|spine|hips/.test(boneName)) {
-    if (activeSet.has("core")) return "core";
-    if (activeSet.has("back")) return "back";
-    return "neutral";
+  if (child.geometry.userData._htfRegionWeights) {
+    return child.geometry.userData._htfRegionWeights;
   }
-  if (/upleg|leg|foot/.test(boneName)) return activeSet.has("legs") ? "legs" : "neutral";
-  return "neutral";
+
+  const posAttr = child.geometry.attributes.position;
+  const normAttr = child.geometry.attributes.normal;
+  const boneNames = child.skeleton.bones.map((bone) => bone.name.toLowerCase());
+  const frame = buildAnatomyFrame(child.geometry, boneNames);
+  const vertexCount = posAttr.count;
+  const stride = ALL_REGIONS.length;
+  const packedWeights = new Float32Array(vertexCount * stride);
+  const pos = new THREE.Vector3();
+  const normal = new THREE.Vector3();
+  const boneIndices = [0, 0, 0, 0];
+  const boneWeights = [0, 0, 0, 0];
+  const scratchWeights = {};
+
+  for (let v = 0; v < vertexCount; v += 1) {
+    pos.fromBufferAttribute(posAttr, v);
+    if (normAttr) {
+      normal.fromBufferAttribute(normAttr, v);
+    } else {
+      normal.copy(frame.frontAxis);
+    }
+    for (let lane = 0; lane < 4; lane += 1) {
+      boneIndices[lane] = skinIndex.getComponent(v, lane);
+      boneWeights[lane] = skinWeight.getComponent(v, lane);
+    }
+    computeVertexRegionWeights(boneNames, boneIndices, boneWeights, pos, normal, frame, scratchWeights);
+    const baseOffset = v * stride;
+    for (let rIdx = 0; rIdx < stride; rIdx += 1) {
+      packedWeights[baseOffset + rIdx] = scratchWeights[ALL_REGIONS[rIdx]] || 0;
+    }
+  }
+
+  child.geometry.userData._htfRegionWeights = packedWeights;
+  return packedWeights;
 }
 
 export default function ExerciseModel({
   exercise,
   modelUrl = "/models/push-up.glb",
   groundContact = false,
+  muscles = [],
   activeTones = ["chest", "shoulders", "arms", "core"],
   playing,
   slow,
@@ -46,6 +83,13 @@ export default function ExerciseModel({
   const animationPhase = useRef(0);
   const syntheticPhase = useRef(0);
   const tempVec = useRef(new THREE.Vector3());
+
+  const activeRegions = useMemo(() => resolveMuscleRegions(muscles), [muscles]);
+  const selectedRegions = useMemo(
+    () => (selectedMuscle ? resolveMuscleRegions([selectedMuscle]) : new Set()),
+    [selectedMuscle],
+  );
+  const fallbackActiveTones = useMemo(() => new Set(activeTones), [activeTones]);
 
   const contactBones = useMemo(() => {
     const bones = [];
@@ -151,94 +195,8 @@ export default function ExerciseModel({
     }
   });
 
+  // One-time scene scaling & ground alignment per model/exercise.
   useEffect(() => {
-    const activeSet = new Set(musclesVisible ? activeTones : []);
-    const toneColors = {
-      chest: new THREE.Color(palette.chest),
-      shoulders: new THREE.Color(palette.shoulders),
-      arms: new THREE.Color(palette.arms),
-      core: new THREE.Color(palette.core),
-      back: new THREE.Color(palette.back),
-      legs: new THREE.Color(palette.legs),
-      neutral: new THREE.Color(palette.neutral),
-    };
-    const blendedColor = new THREE.Color();
-
-    scene.traverse((child) => {
-      if (!child.isMesh) return;
-      const skinIndex = child.geometry.attributes.skinIndex;
-      const skinWeight = child.geometry.attributes.skinWeight;
-      if (child.isSkinnedMesh && skinIndex && skinWeight) {
-        const boneNames = child.skeleton.bones.map((bone) => bone.name.toLowerCase());
-        const vertexCount = child.geometry.attributes.position.count;
-        const vertexColors = new Float32Array(vertexCount * 3);
-
-        for (let vertex = 0; vertex < vertexCount; vertex += 1) {
-          let r = 0;
-          let g = 0;
-          let b = 0;
-          let totalW = 0;
-          for (let lane = 0; lane < 4; lane += 1) {
-            const weight = skinWeight.getComponent(vertex, lane);
-            if (weight <= 0.001) continue;
-            const boneIdx = skinIndex.getComponent(vertex, lane);
-            const boneName = boneNames[boneIdx] || "";
-            const tone = resolveBoneTone(boneName, activeSet);
-            const c = toneColors[tone] || toneColors.neutral;
-            r += c.r * weight;
-            g += c.g * weight;
-            b += c.b * weight;
-            totalW += weight;
-          }
-          if (totalW > 0) {
-            blendedColor.setRGB(r / totalW, g / totalW, b / totalW);
-          } else {
-            blendedColor.copy(toneColors.neutral);
-          }
-          if (isolationMode && selectedMuscle) {
-            let strongestBone = 0;
-            let strongestWeight = 0;
-            for (let lane = 0; lane < 4; lane += 1) {
-              const w = skinWeight.getComponent(vertex, lane);
-              if (w > strongestWeight) {
-                strongestWeight = w;
-                strongestBone = skinIndex.getComponent(vertex, lane);
-              }
-            }
-            const boneName = boneNames[strongestBone] || "";
-            const selectedRegion = selectedMuscle === "chest"
-              ? /spine2/
-              : selectedMuscle === "triceps"
-                ? /arm|forearm/
-                : selectedMuscle === "shoulders"
-                  ? /shoulder/
-                  : selectedMuscle === "core"
-                    ? /spine1|spine|hips/
-                    : selectedMuscle === "back"
-                      ? /spine/
-                      : /upleg|leg|foot|toe/;
-            if (!selectedRegion.test(boneName)) blendedColor.copy(toneColors.neutral).multiplyScalar(0.5);
-          }
-          vertexColors[vertex * 3] = blendedColor.r;
-          vertexColors[vertex * 3 + 1] = blendedColor.g;
-          vertexColors[vertex * 3 + 2] = blendedColor.b;
-        }
-        child.geometry.setAttribute("color", new THREE.BufferAttribute(vertexColors, 3));
-      }
-      child.material = new THREE.MeshPhysicalMaterial({
-        map: null,
-        vertexColors: Boolean(child.geometry.attributes.color),
-        roughness: 0.48,
-        metalness: 0.04,
-        clearcoat: 0.1,
-        clearcoatRoughness: 0.65,
-        emissive: new THREE.Color("#000000"),
-        emissiveIntensity: 0,
-      });
-      child.castShadow = true;
-      child.receiveShadow = true;
-    });
-
     scene.position.set(0, 0, 0);
     scene.rotation.set(0, 0, 0);
     scene.scale.setScalar(1);
@@ -276,7 +234,109 @@ export default function ExerciseModel({
     if (Number.isFinite(minY)) {
       scene.position.y = FLOOR_Y + PALM_SOLE_OFFSET - minY;
     }
-  }, [scene, mixer, animations, exercise, musclesVisible, activeTones, selectedMuscle, isolationMode, palette, allBones, contactBones]);
+  }, [scene, mixer, animations, exercise, allBones, contactBones]);
+
+  // Vertex & named-mesh muscle highlighting (fast recolor without resetting playback).
+  useEffect(() => {
+    const toneColors = {
+      chest: new THREE.Color(palette.chest),
+      shoulders: new THREE.Color(palette.shoulders),
+      arms: new THREE.Color(palette.arms),
+      core: new THREE.Color(palette.core),
+      back: new THREE.Color(palette.back),
+      legs: new THREE.Color(palette.legs),
+      neutral: new THREE.Color(palette.neutral),
+    };
+    const blendedColor = new THREE.Color();
+
+    scene.traverse((child) => {
+      if (!child.isMesh) return;
+
+      // Support segmented `.glb` models with explicit muscle mesh or material names.
+      const namedRegion =
+        resolveNamedMuscleRegion(child.name) ||
+        resolveNamedMuscleRegion(child.material?.name);
+
+      if (namedRegion) {
+        const { tone, dimmed } = resolveRegionDisplayTone({
+          region: namedRegion,
+          musclesVisible,
+          activeRegions,
+          selectedRegions,
+          isolationMode,
+          fallbackActiveTones,
+        });
+        const color = (toneColors[tone] || toneColors.neutral).clone();
+        if (dimmed) color.multiplyScalar(0.55);
+        child.material = new THREE.MeshPhysicalMaterial({
+          color,
+          roughness: 0.45,
+          metalness: 0.04,
+          clearcoat: 0.12,
+          clearcoatRoughness: 0.6,
+          emissive: tone !== "neutral" && isolationMode ? color.clone().multiplyScalar(0.18) : new THREE.Color("#000000"),
+          emissiveIntensity: tone !== "neutral" && isolationMode ? 0.35 : 0,
+        });
+        child.castShadow = true;
+        child.receiveShadow = true;
+        return;
+      }
+
+      const packedWeights = ensureGeometryRegionWeights(child);
+      if (packedWeights) {
+        const stride = ALL_REGIONS.length;
+        const vertexCount = Math.floor(packedWeights.length / stride);
+        let colorAttr = child.geometry.attributes.color;
+        if (!colorAttr || colorAttr.count !== vertexCount) {
+          colorAttr = new THREE.BufferAttribute(new Float32Array(vertexCount * 3), 3);
+          child.geometry.setAttribute("color", colorAttr);
+        }
+        const vertexColors = colorAttr.array;
+        const baseNeutralColor = isolationMode && selectedRegions.size > 0
+          ? toneColors.neutral.clone().multiplyScalar(0.58)
+          : toneColors.neutral;
+        const scratchWeights = {};
+
+        for (let vertex = 0; vertex < vertexCount; vertex += 1) {
+          const baseOffset = vertex * stride;
+          for (let rIdx = 0; rIdx < stride; rIdx += 1) {
+            scratchWeights[ALL_REGIONS[rIdx]] = packedWeights[baseOffset + rIdx];
+          }
+          blendVertexRegionColor({
+            regionWeights: scratchWeights,
+            musclesVisible,
+            activeRegions,
+            selectedRegions,
+            isolationMode,
+            fallbackActiveTones,
+            toneColors,
+            baseNeutralColor,
+            outColor: blendedColor,
+          });
+          vertexColors[vertex * 3] = blendedColor.r;
+          vertexColors[vertex * 3 + 1] = blendedColor.g;
+          vertexColors[vertex * 3 + 2] = blendedColor.b;
+        }
+        colorAttr.needsUpdate = true;
+      }
+
+      if (!child.material || !child.material._htfVertexMaterial) {
+        child.material = new THREE.MeshPhysicalMaterial({
+          map: null,
+          vertexColors: Boolean(child.geometry.attributes.color),
+          roughness: 0.48,
+          metalness: 0.04,
+          clearcoat: 0.1,
+          clearcoatRoughness: 0.65,
+          emissive: new THREE.Color("#000000"),
+          emissiveIntensity: 0,
+        });
+        child.material._htfVertexMaterial = true;
+      }
+      child.castShadow = true;
+      child.receiveShadow = true;
+    });
+  }, [scene, musclesVisible, activeRegions, selectedRegions, isolationMode, fallbackActiveTones, palette]);
 
   return <primitive ref={group} object={scene} position={[0, 0, 0]} />;
 }
