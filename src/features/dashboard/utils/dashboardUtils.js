@@ -6,12 +6,19 @@ export const BODY_PARTS = [
   { name: "Shoulders", keywords: ["shoulder", "deltoid"] },
   { name: "Arms", keywords: ["bicep", "tricep", "forearm", "arm"] },
   { name: "Core", keywords: ["core", "abs", "oblique", "hip flexor"] },
-  { name: "Legs", keywords: ["quad", "glute", "hamstring", "calf", "leg"] },
+  { name: "Legs", keywords: ["quad", "glute", "hamstring", "calf", "calves", "leg"] },
 ];
 
 export const LEVEL_NAMES = { A: "Beginner", B: "Intermediate", C: "Advanced", D: "Ultra" };
 export const TRACK_LEVELS = ["A", "B", "C", "D"];
 export const KG_TO_LBS = 2.2046226218;
+export const MIN_SAFE_GOAL_BMI = 16.5;
+
+export function getMinimumSafeGoalWeightKg(heightCm) {
+  const heightMeters = Number(heightCm) / 100;
+  if (!Number.isFinite(heightMeters) || heightMeters <= 0) return 30;
+  return Math.max(30, Math.round(MIN_SAFE_GOAL_BMI * heightMeters * heightMeters * 10) / 10);
+}
 
 export function parseTargetReps(target = "") {
   const matches = String(target).match(/\d+/g);

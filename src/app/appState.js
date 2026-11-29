@@ -39,6 +39,7 @@ function normalizeSets(rawSets) {
 }
 
 export const defaultState = {
+  disclaimerAccepted: false,
   profile: null,
   profileDraft: null,
   profileStep: 1,
@@ -55,7 +56,6 @@ export const defaultState = {
   restEndsAt: null,
   restTotalSeconds: 90,
   restPendingFor: null,
-  week: 1,
   track: "A",
   progressionReady: false,
   planIds: defaultPlanIds,
@@ -65,13 +65,11 @@ export const defaultState = {
   effort: {},
   done: 0,
   sets: {},
-  sd: {},
   log: [],
-  hist: [],
-  bw: [],
-  warm: [],
   warmupSession: { done: {}, seconds: 150, skipped: false },
   start: null,
+  activeDurationMs: 0,
+  lastSetAt: null,
 };
 
 export function formatLogEntryTitle(entry) {
@@ -82,7 +80,12 @@ export function formatLogEntryTitle(entry) {
 
 export function normalizeLoadedState(parsed) {
   if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return defaultState;
-  if (Number.isInteger(parsed._version) && parsed._version > STORAGE_VERSION) return defaultState;
+  if (typeof parsed._version === "number" && Number.isFinite(parsed._version) && parsed._version > STORAGE_VERSION) {
+    return { ...defaultState, _newerVersion: parsed._version };
+  }
+  const disclaimerAccepted = typeof parsed.disclaimerAccepted === "boolean"
+    ? parsed.disclaimerAccepted
+    : Boolean(parsed.profile);
   const profileStep = Number.isInteger(parsed.profileStep) ? Math.min(6, Math.max(1, parsed.profileStep)) : 1;
   const profileDraft = parsed.profileDraft && typeof parsed.profileDraft === "object" && !Array.isArray(parsed.profileDraft) ? parsed.profileDraft : null;
   const tab = validTabs.has(parsed.tab) ? parsed.tab : "today";
@@ -174,6 +177,14 @@ export function normalizeLoadedState(parsed) {
     skipped: Boolean(rawWarmup.skipped),
   };
   const sets = normalizeSets(parsed.sets);
+  const start = typeof parsed.start === "number" && Number.isFinite(parsed.start) && parsed.start > 0 ? parsed.start : null;
+  const activeDurationMs = typeof parsed.activeDurationMs === "number" && Number.isFinite(parsed.activeDurationMs) && parsed.activeDurationMs >= 0
+    ? parsed.activeDurationMs
+    : 0;
+  const rawLastSetAt = typeof parsed.lastSetAt === "number" && Number.isFinite(parsed.lastSetAt) && parsed.lastSetAt > 0
+    ? parsed.lastSetAt
+    : null;
+  const lastSetAt = rawLastSetAt ?? (Object.keys(sets).length > 0 ? start : null);
   const log = Array.isArray(parsed.log)
     ? parsed.log.map((entry, index) => (entry && typeof entry === "object"
       ? {
@@ -185,14 +196,18 @@ export function normalizeLoadedState(parsed) {
         }
       : entry))
     : [];
-  const hist = Array.isArray(parsed.hist)
-    ? parsed.hist.map((entry) => (entry && typeof entry === "object"
-      ? { ...entry, ex: normalizeExerciseIds(entry.ex) }
-      : entry))
-    : [];
+  const {
+    hist: _hist,
+    bw: _bw,
+    warm: _warm,
+    sd: _sd,
+    week: _week,
+    ...restParsed
+  } = parsed;
   return {
     ...defaultState,
-    ...parsed,
+    ...restParsed,
+    disclaimerAccepted,
     profileStep,
     profileDraft,
     tab,
@@ -214,18 +229,28 @@ export function normalizeLoadedState(parsed) {
     exerciseLevels,
     effort,
     warmupSession,
+    start,
+    activeDurationMs,
+    lastSetAt,
     sets,
     log,
-    hist,
   };
 }
 
 export function loadState() {
+  let raw = null;
   try {
-    const raw = localStorage.getItem(STORAGE_KEY) || localStorage.getItem(LEGACY_STORAGE_KEY);
+    raw = localStorage.getItem(STORAGE_KEY) || localStorage.getItem(LEGACY_STORAGE_KEY);
     if (!raw) return defaultState;
     return normalizeLoadedState(JSON.parse(raw));
   } catch {
+    if (typeof raw === "string" && raw.length > 0) {
+      try {
+        localStorage.setItem(`bw-tracker-backup-${Date.now()}`, raw);
+      } catch {
+        // Ignore storage errors when preserving corrupted state backup
+      }
+    }
     return defaultState;
   }
 }
@@ -236,7 +261,11 @@ export function parseImportedState(rawText) {
     if (!parsed || typeof parsed !== "object" || Array.isArray(parsed) || !parsed.profile || typeof parsed.profile !== "object") {
       return { error: "Backup file is missing a valid HTF profile." };
     }
-    return { state: normalizeLoadedState(parsed) };
+    const normalized = normalizeLoadedState(parsed);
+    if (normalized._newerVersion) {
+      return { error: "Backup was created by a newer version of HTF." };
+    }
+    return { state: normalized };
   } catch {
     return { error: "Could not read backup JSON file." };
   }
