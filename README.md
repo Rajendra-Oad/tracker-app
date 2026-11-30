@@ -214,17 +214,15 @@ Contributions and bug reports are welcome. See [`CONTRIBUTING.md`](CONTRIBUTING.
 
 ## License
 
-<!-- TODO: add license (e.g., MIT) and create a LICENSE file -->
-
-No `LICENSE` file is currently included in this repository.
+Licensed under the [MIT License](LICENSE).
 
 ---
 
 ## Author & Contact
 
-- **Author:** <!-- TODO: add author name -->
-- **GitHub:** <!-- TODO: add GitHub profile URL -->
-- **LinkedIn:** <!-- TODO: add LinkedIn profile URL -->
+- **Author:** Rajendra Oad
+- **GitHub:** https://github.com/Rajendra-Oad
+- **LinkedIn:** https://www.linkedin.com/in/rajendra-oad
 
 ---
 
