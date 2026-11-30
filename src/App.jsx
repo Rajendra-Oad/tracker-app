@@ -1,13 +1,10 @@
-import { useCallback, useEffect, useReducer, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { EXERCISES } from "./data/training";
 import { defaultState, LEGACY_STORAGE_KEY, loadState, parseImportedState, STORAGE_KEY, STORAGE_VERSION } from "./app/appState";
 import { Nav } from "./components/navigation/AppNavigation";
-import { PlanGenerationScreen } from "./components/onboarding/PlanGenerationScreen";
 import { HealthDisclaimerScreen } from "./components/onboarding/HealthDisclaimerScreen";
-import { ProfileSetup } from "./components/onboarding/ProfileSetup";
 import { HistoryDetailDialog, LeaveSessionDialog, StaleSessionDialog, SwitchSessionDialog } from "./components/workout/WorkoutDialogs";
 import { appReducer, completeMobileSet as computeCompleteSet, finishSession as computeFinishSession } from "./domain/sessionEngine";
-import { TrainDashboard } from "./screens/TrainDashboard";
 import {
   BODY_PARTS,
   dateKey,
@@ -17,13 +14,6 @@ import {
   LEVEL_NAMES,
   startOfWeek,
 } from "./features/dashboard/utils/dashboardUtils";
-import { Plan } from "./screens/Plan";
-import { ProfileDialog } from "./screens/ProfileDialog";
-import { ProfileEdit } from "./screens/ProfileEdit";
-import { ProgressView } from "./screens/ProgressCharts";
-import { ExercisePlayer } from "./screens/ExercisePlayer";
-import { SessionExercises } from "./screens/SessionExercises";
-import { WorkoutSummary } from "./screens/WorkoutSummary";
 import {
   applyPlanOverride,
   buildExercisesForIds,
@@ -32,6 +22,19 @@ import {
 } from "./features/workout/utils/workoutSession";
 import { useAppHistory } from "./hooks/useAppHistory";
 import { useSwipeDismiss } from "./hooks/useSwipeDismiss";
+
+const lazyNamed = (loader, name) => lazy(() => loader().then((mod) => ({ default: mod[name] })));
+
+const PlanGenerationScreen = lazyNamed(() => import("./components/onboarding/PlanGenerationScreen"), "PlanGenerationScreen");
+const ProfileSetup = lazyNamed(() => import("./components/onboarding/ProfileSetup"), "ProfileSetup");
+const TrainDashboard = lazyNamed(() => import("./screens/TrainDashboard"), "TrainDashboard");
+const Plan = lazyNamed(() => import("./screens/Plan"), "Plan");
+const ProfileDialog = lazyNamed(() => import("./screens/ProfileDialog"), "ProfileDialog");
+const ProfileEdit = lazyNamed(() => import("./screens/ProfileEdit"), "ProfileEdit");
+const ProgressView = lazyNamed(() => import("./screens/ProgressCharts"), "ProgressView");
+const ExercisePlayer = lazyNamed(() => import("./screens/ExercisePlayer"), "ExercisePlayer");
+const SessionExercises = lazyNamed(() => import("./screens/SessionExercises"), "SessionExercises");
+const WorkoutSummary = lazyNamed(() => import("./screens/WorkoutSummary"), "WorkoutSummary");
 
 function StorageErrorBanner({ message, onDismiss }) {
   const { ref, swipeState, triggerDismiss, swipeProps } = useSwipeDismiss({
@@ -52,7 +55,7 @@ function StorageErrorBanner({ message, onDismiss }) {
   );
 }
 
-export default function App() {
+function AppContent() {
   const [state, dispatch] = useReducer(appReducer, null, loadState);
   const [mountNowMs] = useState(() => Date.now());
   const [planGenerating, setPlanGenerating] = useState(false);
@@ -681,5 +684,13 @@ export default function App() {
         onDelete={(targetEntry) => dispatch({ type: "DELETE_LOG_ENTRY", targetEntry })}
       />
     </>
+  );
+}
+
+export default function App() {
+  return (
+    <Suspense fallback={null}>
+      <AppContent />
+    </Suspense>
   );
 }
