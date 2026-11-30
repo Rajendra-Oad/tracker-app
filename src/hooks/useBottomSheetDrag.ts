@@ -1,15 +1,27 @@
-import { useCallback, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type RefObject } from "react";
+import {
+  useCallback,
+  useRef,
+  useState,
+  type CSSProperties,
+  type PointerEvent as ReactPointerEvent,
+  type RefObject,
+} from "react";
 
 interface SheetDragState {
   pointerId: number;
   startY: number;
+  prevY: number;
+  prevTime: number;
   lastY: number;
   lastTime: number;
   baseHeight: number;
   moved: boolean;
 }
 
-export function useBottomSheetDrag(dialogRef: RefObject<HTMLElement | null>, onDismiss: () => void) {
+export function useBottomSheetDrag(
+  dialogRef: RefObject<HTMLElement | null>,
+  onDismiss: () => void,
+) {
   const dragState = useRef<SheetDragState | null>(null);
   const justDragged = useRef(false);
   const [expanded, setExpanded] = useState(false);
@@ -23,17 +35,25 @@ export function useBottomSheetDrag(dialogRef: RefObject<HTMLElement | null>, onD
 
   const handleDragStart = (event: ReactPointerEvent<HTMLElement>) => {
     const target = event.target as HTMLElement | null;
-    if (target?.closest("button, input, select, .mobile-dialog-close")) return;
+    if (
+      target?.closest(
+        "button:not(.mobile-sheet-handle-button), a, input, select, .mobile-dialog-close",
+      )
+    )
+      return;
     if (event.pointerType === "mouse" && event.button !== 0) return;
     const dialog = dialogRef.current;
     if (!dialog) return;
     const rect = dialog.getBoundingClientRect();
+    const now = performance.now();
     event.currentTarget.setPointerCapture?.(event.pointerId);
     dragState.current = {
       pointerId: event.pointerId,
       startY: event.clientY,
+      prevY: event.clientY,
+      prevTime: now,
       lastY: event.clientY,
-      lastTime: performance.now(),
+      lastTime: now,
       baseHeight: rect.height,
       moved: false,
     };
@@ -45,13 +65,21 @@ export function useBottomSheetDrag(dialogRef: RefObject<HTMLElement | null>, onD
     const dy = event.clientY - drag.startY;
     if (!drag.moved && Math.abs(dy) < 6) return;
     drag.moved = true;
+    const now = performance.now();
+    if (now - drag.lastTime >= 16) {
+      drag.prevY = drag.lastY;
+      drag.prevTime = drag.lastTime;
+    }
     drag.lastY = event.clientY;
-    drag.lastTime = performance.now();
+    drag.lastTime = now;
 
     const viewportH = window.innerHeight || 800;
     if (dy < 0) {
       const nextHeight = Math.min(viewportH, drag.baseHeight - dy);
-      const radiusRatio = Math.max(0, 1 - (nextHeight - drag.baseHeight) / Math.max(1, viewportH - drag.baseHeight));
+      const radiusRatio = Math.max(
+        0,
+        1 - (nextHeight - drag.baseHeight) / Math.max(1, viewportH - drag.baseHeight),
+      );
       setDragStyle({
         height: `${nextHeight}px`,
         maxHeight: `${viewportH}px`,
@@ -96,10 +124,12 @@ export function useBottomSheetDrag(dialogRef: RefObject<HTMLElement | null>, onD
     if (!drag.moved) return;
 
     justDragged.current = true;
-    window.setTimeout(() => { justDragged.current = false; }, 100);
+    window.setTimeout(() => {
+      justDragged.current = false;
+    }, 100);
     const dy = event.clientY - drag.startY;
-    const elapsed = Math.max(16, performance.now() - drag.lastTime);
-    const velocity = (event.clientY - drag.lastY) / elapsed;
+    const elapsed = Math.max(16, performance.now() - drag.prevTime);
+    const velocity = (event.clientY - drag.prevY) / elapsed;
     setDragStyle(null);
 
     if (dy < -45 || velocity < -0.45) {

@@ -41,9 +41,10 @@ function resolveSessionExercises(
   state: AppState,
   providedExercises?: Exercise[],
 ): ResolvedExercise[] {
+  const weekNumber = getWeekNumber(state.profile?.planStartedAt || state.log?.[0]?.d || Date.now());
   if (Array.isArray(providedExercises)) {
     return providedExercises
-      .map((item) => applyPlanOverride(item, state.planOverrides, state.exerciseLevels))
+      .map((item) => applyPlanOverride(item, state.planOverrides, state.exerciseLevels, weekNumber))
       .filter((item): item is ResolvedExercise => Boolean(item));
   }
   const sessionIndex = Number.isInteger(state.mobileSessionIndex) ? state.mobileSessionIndex : 0;
@@ -53,9 +54,12 @@ function resolveSessionExercises(
         getSessionPlanIds(state, sessionIndex),
         state.planOverrides,
         state.exerciseLevels,
+        weekNumber,
       );
   return rawList
-    .map((item: Exercise) => applyPlanOverride(item, state.planOverrides, state.exerciseLevels))
+    .map((item: Exercise) =>
+      applyPlanOverride(item, state.planOverrides, state.exerciseLevels, weekNumber),
+    )
     .filter((item: ResolvedExercise | null | undefined): item is ResolvedExercise => Boolean(item));
 }
 
@@ -514,14 +518,22 @@ export function appReducer(state: AppState, action: AppAction): AppState {
     }
 
     case "UPDATE_PROFILE": {
+      const prevEquip = [...(state.profile?.equipment || [])].sort().join(",");
+      const nextEquip = [...(action.nextProfile.equipment || [])].sort().join(",");
+      const equipmentChanged = prevEquip !== nextEquip;
       const generated = buildPersonalizedSessionPlans({
         frequency: action.nextProfile.frequency,
         objective: action.nextProfile.objective,
+        equipment: action.nextProfile.equipment,
       });
-      const mergedSessions: Record<number, string[]> = { ...(state.sessionPlans || {}) };
-      for (const [idxStr, ids] of Object.entries(generated.sessionPlans)) {
-        const idx = Number(idxStr);
-        if (!Array.isArray(mergedSessions[idx])) mergedSessions[idx] = ids;
+      const mergedSessions: Record<number, string[]> = equipmentChanged
+        ? { ...generated.sessionPlans }
+        : { ...(state.sessionPlans || {}) };
+      if (!equipmentChanged) {
+        for (const [idxStr, ids] of Object.entries(generated.sessionPlans)) {
+          const idx = Number(idxStr);
+          if (!Array.isArray(mergedSessions[idx])) mergedSessions[idx] = ids;
+        }
       }
       const existingWeightLog = state.bodyWeightLog || [];
       const weightChanged =
@@ -539,6 +551,7 @@ export function appReducer(state: AppState, action: AppAction): AppState {
       return {
         ...state,
         profile: action.nextProfile,
+        ...(equipmentChanged ? { planIds: generated.planIds } : {}),
         sessionPlans: mergedSessions,
         bodyWeightLog: nextBodyWeightLog,
       };

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { EquipmentSchema } from "./exercise";
 
 export const LevelSchema = z.enum(["A", "B", "C", "D"]);
 export const GenderSchema = z.enum(["male", "female", "other"]);
@@ -44,6 +45,7 @@ export const ProfileSchema = z.object({
   objective: ObjectiveSchema,
   heightUnit: HeightUnitSchema.optional(),
   weightUnit: WeightUnitSchema.optional(),
+  equipment: z.array(EquipmentSchema).optional(),
   planStartedAt: z.number().finite().optional(),
 });
 
@@ -60,6 +62,7 @@ export const ProfileDraftSchema = z.object({
   plan: z.number().optional(),
   heightUnit: HeightUnitSchema.optional(),
   weightUnit: WeightUnitSchema.optional(),
+  equipment: z.array(EquipmentSchema).optional(),
 });
 
 export type Level = z.infer<typeof LevelSchema>;

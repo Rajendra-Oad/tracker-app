@@ -1,5 +1,6 @@
 export type {
   BodyPartDefinition,
+  Equipment,
   Exercise,
   ExerciseProgressionStep,
   ExerciseVariantInfo,

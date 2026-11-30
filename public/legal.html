@@ -1,210 +1,552 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#000000">
-<meta name="description" content="How HTF stores local training and profile data, and the terms for using the tracker.">
-<title>HTF | Privacy &amp; Terms</title>
-<style>
-  :root {
-    color-scheme: dark;
-    --page: #000000;
-    --surface: #171717;
-    --surface-raised: #262626;
-    --border: #373737;
-    --text: #f5f5f5;
-    --muted: #a3a3a3;
-    --accent: #f5f5f5;
-    --accent-ink: #0a0a0a;
-  }
-  @media (prefers-color-scheme: light) {
-    :root {
-      color-scheme: light;
-      --page: #ffffff;
-      --surface: #fafafa;
-      --surface-raised: #f5f5f5;
-      --border: #d4d4d4;
-      --text: #171717;
-      --muted: #737373;
-      --accent: #171717;
-      --accent-ink: #ffffff;
-    }
-  }
-  * { box-sizing: border-box; }
-  body {
-    margin: 0;
-    min-height: 100vh;
-    background: var(--page);
-    color: var(--text);
-    font-family: "Geist", "Inter", "Segoe UI", Arial, sans-serif;
-    line-height: 1.55;
-  }
-  .legal-page {
-    max-width: 44rem;
-    margin: 0 auto;
-    padding: 24px 16px 56px;
-  }
-  .legal-header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    margin-bottom: 24px;
-  }
-  .legal-brand {
-    color: var(--text);
-    font-size: 1.5rem;
-    font-weight: 900;
-    letter-spacing: -0.08em;
-    text-decoration: none;
-  }
-  .legal-header a:last-child, .legal-footer a {
-    display: inline-flex;
-    align-items: center;
-    min-height: 38px;
-    padding: 0 14px;
-    border-radius: 999px;
-    background: var(--surface-raised);
-    border: 1px solid var(--border);
-    color: var(--text);
-    font-size: 0.82rem;
-    font-weight: 700;
-    text-decoration: none;
-  }
-  h1, h2 {
-    font-family: "Plus Jakarta Sans", "Geist", "Segoe UI", sans-serif;
-    letter-spacing: -0.03em;
-  }
-  h1 { margin: 0 0 10px; font-size: 1.9rem; line-height: 1.1; }
-  h2 { margin: 0 0 10px; font-size: 1.1rem; }
-  p { margin: 0 0 12px; color: var(--muted); font-size: 0.92rem; }
-  .legal-lede { color: var(--text); font-size: 1rem; margin-bottom: 20px; }
-  .legal-summary, .legal-section {
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: 18px;
-    padding: 16px;
-    margin-bottom: 14px;
-  }
-  .legal-summary strong { display: block; margin-bottom: 8px; font-size: 0.92rem; }
-  .legal-nav {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    margin-bottom: 18px;
-  }
-  .legal-nav a {
-    padding: 6px 12px;
-    border: 1px solid var(--border);
-    border-radius: 999px;
-    background: var(--surface);
-    color: var(--text);
-    font-size: 0.78rem;
-    font-weight: 700;
-    text-decoration: none;
-  }
-  ul {
-    margin: 0;
-    padding-left: 18px;
-    color: var(--muted);
-    font-size: 0.9rem;
-    display: grid;
-    gap: 8px;
-  }
-  li strong { color: var(--text); }
-  .legal-footer {
-    margin-top: 22px;
-    padding-top: 16px;
-    border-top: 1px solid var(--border);
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-  }
-  .legal-footer p { margin: 0; flex: 1 1 260px; font-size: 0.8rem; }
-</style>
-</head>
-<body>
-<main class="legal-page">
-  <header class="legal-header">
-    <a class="legal-brand" href="/" aria-label="HTF home">HTF</a>
-    <a href="/">Back to tracker</a>
-  </header>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#000000" />
+    <meta
+      name="description"
+      content="How HTF stores local training and profile data, and the terms for using the tracker."
+    />
+    <title>HTF | Privacy &amp; Terms</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --page: #000000;
+        --surface: #171717;
+        --surface-raised: #262626;
+        --border: #373737;
+        --text: #f5f5f5;
+        --body-text: #e5e5e5;
+        --muted: #b8b8b8;
+        --accent: #f5f5f5;
+        --accent-ink: #0a0a0a;
+      }
+      @media (prefers-color-scheme: light) {
+        :root {
+          color-scheme: light;
+          --page: #ffffff;
+          --surface: #fafafa;
+          --surface-raised: #f0f0f0;
+          --border: #d4d4d4;
+          --text: #111111;
+          --body-text: #262626;
+          --muted: #404040;
+          --accent: #111111;
+          --accent-ink: #ffffff;
+        }
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html {
+        scroll-behavior: smooth;
+      }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        background: var(--page);
+        color: var(--text);
+        font-family: "Geist", "Inter", "Segoe UI", Arial, sans-serif;
+        line-height: 1.55;
+      }
+      .legal-page {
+        max-width: 44rem;
+        margin: 0 auto;
+        padding: 20px 16px 56px;
+      }
+      .legal-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        margin-bottom: 20px;
+      }
+      .legal-back {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 40px;
+        height: 40px;
+        border-radius: 50%;
+        border: 1px solid var(--border);
+        background: var(--surface);
+        color: var(--text);
+        text-decoration: none;
+        transition:
+          background-color 150ms ease,
+          border-color 150ms ease;
+      }
+      .legal-back:hover {
+        background: var(--surface-raised);
+      }
+      .legal-back:focus-visible,
+      .legal-nav a:focus-visible,
+      .legal-section summary:focus-visible,
+      .legal-section a:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
+      }
+      .legal-brand {
+        color: var(--text);
+        font-size: 1.45rem;
+        font-weight: 900;
+        letter-spacing: -0.08em;
+        text-decoration: none;
+      }
+      h1,
+      h2 {
+        font-family: "Plus Jakarta Sans", "Geist", "Segoe UI", sans-serif;
+        letter-spacing: -0.03em;
+      }
+      h1 {
+        margin: 0 0 10px;
+        font-size: 1.9rem;
+        line-height: 1.1;
+      }
+      h2 {
+        margin: 0;
+        font-size: 1.05rem;
+      }
+      p {
+        margin: 0 0 12px;
+        color: var(--body-text);
+        font-size: 0.94rem;
+      }
+      p:last-child {
+        margin-bottom: 0;
+      }
+      .legal-lede {
+        color: var(--text);
+        font-size: 1rem;
+        margin-bottom: 20px;
+      }
+      .legal-summary {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 18px;
+        padding: 16px;
+        margin-bottom: 14px;
+      }
+      .legal-summary strong {
+        display: block;
+        margin-bottom: 8px;
+        font-size: 0.94rem;
+        color: var(--text);
+      }
+      .legal-nav {
+        position: sticky;
+        top: 0;
+        z-index: 10;
+        display: flex;
+        flex-wrap: nowrap;
+        gap: 8px;
+        overflow-x: auto;
+        scrollbar-width: none;
+        padding: 10px 0 12px;
+        margin: 0 0 14px;
+        background: var(--page);
+        border-bottom: 1px solid transparent;
+      }
+      .legal-nav::-webkit-scrollbar {
+        display: none;
+      }
+      .legal-nav.is-stuck {
+        border-bottom-color: var(--border);
+      }
+      .legal-nav a {
+        flex: 0 0 auto;
+        padding: 6px 12px;
+        border: 1px solid var(--border);
+        border-radius: 999px;
+        background: var(--surface);
+        color: var(--text);
+        font-size: 0.78rem;
+        font-weight: 700;
+        text-decoration: none;
+        white-space: nowrap;
+        transition:
+          background-color 150ms ease,
+          color 150ms ease,
+          border-color 150ms ease;
+      }
+      .legal-nav a.is-active {
+        background: var(--accent);
+        color: var(--accent-ink);
+        border-color: var(--accent);
+      }
+      .legal-section {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 18px;
+        margin-bottom: 12px;
+        scroll-margin-top: 64px;
+        overflow: hidden;
+      }
+      .legal-section summary {
+        list-style: none;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 15px 16px;
+        cursor: pointer;
+        user-select: none;
+        color: var(--text);
+      }
+      .legal-section summary::-webkit-details-marker {
+        display: none;
+      }
+      .legal-section-chevron {
+        flex: 0 0 auto;
+        width: 18px;
+        height: 18px;
+        color: var(--muted);
+        transition: transform 180ms ease;
+      }
+      .legal-section[open] .legal-section-chevron {
+        transform: rotate(180deg);
+      }
+      .legal-section-body {
+        padding: 0 16px 16px;
+      }
+      .legal-section a {
+        color: var(--text);
+        font-weight: 600;
+        text-decoration: underline;
+        text-underline-offset: 2px;
+      }
+      ul {
+        margin: 0;
+        padding-left: 18px;
+        color: var(--body-text);
+        font-size: 0.92rem;
+        display: grid;
+        gap: 8px;
+      }
+      li strong {
+        color: var(--text);
+      }
+      .legal-footer {
+        margin-top: 22px;
+        padding-top: 16px;
+        border-top: 1px solid var(--border);
+      }
+      .legal-footer p {
+        margin: 0;
+        color: var(--muted);
+        font-size: 0.8rem;
+      }
+    </style>
+  </head>
+  <body>
+    <main class="legal-page">
+      <header class="legal-header">
+        <a class="legal-back" href="/" aria-label="Back to tracker">
+          <svg
+            width="20"
+            height="20"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="m15 18-6-6 6-6" />
+          </svg>
+        </a>
+        <a class="legal-brand" href="/" aria-label="HTF home">HTF</a>
+      </header>
 
-  <h1>Privacy &amp; terms</h1>
-  <p class="legal-lede">HTF is a browser-local workout tracker. It does not create accounts, collect contact details, or send your profile or workout data to an application server.</p>
+      <h1>Privacy &amp; terms</h1>
+      <p class="legal-lede">
+        HTF is a browser-local workout tracker. It does not create accounts, collect contact
+        details, or send your profile or workout data to an application server.
+      </p>
 
-  <aside class="legal-summary" aria-label="Key information">
-    <strong>Before you start</strong>
-    <ul>
-      <li>Your profile, routine, and progress are saved only in this browser on this device.</li>
-      <li>HTF does not ask for or store email addresses, phone numbers, or passwords.</li>
-      <li>Clearing browser site data or switching browsers or devices may remove or hide your saved information.</li>
-      <li>Exercise guidance is general information, not medical advice.</li>
-    </ul>
-  </aside>
+      <aside class="legal-summary" aria-label="Key information">
+        <strong>Before you start</strong>
+        <ul>
+          <li>
+            Your profile, routine, and progress are saved only in this browser on this device.
+          </li>
+          <li>HTF does not ask for or store email addresses, phone numbers, or passwords.</li>
+          <li>
+            Clearing browser site data or switching browsers or devices may remove or hide your
+            saved information.
+          </li>
+          <li>Exercise guidance is general information, not medical advice.</li>
+        </ul>
+      </aside>
 
-  <nav class="legal-nav" aria-label="On this page">
-    <a href="#data">Data collected</a>
-    <a href="#storage">Storage and controls</a>
-    <a href="#services">External services</a>
-    <a href="#terms">Terms</a>
-    <a href="#contact">Operator &amp; contact</a>
-  </nav>
+      <nav class="legal-nav" aria-label="On this page">
+        <a href="#data" class="is-active" aria-current="true">Data collected</a>
+        <a href="#storage">Storage and controls</a>
+        <a href="#services">External services</a>
+        <a href="#terms">Terms</a>
+        <a href="#contact">Operator &amp; contact</a>
+      </nav>
 
-  <section class="legal-section" id="data">
-    <h2>Data collected</h2>
-    <p>HTF stores only the training information you enter locally so it can personalize and display your workout plan and progress:</p>
-    <ul>
-      <li><strong>Profile details:</strong> display name, gender selection, age, height, current and goal weight, preferred measurement units (cm or ft/in, kg or lbs), weekly workout frequency, fitness focus, and selected exercise level.</li>
-      <li><strong>Appearance and routine:</strong> theme preference (System, Light, or Dark) and your customized exercise list.</li>
-      <li><strong>Training data:</strong> active session sets and reps/hold times, completed workout timestamps, durations, exercise IDs, muscles worked, weekly streaks, and progression readiness.</li>
-    </ul>
-  </section>
+      <details class="legal-section" id="data">
+        <summary>
+          <h2>Data collected</h2>
+          <svg
+            class="legal-section-chevron"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="m6 9 6 6 6-6" />
+          </svg>
+        </summary>
+        <div class="legal-section-body">
+          <p>
+            HTF stores only the training information you enter locally so it can personalize and
+            display your workout plan and progress:
+          </p>
+          <ul>
+            <li>
+              <strong>Profile details:</strong> display name, gender selection, age, height, current
+              and goal weight, preferred measurement units (cm or ft/in, kg or lbs), weekly workout
+              frequency, fitness focus, and selected exercise level.
+            </li>
+            <li>
+              <strong>Appearance and routine:</strong> theme preference (System, Light, or Dark) and
+              your customized exercise list.
+            </li>
+            <li>
+              <strong>Training data:</strong> active session sets and reps/hold times, completed
+              workout timestamps, durations, exercise IDs, muscles worked, weekly streaks, and
+              progression readiness.
+            </li>
+          </ul>
+        </div>
+      </details>
 
-  <section class="legal-section" id="storage">
-    <h2>Storage and controls</h2>
-    <ul>
-      <li>Profile and workout data are saved automatically in this browser's <code>localStorage</code> (<code>bw-tracker-v2</code>) whenever you update your profile, plan, or workouts.</li>
-      <li>Offline app files and visited 3D exercise models (<code>/models/push-up.glb</code>) are cached locally in this browser by the app&apos;s Workbox service worker so the tracker works offline.</li>
-      <li>Data is not synchronized to a server or another browser/device. Anyone who can access this browser profile may be able to view it.</li>
-      <li>Private browsing, storage quotas, or clearing site data can remove or prevent saving information.</li>
-      <li>Use <strong>Export data</strong> in the Profile menu to download a local JSON backup of your profile, workout history, and settings, or <strong>Import data</strong> to restore a backup file into this browser. Backup files remain on your device unless you choose to move or share them.</li>
-      <li>Use <strong>Log out</strong> in the Profile menu to permanently delete your saved profile, workouts, and progress from the current browser.</li>
-    </ul>
-  </section>
+      <details class="legal-section" id="storage">
+        <summary>
+          <h2>Storage and controls</h2>
+          <svg
+            class="legal-section-chevron"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="m6 9 6 6 6-6" />
+          </svg>
+        </summary>
+        <div class="legal-section-body">
+          <ul>
+            <li>
+              Profile and workout data are saved automatically in this browser's
+              <code>localStorage</code> (<code>bw-tracker-v2</code>) whenever you update your
+              profile, plan, or workouts.
+            </li>
+            <li>
+              Offline app files and visited 3D exercise models (<code>/models/push-up.glb</code>)
+              are cached locally in this browser by the app&apos;s Workbox service worker so the
+              tracker works offline.
+            </li>
+            <li>
+              Data is not synchronized to a server or another browser/device. Anyone who can access
+              this browser profile may be able to view it.
+            </li>
+            <li>
+              Private browsing, storage quotas, or clearing site data can remove or prevent saving
+              information.
+            </li>
+            <li>
+              Use <strong>Export data</strong> in the Profile menu to download a local JSON backup
+              of your profile, workout history, and settings, or <strong>Import data</strong> to
+              restore a backup file into this browser. Backup files remain on your device unless you
+              choose to move or share them.
+            </li>
+            <li>
+              Use <strong>Log out</strong> in the Profile menu to permanently delete your saved
+              profile, workouts, and progress from the current browser.
+            </li>
+          </ul>
+        </div>
+      </details>
 
-  <section class="legal-section" id="services">
-    <h2>External services</h2>
-    <p>Progression suggestions (such as suggesting the next exercise level when you hit target reps) are computed locally in your browser without external AI services.</p>
-    <p>Opening an exercise player loads the bundled Three.js assets and local <code>/models/push-up.glb</code> file from this app. These requests do not include your profile or workout history.</p>
-    <p>The static hosting provider may receive ordinary technical request metadata when your browser fetches app files. Fonts are self-hosted inside the app bundle, and HTF does not send profile or training details in network requests.</p>
-  </section>
+      <details class="legal-section" id="services">
+        <summary>
+          <h2>External services</h2>
+          <svg
+            class="legal-section-chevron"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="m6 9 6 6 6-6" />
+          </svg>
+        </summary>
+        <div class="legal-section-body">
+          <p>
+            Progression suggestions (such as suggesting the next exercise level when you hit target
+            reps) are computed locally in your browser without external AI services.
+          </p>
+          <p>
+            Opening an exercise player loads the bundled Three.js assets and local
+            <code>/models/push-up.glb</code> file from this app. These requests do not include your
+            profile or workout history.
+          </p>
+          <p>
+            The static hosting provider may receive ordinary technical request metadata when your
+            browser fetches app files. Fonts are self-hosted inside the app bundle, and HTF does not
+            send profile or training details in network requests.
+          </p>
+        </div>
+      </details>
 
-  <section class="legal-section" id="terms">
-    <h2>Terms</h2>
-    <ul>
-      <li>Use HTF as a personal workout and progress tracker. The site host may maintain, change, or stop making the app available.</li>
-      <li>Training suggestions, muscle focus estimates, and progress metrics are informational only, not medical diagnosis, treatment, or individualized professional advice.</li>
-      <li>Choose exercises appropriate for your ability. Stop if an exercise causes pain and consult a qualified health professional when needed, especially if you have an injury or health condition.</li>
-    </ul>
-  </section>
+      <details class="legal-section" id="terms">
+        <summary>
+          <h2>Terms</h2>
+          <svg
+            class="legal-section-chevron"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="m6 9 6 6 6-6" />
+          </svg>
+        </summary>
+        <div class="legal-section-body">
+          <ul>
+            <li>
+              Use HTF as a personal workout and progress tracker. The site host may maintain,
+              change, or stop making the app available.
+            </li>
+            <li>
+              Training suggestions, muscle focus estimates, and progress metrics are informational
+              only, not medical diagnosis, treatment, or individualized professional advice.
+            </li>
+            <li>
+              Choose exercises appropriate for your ability. Stop if an exercise causes pain and
+              consult a qualified health professional when needed, especially if you have an injury
+              or health condition.
+            </li>
+          </ul>
+        </div>
+      </details>
 
-  <section class="legal-section" id="contact">
-    <h2>Operator &amp; contact</h2>
-    <ul>
-      <li><strong>Operator:</strong> Rajendra Oad</li>
-      <li><strong>Email:</strong> <a href="mailto:hatman6281@gmail.com">hatman6281@gmail.com</a></li>
-      <li><strong>Issue tracker:</strong> <a href="https://github.com/Rajendra-Oad/tracker-app/issues" rel="noopener noreferrer">github.com/Rajendra-Oad/tracker-app/issues</a></li>
-    </ul>
-  </section>
+      <details class="legal-section" id="contact">
+        <summary>
+          <h2>Operator &amp; contact</h2>
+          <svg
+            class="legal-section-chevron"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="m6 9 6 6 6-6" />
+          </svg>
+        </summary>
+        <div class="legal-section-body">
+          <ul>
+            <li><strong>Operator:</strong> Rajendra Oad</li>
+            <li>
+              <strong>Email:</strong> <a href="mailto:hatman6281@gmail.com">hatman6281@gmail.com</a>
+            </li>
+            <li>
+              <strong>Issue tracker:</strong>
+              <a href="https://github.com/Rajendra-Oad/tracker-app/issues" rel="noopener noreferrer"
+                >github.com/Rajendra-Oad/tracker-app/issues</a
+              >
+            </li>
+          </ul>
+        </div>
+      </details>
 
-  <footer class="legal-footer">
-    <p>Questions or issues regarding this app can be sent to Rajendra Oad at <a href="mailto:hatman6281@gmail.com">hatman6281@gmail.com</a>.</p>
-    <a href="/">Return to HTF</a>
-  </footer>
-</main>
-</body>
+      <footer class="legal-footer">
+        <p>HTF &middot; Local-first workout tracker</p>
+      </footer>
+    </main>
+    <script>
+      (function () {
+        const nav = document.querySelector(".legal-nav");
+        const chips = Array.from(document.querySelectorAll(".legal-nav a"));
+        const sections = Array.from(document.querySelectorAll("details.legal-section"));
+        if (!nav || !chips.length || !sections.length) return;
+
+        const setActive = (id) => {
+          chips.forEach((chip) => {
+            const active = chip.getAttribute("href") === "#" + id;
+            chip.classList.toggle("is-active", active);
+            if (active) {
+              chip.setAttribute("aria-current", "true");
+              chip.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "nearest" });
+            } else {
+              chip.removeAttribute("aria-current");
+            }
+          });
+        };
+
+        const openSectionById = (id) => {
+          const target = document.getElementById(id);
+          if (target && target.tagName === "DETAILS") {
+            target.open = true;
+          }
+          if (id) setActive(id);
+        };
+
+        chips.forEach((chip) => {
+          chip.addEventListener("click", () => {
+            const id = (chip.getAttribute("href") || "").slice(1);
+            openSectionById(id);
+          });
+        });
+
+        sections.forEach((section) => {
+          section.addEventListener("toggle", () => {
+            if (section.open) setActive(section.id);
+          });
+        });
+
+        if (window.location.hash) {
+          openSectionById(window.location.hash.slice(1));
+        }
+
+        window.addEventListener("hashchange", () => {
+          if (window.location.hash) openSectionById(window.location.hash.slice(1));
+        });
+
+        const updateStickyAndActive = () => {
+          nav.classList.toggle("is-stuck", nav.getBoundingClientRect().top <= 1);
+          const threshold = nav.getBoundingClientRect().bottom + 24;
+          let current = sections[0].id;
+          for (const section of sections) {
+            if (section.getBoundingClientRect().top <= threshold) {
+              current = section.id;
+            }
+          }
+          setActive(current);
+        };
+
+        window.addEventListener("scroll", updateStickyAndActive, { passive: true });
+      })();
+    </script>
+  </body>
 </html>

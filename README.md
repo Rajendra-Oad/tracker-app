@@ -202,7 +202,7 @@ Planned improvements not yet implemented in the repository:
 - [x] **End-to-end tests:** Automated Playwright mobile E2E coverage (`e2e/`) alongside Vitest unit tests.
 - [x] **Body-weight log:** Track historical body-weight entries and trends over time alongside workout progress.
 - [ ] **Additional 3D exercise models:** Add `.glb` animations to `public/models/` for exercises beyond Push-ups.
-- [ ] **Expanded plan generator:** Support richer multi-week periodization and equipment-filtered routine generation.
+- [x] **Expanded plan generator:** Support richer multi-week periodization and equipment-filtered routine generation.
 
 ---
 

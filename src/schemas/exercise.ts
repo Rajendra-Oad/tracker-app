@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 export const MuscleCategorySchema = z.enum(["primary", "secondary", "stabilizing"]);
+export const EquipmentSchema = z.enum(["bodyweight", "pull-up-bar", "weights", "machine"]);
 
 export const MuscleActivationSchema = z.object({
   name: z.string(),
@@ -12,6 +13,7 @@ export const ExerciseSchema = z.object({
   id: z.string(),
   name: z.string(),
   category: z.string(),
+  equipment: EquipmentSchema.optional(),
   variation: z.string(),
   target: z.string(),
   description: z.string(),
@@ -56,6 +58,7 @@ export const BodyPartDefinitionSchema = z.object({
 });
 
 export type MuscleCategory = z.infer<typeof MuscleCategorySchema>;
+export type Equipment = z.infer<typeof EquipmentSchema>;
 export type MuscleActivation = z.infer<typeof MuscleActivationSchema>;
 export type Exercise = z.infer<typeof ExerciseSchema>;
 export type ExerciseProgressionStep = z.infer<typeof ExerciseProgressionStepSchema>;

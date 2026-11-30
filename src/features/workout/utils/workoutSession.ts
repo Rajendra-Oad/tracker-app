@@ -1,9 +1,80 @@
-import { EXERCISES, getExerciseVariant } from "../../../data/training";
+import { ALL_EQUIPMENT, EXERCISES, getExerciseVariant } from "../../../data/training";
 import { getMuscleTone, isTimedExercise } from "../../dashboard/utils/dashboardUtils";
-import type { AppState, Exercise, Objective, PlanOverride, ResolvedExercise } from "../../../types";
+import type {
+  AppState,
+  Equipment,
+  Exercise,
+  Objective,
+  PlanOverride,
+  ResolvedExercise,
+} from "../../../types";
 
 export const MAX_SET_GAP_MS = 10 * 60 * 1000;
 export const STALE_WORKOUT_MS = 6 * 60 * 60 * 1000;
+
+export interface PeriodizationPhase {
+  cycleWeek: 1 | 2 | 3 | 4;
+  name: "Base" | "Build" | "Peak" | "Deload";
+  description: string;
+  setsDelta: number;
+  repsDelta: number;
+  restDeltaSeconds: number;
+}
+
+const PERIODIZATION_PHASES: PeriodizationPhase[] = [
+  {
+    cycleWeek: 1,
+    name: "Base",
+    description: "Establish clean form and baseline volume.",
+    setsDelta: 0,
+    repsDelta: 0,
+    restDeltaSeconds: 0,
+  },
+  {
+    cycleWeek: 2,
+    name: "Build",
+    description: "Add 1 rep per set to build work capacity.",
+    setsDelta: 0,
+    repsDelta: 1,
+    restDeltaSeconds: 0,
+  },
+  {
+    cycleWeek: 3,
+    name: "Peak",
+    description: "Peak week with an extra set and higher rep target.",
+    setsDelta: 1,
+    repsDelta: 2,
+    restDeltaSeconds: 15,
+  },
+  {
+    cycleWeek: 4,
+    name: "Deload",
+    description: "Active recovery with reduced sets to shed fatigue.",
+    setsDelta: -1,
+    repsDelta: -1,
+    restDeltaSeconds: -15,
+  },
+];
+
+export function getPeriodizationPhase(weekNumber: number = 1): PeriodizationPhase {
+  const safeWeek = Math.max(1, Math.floor(Number(weekNumber) || 1));
+  return PERIODIZATION_PHASES[(safeWeek - 1) % PERIODIZATION_PHASES.length];
+}
+
+function adjustTargetForPhase(target: string, phase: PeriodizationPhase): string {
+  if (!phase.repsDelta) return target;
+  if (isTimedExercise({ target })) {
+    const match = target.match(/\d+/);
+    if (!match) return target;
+    const baseSec = Number(match[0]);
+    const nextSec = Math.max(10, baseSec + phase.repsDelta * 5);
+    return target.replace(match[0], String(nextSec));
+  }
+  return target.replace(/\d+/g, (numStr) => {
+    const next = Math.max(3, Number(numStr) + phase.repsDelta);
+    return String(next);
+  });
+}
 
 export function computeActiveDurationMs(
   workoutState: Pick<AppState, "activeDurationMs" | "lastSetAt" | "start"> | null | undefined,
@@ -27,16 +98,23 @@ export function applyPlanOverride(
   exercise: Exercise | null | undefined,
   overrides?: Record<string, PlanOverride>,
   levels?: Record<string, number>,
+  weekNumber: number = 1,
 ): ResolvedExercise | null | undefined {
   if (!exercise) return exercise;
   const override = overrides?.[exercise.id];
   const variant = getExerciseVariant(exercise, levels?.[exercise.id]);
+  const phase = getPeriodizationPhase(weekNumber);
   const timed = isTimedExercise({ target: variant.target || exercise.target });
-  const setsCount = override?.sets || 3;
-  const restSeconds = override?.rest || 90;
-  const target = override?.reps
-    ? (timed ? `${override.reps} sec` : String(override.reps))
+  const baseSets = override?.sets || 3;
+  const baseRest = override?.rest || 90;
+  const setsCount = Math.min(6, Math.max(1, baseSets + phase.setsDelta));
+  const restSeconds = Math.min(300, Math.max(30, baseRest + phase.restDeltaSeconds));
+  const baseTarget = override?.reps
+    ? timed
+      ? `${override.reps} sec`
+      : String(override.reps)
     : variant.target;
+  const target = override?.reps ? baseTarget : adjustTargetForPhase(baseTarget, phase);
   return { ...exercise, variation: variant.variation, target, setsCount, restSeconds, variant };
 }
 
@@ -71,25 +149,72 @@ const SESSION_SPLITS: Record<number, string[][]> = {
   ],
 };
 
+export function normalizeEquipmentSelection(equipment?: Equipment[] | null): Set<Equipment> {
+  const allowed = new Set<Equipment>(["bodyweight"]);
+  const source = Array.isArray(equipment) && equipment.length ? equipment : ALL_EQUIPMENT;
+  for (const item of source) allowed.add(item);
+  return allowed;
+}
+
+export function isExerciseAvailableForEquipment(
+  exercise: Pick<Exercise, "equipment"> | null | undefined,
+  equipment?: Equipment[] | null,
+): boolean {
+  const allowed = normalizeEquipmentSelection(equipment);
+  return allowed.has(exercise?.equipment || "bodyweight");
+}
+
 export function buildPersonalizedSessionPlans({
   frequency = 3,
   objective = "muscle",
-}: { frequency?: number; objective?: Objective | string } = {}): {
+  equipment,
+}: { frequency?: number; objective?: Objective | string; equipment?: Equipment[] } = {}): {
   planIds: string[];
   sessionPlans: Record<number, string[]>;
   planOverrides: Record<string, PlanOverride>;
 } {
   const count = Math.min(6, Math.max(3, Number(frequency) || 3));
   const baseSplits = SESSION_SPLITS[count] || SESSION_SPLITS[3];
+  const allowedPool = EXERCISES.filter((exercise) =>
+    isExerciseAvailableForEquipment(exercise, equipment),
+  );
+  const allowedIds = new Set(allowedPool.map((exercise) => exercise.id));
   const sessionPlans: Record<number, string[]> = {};
 
   baseSplits.forEach((ids, index) => {
-    const filtered = ids.filter((id) => VALID_IDS.has(id));
-    if (objective === "fat-loss" && !filtered.includes("plank") && index % 2 === 0) {
+    const filtered: string[] = [];
+    for (const id of ids) {
+      if (!VALID_IDS.has(id)) continue;
+      if (allowedIds.has(id)) {
+        if (!filtered.includes(id)) filtered.push(id);
+      } else {
+        const original = EXERCISES.find((item) => item.id === id);
+        const replacement = findSmartSwapExercise(original, filtered, equipment);
+        if (replacement && !filtered.includes(replacement.id)) {
+          filtered.push(replacement.id);
+        }
+      }
+    }
+    if (
+      objective === "fat-loss" &&
+      allowedIds.has("plank") &&
+      !filtered.includes("plank") &&
+      index % 2 === 0
+    ) {
       filtered.push("plank");
-    } else if (objective === "strength" && index === 0 && !filtered.includes("pull-ups")) {
+    } else if (
+      objective === "strength" &&
+      index === 0 &&
+      allowedIds.has("pull-ups") &&
+      !filtered.includes("pull-ups")
+    ) {
       filtered.push("pull-ups");
-    } else if (objective === "fitness" && !filtered.includes("russian-twists") && index % 2 === 1) {
+    } else if (
+      objective === "fitness" &&
+      allowedIds.has("russian-twists") &&
+      !filtered.includes("russian-twists") &&
+      index % 2 === 1
+    ) {
       filtered.push("russian-twists");
     }
     sessionPlans[index] = [...new Set(filtered)];
@@ -97,10 +222,19 @@ export function buildPersonalizedSessionPlans({
 
   const defaultOverrides: Record<string, PlanOverride> = {};
   const defaultSets = objective === "strength" ? 4 : 3;
-  const defaultRest = objective === "strength" ? 120 : objective === "fat-loss" ? 60 : objective === "fitness" ? 75 : 90;
-  Object.values(sessionPlans).flat().forEach((id) => {
-    defaultOverrides[id] = { sets: defaultSets, rest: defaultRest };
-  });
+  const defaultRest =
+    objective === "strength"
+      ? 120
+      : objective === "fat-loss"
+        ? 60
+        : objective === "fitness"
+          ? 75
+          : 90;
+  Object.values(sessionPlans)
+    .flat()
+    .forEach((id) => {
+      defaultOverrides[id] = { sets: defaultSets, rest: defaultRest };
+    });
 
   return {
     planIds: sessionPlans[0] || [],
@@ -109,7 +243,10 @@ export function buildPersonalizedSessionPlans({
   };
 }
 
-export function getSessionPlanIds(sourceState: Partial<AppState> | null | undefined, sessionIndex: number): string[] {
+export function getSessionPlanIds(
+  sourceState: Partial<AppState> | null | undefined,
+  sessionIndex: number,
+): string[] {
   const perSession = sourceState?.sessionPlans?.[sessionIndex];
   if (Array.isArray(perSession)) return perSession;
   if (sessionIndex === 0 && Array.isArray(sourceState?.planIds)) return sourceState.planIds;
@@ -123,21 +260,33 @@ export function buildExercisesForIds(
   ids: string[],
   overrides?: Record<string, PlanOverride>,
   levels?: Record<string, number>,
+  weekNumber: number = 1,
 ): ResolvedExercise[] {
   return ids
     .map((id) => EXERCISES.find((exercise) => exercise.id === id))
     .filter((exercise): exercise is Exercise => Boolean(exercise))
-    .map((exercise) => applyPlanOverride(exercise, overrides, levels))
+    .map((exercise) => applyPlanOverride(exercise, overrides, levels, weekNumber))
     .filter((exercise): exercise is ResolvedExercise => Boolean(exercise));
 }
 
-export function findSmartSwapExercise(currentExercise: Exercise | null | undefined, existingIds: string[] = []): Exercise | null {
+export function findSmartSwapExercise(
+  currentExercise: Exercise | null | undefined,
+  existingIds: string[] = [],
+  equipment?: Equipment[],
+): Exercise | null {
   const used = new Set(existingIds);
-  const candidates = EXERCISES.filter((item) => !used.has(item.id));
+  const equipmentFiltered = EXERCISES.filter(
+    (item) => !used.has(item.id) && isExerciseAvailableForEquipment(item, equipment),
+  );
+  const candidates = equipmentFiltered.length
+    ? equipmentFiltered
+    : EXERCISES.filter((item) => !used.has(item.id));
   if (!candidates.length) return null;
   if (!currentExercise) return candidates[0];
 
-  const sourceTones = new Set((currentExercise.muscles || []).map((m) => getMuscleTone(m)).filter((t) => t !== "neutral"));
+  const sourceTones = new Set(
+    (currentExercise.muscles || []).map((m) => getMuscleTone(m)).filter((t) => t !== "neutral"),
+  );
   const primaryTone = getMuscleTone(currentExercise.muscles?.[0] || "");
   let best = candidates[0];
   let bestScore = -1;
