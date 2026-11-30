@@ -72,6 +72,9 @@ export default defineConfig(({ command, mode }) => ({
   server: {
     port: 3000,
     host: true,
-    https: true,
+    https: command === "serve" && mode !== "test" ? {} : undefined,
+  },
+  test: {
+    exclude: ["node_modules/**", "dist/**", "e2e/**"],
   },
 }));
