@@ -163,26 +163,31 @@ export function buildAnatomyFrame(geometry, boneNames) {
     ? headPos.clone().sub(lowerPos).normalize()
     : new THREE.Vector3(0, 1, 0);
 
-  const toePos = getAvgBonePos(boneTotals, /toebase/);
-  const footPos = getAvgBonePos(boneTotals, /foot/) || getAvgBonePos(boneTotals, /leg/);
-  let frontAxis = new THREE.Vector3(0, 0, 1);
-  if (toePos && footPos) {
-    const rawFront = toePos.clone().sub(footPos);
-    rawFront.addScaledVector(upAxis, -rawFront.dot(upAxis));
-    if (rawFront.lengthSq() > 1e-6) {
-      frontAxis = rawFront.normalize();
-    }
-  }
-
-  const leftArmPos = getAvgBonePos(boneTotals, /left.*arm|left.*upleg/);
-  const rightArmPos = getAvgBonePos(boneTotals, /right.*arm|right.*upleg/);
-  let leftAxis = new THREE.Vector3().crossVectors(upAxis, frontAxis).normalize();
+  const leftArmPos = getAvgBonePos(boneTotals, /left.*shoulder|left.*upleg|left.*arm/);
+  const rightArmPos = getAvgBonePos(boneTotals, /right.*shoulder|right.*upleg|right.*arm/);
+  let leftAxis = new THREE.Vector3(1, 0, 0);
   if (leftArmPos && rightArmPos) {
     const rawLeft = leftArmPos.clone().sub(rightArmPos);
     rawLeft.addScaledVector(upAxis, -rawLeft.dot(upAxis));
-    rawLeft.addScaledVector(frontAxis, -rawLeft.dot(frontAxis));
     if (rawLeft.lengthSq() > 1e-6) {
       leftAxis = rawLeft.normalize();
+    }
+  }
+
+  // Derive frontAxis orthogonal to leftAxis & upAxis so toe-out in bind pose never skews torso symmetry.
+  let frontAxis = new THREE.Vector3().crossVectors(leftAxis, upAxis);
+  if (frontAxis.lengthSq() > 1e-6) {
+    frontAxis.normalize();
+  } else {
+    frontAxis.set(0, 0, 1);
+  }
+  const toePos = getAvgBonePos(boneTotals, /toebase/);
+  const footPos = getAvgBonePos(boneTotals, /foot/) || getAvgBonePos(boneTotals, /leg/);
+  if (toePos && footPos) {
+    const rawFront = toePos.clone().sub(footPos);
+    rawFront.addScaledVector(upAxis, -rawFront.dot(upAxis));
+    if (rawFront.lengthSq() > 1e-6 && frontAxis.dot(rawFront) < 0) {
+      frontAxis.negate();
     }
   }
 
@@ -200,7 +205,8 @@ export function buildAnatomyFrame(geometry, boneNames) {
   const torsoCenter = (spine1Center || spine2Center || hipsCenter || new THREE.Vector3()).clone();
   let torsoMinUp = Infinity;
   let torsoMaxUp = -Infinity;
-  let torsoMaxLat = 0.18;
+  let torsoMinLat = Infinity;
+  let torsoMaxLat = -Infinity;
   const rel = new THREE.Vector3();
 
   for (let v = 0; v < vertexCount; v += 1) {
@@ -208,14 +214,23 @@ export function buildAnatomyFrame(geometry, boneNames) {
     if (!/(hips|spine)/.test(bName)) continue;
     rel.set(posAttr.getX(v), posAttr.getY(v), posAttr.getZ(v)).sub(torsoCenter);
     const u = rel.dot(upAxis);
-    const lat = Math.abs(rel.dot(leftAxis));
+    const lat = rel.dot(leftAxis);
     if (u < torsoMinUp) torsoMinUp = u;
     if (u > torsoMaxUp) torsoMaxUp = u;
-    if (/(spine1|spine2)/.test(bName) && lat > torsoMaxLat) torsoMaxLat = lat;
+    if (/(spine1|spine2)/.test(bName)) {
+      if (lat < torsoMinLat) torsoMinLat = lat;
+      if (lat > torsoMaxLat) torsoMaxLat = lat;
+    }
   }
   if (!Number.isFinite(torsoMinUp) || torsoMaxUp <= torsoMinUp) {
     torsoMinUp = -0.38;
     torsoMaxUp = 0.30;
+  }
+  let torsoHalfWidth = 0.18;
+  if (Number.isFinite(torsoMinLat) && Number.isFinite(torsoMaxLat) && torsoMaxLat > torsoMinLat) {
+    const latMidOffset = (torsoMinLat + torsoMaxLat) * 0.5;
+    torsoCenter.addScaledVector(leftAxis, latMidOffset);
+    torsoHalfWidth = Math.max((torsoMaxLat - torsoMinLat) * 0.5, 0.05);
   }
 
   // Longitudinal arm bounds from proximal shoulder to distal elbow.
@@ -258,7 +273,7 @@ export function buildAnatomyFrame(geometry, boneNames) {
       center: torsoCenter,
       minUp: torsoMinUp,
       maxUp: torsoMaxUp,
-      halfWidth: torsoMaxLat,
+      halfWidth: torsoHalfWidth,
     },
     armBounds,
   };
@@ -300,11 +315,12 @@ export function computeVertexRegionWeights(
   );
   const torsoLat = Math.abs(_torsoRel.dot(leftAxis)) / Math.max(torso.halfWidth, 0.05);
 
-  // Chest: smooth pectoral band across the upper torso (`torsoU` ~ 0.62..0.95).
+  // Chest: smooth pectoral band across the upper torso (`torsoU` ~ 0.62..0.95) with subtle sternum separation.
   const pecLowEdge = 0.64 - 0.04 * smoothstep(0.15, 0.75, torsoLat);
   const chestBand = smoothstep(pecLowEdge - 0.09, pecLowEdge + 0.07, torsoU) *
     (1 - smoothstep(0.88, 0.99, torsoU));
-  const chestWidthMask = 1 - smoothstep(0.72, 1.05, torsoLat);
+  const sternumFade = 0.68 + 0.32 * smoothstep(0.0, 0.12, torsoLat);
+  const chestWidthMask = (1 - smoothstep(0.72, 1.05, torsoLat)) * sternumFade;
 
   // Core: athletic V-shape tapering smoothly downward from upper ribs (`torsoU ~ 0.68`) to pelvis (`torsoU ~ 0.08`).
   const coreVertBand = smoothstep(0.08, 0.24, torsoU) * (1 - smoothstep(0.58, 0.74, torsoU));
@@ -337,9 +353,13 @@ export function computeVertexRegionWeights(
         (1 - smoothstep(0.14, 0.36, ratio)) *
         smoothstep(-0.22, 0.32, Math.max(upNormal, outwardDot, frontNormal));
       const midArmEnvelope = smoothstep(0.14, 0.34, ratio) * (1 - smoothstep(0.72, 0.90, ratio));
+      // Triceps wraps both the posterior surface and the lateral head while staying clear of the anterior biceps.
+      const tricepsWrap =
+        Math.max(backGrad, smoothstep(0.08, 0.55, outwardDot) * 0.9) *
+        (1 - smoothstep(0.12, 0.48, frontNormal));
 
       outWeights.shoulders += w * shoulderCapWeight;
-      outWeights.triceps += w * midArmEnvelope * backGrad;
+      outWeights.triceps += w * midArmEnvelope * tricepsWrap;
       outWeights.biceps += w * midArmEnvelope * frontGrad;
       continue;
     }
