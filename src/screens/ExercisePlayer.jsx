@@ -440,34 +440,49 @@ export function ExercisePlayer({
           ) : (
             <div className="mobile-active-stage-col">
               <div className="mobile-player-stage" onClick={() => setDemoPlaying((value) => !value)}>
-                {show3DStage ? (
-                  <ErrorBoundary
-                    resetKey={exercise.id}
-                    fallback={<ExerciseIllustration exercise={exercise} playing={isModelPlaying} media={media} />}
-                  >
-                    <div className="stage">
-                      <Suspense fallback={<div className="stage-loading"><ExerciseIllustration exercise={exercise} playing={isModelPlaying} media={media} loading3D /></div>}>
-                        <ExerciseScene
-                          exercise={exercise.name}
-                          modelUrl={media.modelUrl}
-                          groundContact={Boolean(media.groundContact)}
-                          muscles={exercise.muscles}
-                          theme={theme}
-                          playing={isModelPlaying}
-                          autoRotate={isModelPlaying}
-                          slow={false}
-                          speed={1}
-                          loop
-                          musclesVisible
-                          selectedMuscle={selectedMuscle}
-                          isolationMode={Boolean(selectedMuscle)}
-                          cameraView="front"
-                        />
-                      </Suspense>
+                {has3DModel ? (
+                  <>
+                    <div
+                      className={`mobile-stage-layer ${show3DStage ? "is-active" : "is-inactive"}`}
+                      aria-hidden={!show3DStage}
+                    >
+                      <ErrorBoundary
+                        resetKey={exercise.id}
+                        fallback={<ExerciseIllustration exercise={exercise} playing={isModelPlaying && show3DStage} media={media} />}
+                      >
+                        <div className="stage">
+                          <Suspense fallback={<div className="stage-loading"><ExerciseIllustration exercise={exercise} playing={isModelPlaying && show3DStage} media={media} loading3D /></div>}>
+                            <ExerciseScene
+                              exercise={exercise.name}
+                              modelUrl={media.modelUrl}
+                              groundContact={Boolean(media.groundContact)}
+                              muscles={exercise.muscles}
+                              theme={theme}
+                              playing={isModelPlaying && show3DStage}
+                              autoRotate={isModelPlaying && show3DStage}
+                              slow={false}
+                              speed={1}
+                              loop
+                              musclesVisible
+                              selectedMuscle={selectedMuscle}
+                              isolationMode={Boolean(selectedMuscle)}
+                              cameraView="front"
+                            />
+                          </Suspense>
+                        </div>
+                      </ErrorBoundary>
                     </div>
-                  </ErrorBoundary>
+                    <div
+                      className={`mobile-stage-layer ${!show3DStage ? "is-active" : "is-inactive"}`}
+                      aria-hidden={show3DStage}
+                    >
+                      <ExerciseIllustration exercise={exercise} playing={isModelPlaying && !show3DStage} media={media} />
+                    </div>
+                  </>
                 ) : (
-                  <ExerciseIllustration exercise={exercise} playing={isModelPlaying} media={media} />
+                  <div className="mobile-stage-layer is-active">
+                    <ExerciseIllustration exercise={exercise} playing={isModelPlaying} media={media} />
+                  </div>
                 )}
                 {show3DStage && selectedMuscle && (
                   <button
