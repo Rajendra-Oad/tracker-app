@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from "react";
+import { createPortal } from "react-dom";
 import { Icon } from "../../../components/ui/Icon";
 import { formatWeight, KG_TO_LBS } from "../../dashboard/utils/dashboardUtils";
 import { buildSmoothPath } from "../utils/chartUtils";
@@ -78,7 +79,7 @@ function WeightSheet({
     });
   };
 
-  return (
+  return createPortal(
     <>
       {/* Backdrop */}
       <div className="bw-sheet-backdrop" onClick={onClose} aria-hidden="true" />
@@ -155,7 +156,8 @@ function WeightSheet({
           </button>
         </form>
       </div>
-    </>
+    </>,
+    document.body,
   );
 }
 

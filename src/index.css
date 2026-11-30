@@ -1,4 +1,4 @@
-﻿@import "tailwindcss";
+@import "tailwindcss";
 
 @theme inline {
   --color-page: var(--page);
@@ -5339,7 +5339,7 @@ body {
   position: fixed;
   inset: 0;
   background: rgba(0, 0, 0, 0.55);
-  z-index: 400;
+  z-index: 1000;
   animation: sheetBackdropIn 0.2s ease both;
 }
 
@@ -5347,8 +5347,10 @@ body {
   position: fixed;
   inset-inline: 0;
   bottom: 0;
-  z-index: 401;
+  z-index: 1001;
   max-width: 540px;
+  max-height: 90dvh;
+  overflow-y: auto;
   margin-inline: auto;
   background: var(--surface);
   border-radius: 20px 20px 0 0;
