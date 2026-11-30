@@ -18,7 +18,7 @@ export type {
   ProfileDraft,
   WeightUnit,
 } from "../schemas/profile";
-export type { EffortRating, LogEntry } from "../schemas/log";
+export type { BodyWeightEntry, EffortRating, LogEntry } from "../schemas/log";
 export type {
   AppState,
   AppTab,
@@ -30,7 +30,7 @@ export type {
 } from "../schemas/state";
 
 import type { Exercise, PlanOverride } from "../schemas/exercise";
-import type { EffortRating, LogEntry } from "../schemas/log";
+import type { BodyWeightEntry, EffortRating, LogEntry } from "../schemas/log";
 import type { Level, Profile } from "../schemas/profile";
 import type { AppState, AppTab, MobileView, ThemeMode, WarmupSession } from "../schemas/state";
 
@@ -101,6 +101,8 @@ export type AppAction =
   | { type: "UPDATE_PLAN_OVERRIDE"; exerciseId: string; patch: PlanOverride }
   | { type: "UPGRADE_TRACK"; nextTrack: Level }
   | { type: "DELETE_LOG_ENTRY"; targetEntry: Pick<LogEntry, "id" | "d"> }
+  | { type: "ADD_BODY_WEIGHT"; entry: BodyWeightEntry }
+  | { type: "DELETE_BODY_WEIGHT"; id: string }
   | { type: "IMPORT_STATE"; nextState: AppState }
   | { type: "RESET_ALL" }
   | {

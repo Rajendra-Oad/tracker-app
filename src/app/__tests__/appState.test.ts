@@ -121,7 +121,8 @@ describe("appState loadState & normalizeLoadedState", () => {
     expect(normalizeLoadedState({ profile: { name: "Alex" } }).disclaimerAccepted).toBe(true);
     expect(normalizeLoadedState({}).disclaimerAccepted).toBe(false);
     expect(
-      normalizeLoadedState({ profile: { name: "Alex" }, disclaimerAccepted: false }).disclaimerAccepted,
+      normalizeLoadedState({ profile: { name: "Alex" }, disclaimerAccepted: false })
+        .disclaimerAccepted,
     ).toBe(false);
   });
 
@@ -226,5 +227,22 @@ describe("appState loadState & normalizeLoadedState", () => {
     const loaded = loadState();
     expect(loaded._newerVersion).toBe(STORAGE_VERSION + 5);
     expect(loaded.profile).toBeNull();
+  });
+
+  it("normalizes and sorts bodyWeightLog entries while filtering invalid entries", () => {
+    const normalized = normalizeLoadedState({
+      _version: STORAGE_VERSION,
+      disclaimerAccepted: true,
+      bodyWeightLog: [
+        { id: "bw-2", d: 1700100000000, weight: 71.5, note: "  Morning  " },
+        { id: "bw-1", d: 1700000000000, weight: 72 },
+        { id: "bw-bad", d: 1700200000000, weight: 10 },
+        "corrupt",
+      ],
+    });
+
+    expect(normalized.bodyWeightLog).toHaveLength(2);
+    expect(normalized.bodyWeightLog.map((e) => e.id)).toEqual(["bw-1", "bw-2"]);
+    expect(normalized.bodyWeightLog[1].note).toBe("Morning");
   });
 });

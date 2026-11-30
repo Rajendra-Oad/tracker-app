@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { PlanOverrideSchema } from "./exercise";
-import { EffortRatingSchema, LogEntrySchema } from "./log";
+import { BodyWeightEntrySchema, EffortRatingSchema, LogEntrySchema } from "./log";
 import { LevelSchema, ProfileDraftSchema, ProfileSchema } from "./profile";
 
 export const ThemeModeSchema = z.enum(["system", "light", "dark"]);
@@ -51,6 +51,7 @@ export const AppStateSchema = z.object({
   done: z.number().int().min(0),
   sets: z.record(z.string(), z.number()),
   log: z.array(LogEntrySchema),
+  bodyWeightLog: z.array(BodyWeightEntrySchema),
   warmupSession: WarmupSessionSchema,
   start: z.number().finite().positive().nullable(),
   activeDurationMs: z.number().finite().min(0),

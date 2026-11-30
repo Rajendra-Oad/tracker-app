@@ -20,3 +20,12 @@ export const LogEntrySchema = z.object({
 
 export type EffortRating = z.infer<typeof EffortRatingSchema>;
 export type LogEntry = z.infer<typeof LogEntrySchema>;
+
+export const BodyWeightEntrySchema = z.object({
+  id: z.string().min(1),
+  d: z.number().finite(),
+  weight: z.number().finite().min(25).max(250),
+  note: z.string().trim().max(120).optional(),
+});
+
+export type BodyWeightEntry = z.infer<typeof BodyWeightEntrySchema>;

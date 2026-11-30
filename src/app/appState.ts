@@ -1,6 +1,6 @@
 import { EXERCISES } from "../data/training";
 import { PlanOverrideSchema } from "../schemas/exercise";
-import { EffortRatingSchema, LogEntrySchema } from "../schemas/log";
+import { BodyWeightEntrySchema, EffortRatingSchema, LogEntrySchema } from "../schemas/log";
 import { LevelSchema, ProfileDraftSchema, ProfileSchema } from "../schemas/profile";
 import {
   AppStateSchema,
@@ -12,6 +12,7 @@ import {
 } from "../schemas/state";
 import type {
   AppState,
+  BodyWeightEntry,
   EffortRating,
   LogEntry,
   PlanOverride,
@@ -31,11 +32,13 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function normalizeExerciseIds(list: unknown): string[] {
   if (!Array.isArray(list)) return [];
-  return [...new Set(
-    list
-      .map((item) => (typeof item === "number" ? EXERCISES[item]?.id : item))
-      .filter((id): id is string => typeof id === "string" && validExerciseIds.has(id)),
-  )];
+  return [
+    ...new Set(
+      list
+        .map((item) => (typeof item === "number" ? EXERCISES[item]?.id : item))
+        .filter((id): id is string => typeof id === "string" && validExerciseIds.has(id)),
+    ),
+  ];
 }
 
 function normalizeSets(rawSets: unknown): Record<string, number> {
@@ -86,6 +89,7 @@ export const defaultState: AppState = {
   done: 0,
   sets: {},
   log: [],
+  bodyWeightLog: [],
   warmupSession: { done: {}, seconds: 150, skipped: false },
   start: null,
   activeDurationMs: 0,
@@ -103,48 +107,47 @@ export function formatLogEntryTitle(entry: Partial<LogEntry> | null | undefined)
  * before Zod validation runs.
  */
 export function migrate(raw: Record<string, unknown>): Record<string, unknown> {
-  const version = typeof raw._version === "number" && Number.isInteger(raw._version) ? raw._version : 1;
+  const version =
+    typeof raw._version === "number" && Number.isInteger(raw._version) ? raw._version : 1;
 
   switch (version) {
     case 0:
     case 1: {
-      const {
-        hist: _hist,
-        bw: _bw,
-        warm: _warm,
-        sd: _sd,
-        week: _week,
-        ...rest
-      } = raw;
+      const { hist: _hist, bw: _bw, warm: _warm, sd: _sd, week: _week, ...rest } = raw;
       return {
         ...rest,
         _version: STORAGE_VERSION,
-        disclaimerAccepted: typeof raw.disclaimerAccepted === "boolean"
-          ? raw.disclaimerAccepted
-          : Boolean(raw.profile),
+        disclaimerAccepted:
+          typeof raw.disclaimerAccepted === "boolean"
+            ? raw.disclaimerAccepted
+            : Boolean(raw.profile),
         planIds: Array.isArray(raw.planIds) ? normalizeExerciseIds(raw.planIds) : defaultPlanIds,
         sets: normalizeSets(raw.sets),
         log: Array.isArray(raw.log)
-          ? raw.log.map((entry, index) => (isRecord(entry)
-            ? {
-                ...entry,
-                id: typeof entry.id === "string" && entry.id ? entry.id : `${entry.d ?? "log"}-${index}`,
-                exercises: normalizeExerciseIds(entry.exercises),
-              }
-            : entry))
+          ? raw.log.map((entry, index) =>
+              isRecord(entry)
+                ? {
+                    ...entry,
+                    id:
+                      typeof entry.id === "string" && entry.id
+                        ? entry.id
+                        : `${entry.d ?? "log"}-${index}`,
+                    exercises: normalizeExerciseIds(entry.exercises),
+                  }
+                : entry,
+            )
           : [],
       };
     }
     case STORAGE_VERSION:
     default:
-      return raw;
+      return Array.isArray(raw.bodyWeightLog) ? raw : { ...raw, bodyWeightLog: [] };
   }
 }
 
 function recoverStateFields(raw: Record<string, unknown>): AppState {
-  const disclaimerAccepted = typeof raw.disclaimerAccepted === "boolean"
-    ? raw.disclaimerAccepted
-    : Boolean(raw.profile);
+  const disclaimerAccepted =
+    typeof raw.disclaimerAccepted === "boolean" ? raw.disclaimerAccepted : Boolean(raw.profile);
 
   const profileResult = ProfileSchema.safeParse(raw.profile);
   const profile = profileResult.success ? profileResult.data : null;
@@ -153,9 +156,12 @@ function recoverStateFields(raw: Record<string, unknown>): AppState {
   const profileDraft = profileDraftResult.success ? profileDraftResult.data : null;
 
   const rawStep = typeof raw.profileStep === "number" ? raw.profileStep : NaN;
-  const profileStep = raw.profileStep === null
-    ? null
-    : Number.isInteger(rawStep) ? Math.min(6, Math.max(1, rawStep)) : 1;
+  const profileStep =
+    raw.profileStep === null
+      ? null
+      : Number.isInteger(rawStep)
+        ? Math.min(6, Math.max(1, rawStep))
+        : 1;
 
   const themeResult = ThemeModeSchema.safeParse(raw.theme);
   const theme = themeResult.success ? themeResult.data : "system";
@@ -163,55 +169,79 @@ function recoverStateFields(raw: Record<string, unknown>): AppState {
   const tabResult = AppTabSchema.safeParse(raw.tab);
   const tab = tabResult.success ? tabResult.data : "today";
 
-  const mobileExerciseId = typeof raw.mobileExerciseId === "string" && validExerciseIds.has(raw.mobileExerciseId)
-    ? raw.mobileExerciseId
-    : null;
+  const mobileExerciseId =
+    typeof raw.mobileExerciseId === "string" && validExerciseIds.has(raw.mobileExerciseId)
+      ? raw.mobileExerciseId
+      : null;
 
   const viewResult = MobileViewSchema.safeParse(raw.mobileView);
   const rawView = viewResult.success ? viewResult.data : "home";
   const mobileView = rawView === "exercise" && !mobileExerciseId ? "exercise-list" : rawView;
 
-  const activeSession = typeof raw.activeSession === "number" && Number.isInteger(raw.activeSession) && raw.activeSession >= 0 && raw.activeSession < 6
-    ? raw.activeSession
-    : 0;
-  const mobileSessionIndex = typeof raw.mobileSessionIndex === "number" && Number.isInteger(raw.mobileSessionIndex) && raw.mobileSessionIndex >= 0 && raw.mobileSessionIndex < 6
-    ? raw.mobileSessionIndex
-    : 0;
-  const mobileBodyPartName = typeof raw.mobileBodyPartName === "string" ? raw.mobileBodyPartName : null;
+  const activeSession =
+    typeof raw.activeSession === "number" &&
+    Number.isInteger(raw.activeSession) &&
+    raw.activeSession >= 0 &&
+    raw.activeSession < 6
+      ? raw.activeSession
+      : 0;
+  const mobileSessionIndex =
+    typeof raw.mobileSessionIndex === "number" &&
+    Number.isInteger(raw.mobileSessionIndex) &&
+    raw.mobileSessionIndex >= 0 &&
+    raw.mobileSessionIndex < 6
+      ? raw.mobileSessionIndex
+      : 0;
+  const mobileBodyPartName =
+    typeof raw.mobileBodyPartName === "string" ? raw.mobileBodyPartName : null;
 
   const workoutHistory = Array.isArray(raw.workoutHistory)
     ? raw.workoutHistory
-      .map((step) => WorkoutHistoryStepSchema.safeParse(step))
-      .filter((res) => res.success)
-      .map((res) => ({
-        mobileView: res.data.mobileView,
-        mobileExerciseId: res.data.mobileExerciseId && validExerciseIds.has(res.data.mobileExerciseId)
-          ? res.data.mobileExerciseId
-          : null,
-      }))
-      .slice(-24)
+        .map((step) => WorkoutHistoryStepSchema.safeParse(step))
+        .filter((res) => res.success)
+        .map((res) => ({
+          mobileView: res.data.mobileView,
+          mobileExerciseId:
+            res.data.mobileExerciseId && validExerciseIds.has(res.data.mobileExerciseId)
+              ? res.data.mobileExerciseId
+              : null,
+        }))
+        .slice(-24)
     : [];
 
-  const timerBase = typeof raw.timerBase === "number" && Number.isFinite(raw.timerBase) && raw.timerBase >= 0 ? raw.timerBase : 0;
-  const timerStartedAt = typeof raw.timerStartedAt === "number" && Number.isFinite(raw.timerStartedAt) && raw.timerStartedAt > 0
-    ? raw.timerStartedAt
-    : null;
-  const restEndsAt = typeof raw.restEndsAt === "number" && Number.isFinite(raw.restEndsAt) && raw.restEndsAt > 0
-    ? raw.restEndsAt
-    : null;
-  const restTotalSeconds = typeof raw.restTotalSeconds === "number" && Number.isFinite(raw.restTotalSeconds) && raw.restTotalSeconds >= 15
-    ? Math.min(600, Math.round(raw.restTotalSeconds))
-    : 90;
-  const restPendingFor: RestPendingTarget | null = isRecord(raw.restPendingFor)
-    && typeof raw.restPendingFor.exerciseId === "string"
-    && validExerciseIds.has(raw.restPendingFor.exerciseId)
-    ? {
-        exerciseId: raw.restPendingFor.exerciseId,
-        setIndex: typeof raw.restPendingFor.setIndex === "number" && Number.isInteger(raw.restPendingFor.setIndex)
-          ? raw.restPendingFor.setIndex
-          : 0,
-      }
-    : null;
+  const timerBase =
+    typeof raw.timerBase === "number" && Number.isFinite(raw.timerBase) && raw.timerBase >= 0
+      ? raw.timerBase
+      : 0;
+  const timerStartedAt =
+    typeof raw.timerStartedAt === "number" &&
+    Number.isFinite(raw.timerStartedAt) &&
+    raw.timerStartedAt > 0
+      ? raw.timerStartedAt
+      : null;
+  const restEndsAt =
+    typeof raw.restEndsAt === "number" && Number.isFinite(raw.restEndsAt) && raw.restEndsAt > 0
+      ? raw.restEndsAt
+      : null;
+  const restTotalSeconds =
+    typeof raw.restTotalSeconds === "number" &&
+    Number.isFinite(raw.restTotalSeconds) &&
+    raw.restTotalSeconds >= 15
+      ? Math.min(600, Math.round(raw.restTotalSeconds))
+      : 90;
+  const restPendingFor: RestPendingTarget | null =
+    isRecord(raw.restPendingFor) &&
+    typeof raw.restPendingFor.exerciseId === "string" &&
+    validExerciseIds.has(raw.restPendingFor.exerciseId)
+      ? {
+          exerciseId: raw.restPendingFor.exerciseId,
+          setIndex:
+            typeof raw.restPendingFor.setIndex === "number" &&
+            Number.isInteger(raw.restPendingFor.setIndex)
+              ? raw.restPendingFor.setIndex
+              : 0,
+        }
+      : null;
 
   const trackResult = LevelSchema.safeParse(raw.track);
   const track = trackResult.success ? trackResult.data : "A";
@@ -221,7 +251,13 @@ function recoverStateFields(raw: Record<string, unknown>): AppState {
   const rawLevels = isRecord(raw.exerciseLevels) ? raw.exerciseLevels : {};
   const exerciseLevels: Record<string, number> = {};
   for (const [exerciseId, level] of Object.entries(rawLevels)) {
-    if (validExerciseIds.has(exerciseId) && typeof level === "number" && Number.isInteger(level) && level >= 0 && level <= 5) {
+    if (
+      validExerciseIds.has(exerciseId) &&
+      typeof level === "number" &&
+      Number.isInteger(level) &&
+      level >= 0 &&
+      level <= 5
+    ) {
       exerciseLevels[exerciseId] = level;
     }
   }
@@ -264,30 +300,55 @@ function recoverStateFields(raw: Record<string, unknown>): AppState {
   const warmupResult = WarmupSessionSchema.safeParse(raw.warmupSession);
   const warmupSession = warmupResult.success ? warmupResult.data : defaultState.warmupSession;
 
-  const done = typeof raw.done === "number" && Number.isInteger(raw.done) && raw.done >= 0 ? raw.done : 0;
+  const done =
+    typeof raw.done === "number" && Number.isInteger(raw.done) && raw.done >= 0 ? raw.done : 0;
   const sets = normalizeSets(raw.sets);
-  const start = typeof raw.start === "number" && Number.isFinite(raw.start) && raw.start > 0 ? raw.start : null;
-  const activeDurationMs = typeof raw.activeDurationMs === "number" && Number.isFinite(raw.activeDurationMs) && raw.activeDurationMs >= 0
-    ? raw.activeDurationMs
-    : 0;
-  const rawLastSetAt = typeof raw.lastSetAt === "number" && Number.isFinite(raw.lastSetAt) && raw.lastSetAt > 0
-    ? raw.lastSetAt
-    : null;
+  const start =
+    typeof raw.start === "number" && Number.isFinite(raw.start) && raw.start > 0 ? raw.start : null;
+  const activeDurationMs =
+    typeof raw.activeDurationMs === "number" &&
+    Number.isFinite(raw.activeDurationMs) &&
+    raw.activeDurationMs >= 0
+      ? raw.activeDurationMs
+      : 0;
+  const rawLastSetAt =
+    typeof raw.lastSetAt === "number" && Number.isFinite(raw.lastSetAt) && raw.lastSetAt > 0
+      ? raw.lastSetAt
+      : null;
   const lastSetAt = rawLastSetAt ?? (Object.keys(sets).length > 0 ? start : null);
 
   const log: LogEntry[] = Array.isArray(raw.log)
     ? raw.log
-      .map((entry, index) => {
-        if (!isRecord(entry)) return null;
-        const candidate = {
-          ...entry,
-          id: typeof entry.id === "string" && entry.id ? entry.id : `${entry.d ?? "log"}-${index}`,
-          exercises: normalizeExerciseIds(entry.exercises),
-        };
-        const parsedEntry = LogEntrySchema.safeParse(candidate);
-        return parsedEntry.success ? parsedEntry.data : null;
-      })
-      .filter((entry): entry is LogEntry => entry !== null)
+        .map((entry, index) => {
+          if (!isRecord(entry)) return null;
+          const candidate = {
+            ...entry,
+            id:
+              typeof entry.id === "string" && entry.id ? entry.id : `${entry.d ?? "log"}-${index}`,
+            exercises: normalizeExerciseIds(entry.exercises),
+          };
+          const parsedEntry = LogEntrySchema.safeParse(candidate);
+          return parsedEntry.success ? parsedEntry.data : null;
+        })
+        .filter((entry): entry is LogEntry => entry !== null)
+    : [];
+
+  const bodyWeightLog: BodyWeightEntry[] = Array.isArray(raw.bodyWeightLog)
+    ? raw.bodyWeightLog
+        .map((entry, index) => {
+          if (!isRecord(entry)) return null;
+          const candidate = {
+            ...entry,
+            id:
+              typeof entry.id === "string" && entry.id
+                ? entry.id
+                : `bw-${entry.d ?? "entry"}-${index}`,
+          };
+          const parsedEntry = BodyWeightEntrySchema.safeParse(candidate);
+          return parsedEntry.success ? parsedEntry.data : null;
+        })
+        .filter((entry): entry is BodyWeightEntry => entry !== null)
+        .sort((a, b) => a.d - b.d)
     : [];
 
   return {
@@ -319,6 +380,7 @@ function recoverStateFields(raw: Record<string, unknown>): AppState {
     done,
     sets,
     log,
+    bodyWeightLog,
     warmupSession,
     start,
     activeDurationMs,
@@ -328,7 +390,11 @@ function recoverStateFields(raw: Record<string, unknown>): AppState {
 
 export function normalizeLoadedState(parsed: unknown): AppState {
   if (!isRecord(parsed)) return defaultState;
-  if (typeof parsed._version === "number" && Number.isFinite(parsed._version) && parsed._version > STORAGE_VERSION) {
+  if (
+    typeof parsed._version === "number" &&
+    Number.isFinite(parsed._version) &&
+    parsed._version > STORAGE_VERSION
+  ) {
     return { ...defaultState, _newerVersion: parsed._version };
   }
 
@@ -336,14 +402,22 @@ export function normalizeLoadedState(parsed: unknown): AppState {
   const directParse = AppStateSchema.safeParse(migrated);
   if (directParse.success) {
     const data = directParse.data;
-    const fixedView = data.mobileView === "exercise" && (!data.mobileExerciseId || !validExerciseIds.has(data.mobileExerciseId))
-      ? "exercise-list"
-      : data.mobileView;
-    const fixedExerciseId = data.mobileExerciseId && validExerciseIds.has(data.mobileExerciseId)
-      ? data.mobileExerciseId
-      : null;
-    const fixedLastSetAt = data.lastSetAt ?? (Object.keys(data.sets).length > 0 ? data.start : null);
-    if (fixedView === data.mobileView && fixedExerciseId === data.mobileExerciseId && fixedLastSetAt === data.lastSetAt) {
+    const fixedView =
+      data.mobileView === "exercise" &&
+      (!data.mobileExerciseId || !validExerciseIds.has(data.mobileExerciseId))
+        ? "exercise-list"
+        : data.mobileView;
+    const fixedExerciseId =
+      data.mobileExerciseId && validExerciseIds.has(data.mobileExerciseId)
+        ? data.mobileExerciseId
+        : null;
+    const fixedLastSetAt =
+      data.lastSetAt ?? (Object.keys(data.sets).length > 0 ? data.start : null);
+    if (
+      fixedView === data.mobileView &&
+      fixedExerciseId === data.mobileExerciseId &&
+      fixedLastSetAt === data.lastSetAt
+    ) {
       return data;
     }
     return {

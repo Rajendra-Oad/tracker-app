@@ -337,6 +337,149 @@
 .progress-chart-area {
   fill: url(#activity-area);
 }
+.bw-chart-area {
+  fill: url(#bw-area);
+}
+.progress-chart svg .bw-goal-line {
+  stroke: var(--accent);
+  stroke-opacity: 0.45;
+  stroke-dasharray: 4 4;
+}
+.progress-chart svg .bw-goal-label {
+  fill: var(--accent);
+  font-size: 10px;
+  font-weight: 700;
+  text-anchor: end;
+}
+.bw-log-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 34px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface-raised);
+  color: var(--text);
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+.bw-log-form {
+  margin-top: 12px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface-raised);
+  display: grid;
+  gap: 10px;
+}
+.bw-log-fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.bw-field {
+  display: grid;
+  gap: 4px;
+}
+.bw-field span {
+  color: var(--muted);
+  font-size: 0.72rem;
+  font-weight: 600;
+}
+.bw-field input {
+  width: 100%;
+  min-height: 38px;
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 0.88rem;
+}
+.bw-form-error {
+  margin: 0;
+  color: var(--danger, #e5484d);
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+.bw-form-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+.bw-save-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+.bw-summary-row {
+  margin-top: 12px;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+.bw-summary-pill {
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface-raised);
+  display: grid;
+  gap: 2px;
+}
+.bw-summary-pill span {
+  color: var(--muted);
+  font-size: 0.7rem;
+}
+.bw-summary-pill b {
+  font-size: 0.88rem;
+  color: var(--text);
+}
+.bw-entries-list {
+  margin-top: 10px;
+  display: grid;
+  gap: 4px;
+}
+.bw-entry-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 4px;
+  border-top: 1px solid var(--border);
+}
+.bw-entry-row div {
+  display: grid;
+  gap: 2px;
+}
+.bw-entry-row b {
+  font-size: 0.88rem;
+}
+.bw-entry-row span {
+  color: var(--muted);
+  font-size: 0.74rem;
+}
+.bw-delete-btn {
+  min-width: 34px;
+  min-height: 34px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--muted);
+}
+.bw-delete-btn:hover {
+  background: var(--surface-raised);
+  color: var(--danger, #e5484d);
+}
 .progress-chart-line {
   fill: none;
   stroke: var(--accent);
@@ -5033,4 +5176,308 @@ body {
     transform: scale(0.84);
     transform-origin: center;
   }
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   Body Weight Section
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+.bw-log-toggle {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface-raised);
+  color: var(--text);
+  font-size: 0.78rem;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+  line-height: 1;
+}
+
+.bw-log-toggle:hover {
+  background: var(--accent-soft);
+}
+
+.bw-log-toggle:focus-visible,
+.bw-save-btn:focus-visible,
+.bw-delete-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.bw-summary-row {
+  margin-top: 12px;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.bw-summary-pill {
+  min-width: 0;
+  padding: 9px 10px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface-raised);
+  display: grid;
+  gap: 2px;
+}
+
+.bw-summary-pill span {
+  color: var(--muted);
+  font-size: 0.7rem;
+}
+
+.bw-summary-pill b {
+  font-size: 0.9rem;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bw-content-grid {
+  margin-top: 10px;
+  display: grid;
+  gap: 12px;
+}
+
+.bw-chart-wrap {
+  min-width: 0;
+}
+
+.bw-chart-wrap svg {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+
+.bw-chart-area {
+  fill: url(#bw-area);
+}
+
+.progress-chart svg .bw-goal-line {
+  stroke: var(--accent);
+  stroke-opacity: 0.45;
+  stroke-dasharray: 4 4;
+}
+
+.progress-chart svg .bw-goal-label {
+  fill: var(--accent);
+  font-size: 10px;
+  font-weight: 700;
+  text-anchor: end;
+}
+
+.bw-entries-list {
+  display: grid;
+  gap: 6px;
+}
+
+.bw-entry-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-raised);
+}
+
+.bw-entry-row > div {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.bw-entry-row b {
+  font-size: 0.88rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+
+.bw-entry-row span {
+  font-size: 0.74rem;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bw-delete-btn {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.bw-delete-btn:hover {
+  background: var(--surface-muted);
+  color: var(--danger);
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   Body Weight Bottom Sheet
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+.bw-sheet-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.55);
+  z-index: 1000;
+  animation: sheetBackdropIn 0.2s ease both;
+}
+
+.bw-sheet {
+  position: fixed;
+  inset-inline: 0;
+  bottom: 0;
+  z-index: 1001;
+  max-width: 540px;
+  max-height: 90dvh;
+  overflow-y: auto;
+  margin-inline: auto;
+  background: var(--surface);
+  border-radius: 20px 20px 0 0;
+  padding: 10px 20px calc(20px + env(safe-area-inset-bottom, 0px));
+  display: grid;
+  gap: 14px;
+  animation: profileSheetIn 0.28s cubic-bezier(0.32, 0.72, 0, 1) both;
+  box-shadow: 0 -4px 32px rgba(0, 0, 0, 0.3);
+}
+
+.bw-sheet-handle {
+  width: 36px;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--border);
+  margin: 0 auto;
+}
+
+.bw-sheet-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.bw-sheet-title {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.bw-sheet-close {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  background: var(--surface-raised);
+  color: var(--muted);
+  cursor: pointer;
+  line-height: 1;
+}
+
+.bw-sheet-close:hover {
+  background: var(--accent-soft);
+  color: var(--text);
+}
+
+.bw-sheet-close:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.bw-sheet-form {
+  display: grid;
+  gap: 12px;
+}
+
+.bw-sheet-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.bw-field {
+  min-width: 0;
+  display: grid;
+  gap: 5px;
+}
+
+.bw-field span {
+  color: var(--muted);
+  font-size: 0.72rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.bw-field input {
+  width: 100%;
+  min-width: 0;
+  min-height: 42px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-raised);
+  color: var(--text);
+  font-size: 0.95rem;
+  font-variant-numeric: tabular-nums;
+  transition: border-color 0.15s;
+}
+
+.bw-field input:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+.bw-form-error {
+  margin: 0;
+  color: var(--danger, #e5484d);
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.bw-save-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  width: 100%;
+  min-height: 46px;
+  padding: 0 20px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-size: 0.9rem;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+  margin-top: 4px;
+}
+
+.bw-save-btn:hover {
+  opacity: 0.88;
 }
