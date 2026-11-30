@@ -5,7 +5,7 @@
   "outputDirectory": "dist",
   "rewrites": [
     {
-      "source": "/((?!assets/|models/|manifest\\.webmanifest$|sw\\.js$).*)",
+      "source": "/((?!assets/|models/|\\.well-known/|manifest\\.webmanifest$|sw\\.js$|robots\\.txt$|llms\\.txt$|legal\\.html$).*)",
       "destination": "/index.html"
     }
   ],

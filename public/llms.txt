@@ -1,0 +1,10 @@
+# HTF Bodyweight Tracker
+
+> Guided bodyweight strength tracker with 3D form cues and offline rest timers.
+
+HTF is an offline-capable Progressive Web App for tracking bodyweight workouts, viewing 3D anatomical form cues, and timing rest intervals locally in the browser.
+
+## Pages
+
+- [Workout Tracker](/): Main app for logging bodyweight workouts, viewing 3D exercise models, and running rest timers.
+- [Legal & Privacy](/legal.html): Terms, disclaimers, and local-only storage privacy details.

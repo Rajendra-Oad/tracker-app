@@ -12,6 +12,7 @@ export default defineConfig(({ command, mode }) => ({
     mode !== "test"
       ? VitePWA({
           registerType: "autoUpdate",
+          injectRegister: "script-defer",
           manifest: false,
           includeAssets: [
             "manifest.webmanifest",
@@ -30,7 +31,14 @@ export default defineConfig(({ command, mode }) => ({
             globIgnores: ["**/models/**", "**/guides/**"],
             maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
             navigateFallback: "/index.html",
-            navigateFallbackDenylist: [/^\/models\//, /^\/guides\//, /^\/legal\.html$/],
+            navigateFallbackDenylist: [
+              /^\/models\//,
+              /^\/guides\//,
+              /^\/\.well-known\//,
+              /^\/legal\.html$/,
+              /^\/robots\.txt$/,
+              /^\/llms\.txt$/,
+            ],
             runtimeCaching: [
               {
                 urlPattern: /\/models\/.*\.glb$/i,
