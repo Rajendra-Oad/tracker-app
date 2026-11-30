@@ -10,8 +10,7 @@
 [![PWA](https://img.shields.io/badge/PWA-Offline_Ready-20232a?style=flat-square)](public/manifest.webmanifest)
 [![CI](https://github.com/Rajendra-Oad/tracker-app/actions/workflows/ci.yml/badge.svg)](https://github.com/Rajendra-Oad/tracker-app/actions/workflows/ci.yml)
 
-<!-- TODO: add live demo URL -->
-[Live Demo](#screenshots) · [Features](#features) · [Getting Started](#getting-started)
+[Live Demo](https://htf-beryl.vercel.app) · [Features](#features) · [Getting Started](#getting-started)
 
 </div>
 
@@ -27,7 +26,7 @@ HTF (formerly Skinny to Strong Tracker) is a local-first, mobile-first Progressi
 
 | Train | Plan | Workout player | Progress |
 | :---: | :---: | :---: | :---: |
-| <!-- TODO: add Train screenshot --> *Train dashboard screenshot* | <!-- TODO: add Plan screenshot --> *Plan editor screenshot* | <!-- TODO: add Workout player screenshot --> *Workout player screenshot* | <!-- TODO: add Progress screenshot --> *Progress charts screenshot* |
+| <img src="docs/screenshots/train.png" alt="Train dashboard" width="210" /> | <img src="docs/screenshots/plan.png" alt="Plan editor" width="210" /> | <img src="docs/screenshots/player.png" alt="Workout player with 3D Push-ups guide" width="210" /> | <img src="docs/screenshots/progress.png" alt="Progress charts" width="210" /> |
 
 ---
 
