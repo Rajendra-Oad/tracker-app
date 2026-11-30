@@ -2,14 +2,16 @@ import js from "@eslint/js";
 import globals from "globals";
 import react from "eslint-plugin-react";
 import reactHooks from "eslint-plugin-react-hooks";
+import tseslint from "typescript-eslint";
 
 export default [
   {
     ignores: ["dist/**", "node_modules/**", "public/sw.js"],
   },
   js.configs.recommended,
+  ...tseslint.configs.recommended,
   {
-    files: ["src/**/*.{js,jsx}"],
+    files: ["src/**/*.{js,jsx,ts,tsx}"],
     ...react.configs.flat.recommended,
     ...react.configs.flat["jsx-runtime"],
     plugins: {
@@ -35,17 +37,21 @@ export default [
       "react-hooks/rules-of-hooks": "error",
       "react-hooks/exhaustive-deps": "warn",
       "react/prop-types": "off",
-      "no-unused-vars": ["error", { argsIgnorePattern: "^_", varsIgnorePattern: "^_" }],
+      "no-unused-vars": "off",
+      "@typescript-eslint/no-unused-vars": [
+        "error",
+        { argsIgnorePattern: "^_", varsIgnorePattern: "^_" },
+      ],
     },
   },
   {
-    files: ["src/features/exercise/three/**/*.{js,jsx}"],
+    files: ["src/features/exercise/three/**/*.{js,jsx,ts,tsx}"],
     rules: {
       "react/no-unknown-property": "off",
     },
   },
   {
-    files: ["*.config.js"],
+    files: ["*.config.{js,ts}"],
     languageOptions: {
       ecmaVersion: "latest",
       sourceType: "module",

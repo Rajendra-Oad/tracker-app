@@ -1,0 +1,22 @@
+import { z } from "zod";
+
+export const EffortRatingSchema = z.enum(["Easy", "Good", "Hard"]);
+
+export const LogEntrySchema = z.object({
+  id: z.string().optional(),
+  d: z.number().finite(),
+  w: z.number().finite().catch(1),
+  kind: z.enum(["planned", "body-part"]).catch("planned"),
+  bodyPart: z.string().nullable().catch(null),
+  session: z.number().int().nullable().catch(null),
+  dur: z.number().finite().catch(0),
+  sets: z.number().finite().catch(0),
+  reps: z.number().finite().catch(0),
+  exercises: z.array(z.string()).catch([]),
+  exerciseSets: z.record(z.string(), z.array(z.number())).optional(),
+  effort: z.record(z.string(), EffortRatingSchema).optional(),
+  muscles: z.array(z.string()).catch([]),
+});
+
+export type EffortRating = z.infer<typeof EffortRatingSchema>;
+export type LogEntry = z.infer<typeof LogEntrySchema>;

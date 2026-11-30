@@ -1,0 +1,759 @@
+import { lazy, Suspense, useCallback, useEffect, useReducer, useRef, useState, type ComponentType } from "react";
+import { EXERCISES } from "./data/training";
+import { defaultState, LEGACY_STORAGE_KEY, loadState, parseImportedState, STORAGE_KEY, STORAGE_VERSION } from "./app/appState";
+import { Nav } from "./components/navigation/AppNavigation";
+import { HealthDisclaimerScreen } from "./components/onboarding/HealthDisclaimerScreen";
+import { HistoryDetailDialog, LeaveSessionDialog, StaleSessionDialog, SwitchSessionDialog } from "./components/workout/WorkoutDialogs";
+import { appReducer, completeMobileSet as computeCompleteSet, finishSession as computeFinishSession } from "./domain/sessionEngine";
+import {
+  BODY_PARTS,
+  dateKey,
+  exercisesForBodyPart,
+  getMuscleTone,
+  getWeekNumber,
+  LEVEL_NAMES,
+  startOfWeek,
+} from "./features/dashboard/utils/dashboardUtils";
+import {
+  applyPlanOverride,
+  buildExercisesForIds,
+  getSessionPlanIds,
+  STALE_WORKOUT_MS,
+} from "./features/workout/utils/workoutSession";
+import { useAppHistory } from "./hooks/useAppHistory";
+import { useSwipeDismiss } from "./hooks/useSwipeDismiss";
+import type {
+  AppState,
+  AppTab,
+  BodyPartDefinition,
+  LogEntry,
+  MobileView,
+  ResolvedExercise,
+  UndoSetSnapshot,
+  WorkoutSummaryData,
+} from "./types";
+
+function lazyNamed<TProps>(
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- TODO(type): generic lazy named export loader
+  loader: () => Promise<Record<string, ComponentType<any>>>,
+  name: string,
+) {
+  return lazy(() => loader().then((mod) => ({ default: mod[name] as ComponentType<TProps> })));
+}
+
+const PlanGenerationScreen = lazyNamed<{ onFinished: () => void }>(
+  () => import("./components/onboarding/PlanGenerationScreen"),
+  "PlanGenerationScreen",
+);
+const ProfileSetup = lazyNamed<{
+  state: AppState;
+  setState: (updater: (prev: AppState) => AppState) => void;
+  onCancel?: () => void;
+  onComplete?: () => void;
+  nameOnly?: boolean;
+}>(() => import("./components/onboarding/ProfileSetup"), "ProfileSetup");
+const TrainDashboard = lazyNamed<Parameters<typeof import("./screens/TrainDashboard")["TrainDashboard"]>[0]>(
+  () => import("./screens/TrainDashboard"),
+  "TrainDashboard",
+);
+const Plan = lazyNamed<Parameters<typeof import("./screens/Plan")["Plan"]>[0]>(
+  () => import("./screens/Plan"),
+  "Plan",
+);
+const ProfileDialog = lazyNamed<Parameters<typeof import("./screens/ProfileDialog")["ProfileDialog"]>[0]>(
+  () => import("./screens/ProfileDialog"),
+  "ProfileDialog",
+);
+const ProfileEdit = lazyNamed<Parameters<typeof import("./screens/ProfileEdit")["ProfileEdit"]>[0]>(
+  () => import("./screens/ProfileEdit"),
+  "ProfileEdit",
+);
+const ProgressView = lazyNamed<Parameters<typeof import("./screens/ProgressCharts")["ProgressView"]>[0]>(
+  () => import("./screens/ProgressCharts"),
+  "ProgressView",
+);
+const ExercisePlayer = lazyNamed<Parameters<typeof import("./screens/ExercisePlayer")["ExercisePlayer"]>[0]>(
+  () => import("./screens/ExercisePlayer"),
+  "ExercisePlayer",
+);
+const SessionExercises = lazyNamed<Parameters<typeof import("./screens/SessionExercises")["SessionExercises"]>[0]>(
+  () => import("./screens/SessionExercises"),
+  "SessionExercises",
+);
+const WorkoutSummary = lazyNamed<Parameters<typeof import("./screens/WorkoutSummary")["WorkoutSummary"]>[0]>(
+  () => import("./screens/WorkoutSummary"),
+  "WorkoutSummary",
+);
+
+type PendingSwitchTarget =
+  | { type: "session"; sessionIndex: number; label: string }
+  | { type: "bodyPart"; part: BodyPartDefinition; label: string };
+
+function StorageErrorBanner({ message, onDismiss }: { message: string; onDismiss: () => void }) {
+  const { ref, swipeState, triggerDismiss, swipeProps } = useSwipeDismiss({
+    edge: "top",
+    onDismiss,
+  });
+
+  return (
+    <div
+      ref={ref}
+      className={`mobile-storage-banner swipe-dismissible ${swipeState ? `swipe-${swipeState}` : ""}`}
+      role="alert"
+      {...swipeProps}
+    >
+      <span>{message}</span>
+      <button type="button" aria-label="Dismiss storage notice" onClick={() => triggerDismiss(0, -1)}>×</button>
+    </div>
+  );
+}
+
+function AppContent() {
+  const [state, dispatch] = useReducer(appReducer, undefined, loadState);
+  const [mountNowMs] = useState(() => Date.now());
+  const [planGenerating, setPlanGenerating] = useState(false);
+  const [resolvedTheme, setResolvedTheme] = useState<"light" | "dark">(() =>
+    document.documentElement.dataset.theme === "light" ? "light" : "dark",
+  );
+  const [setupOpen, setSetupOpen] = useState(() => Boolean(state.profile && !String(state.profile.name || "").trim()));
+  const [sessionSummary, setSessionSummary] = useState<WorkoutSummaryData | null>(null);
+  const [selectedHistoryEntry, setSelectedHistoryEntry] = useState<LogEntry | null>(null);
+  const [mobileProfileOpen, setMobileProfileOpen] = useState(false);
+  const [mobileProfileEditOpen, setMobileProfileEditOpen] = useState(false);
+  const [leaveConfirmOpen, setLeaveConfirmOpen] = useState(false);
+  const [stalePromptOpen, setStalePromptOpen] = useState(() => Boolean(
+    !state?._newerVersion
+    && state?.profile
+    && state?.lastSetAt
+    && Object.values(state?.sets || {}).some((val) => Number(val) > 0)
+    && Date.now() - state.lastSetAt > STALE_WORKOUT_MS,
+  ));
+  const [pendingSwitchTarget, setPendingSwitchTarget] = useState<PendingSwitchTarget | null>(null);
+  const [storageError, setStorageError] = useState("");
+  const [navDirection, setNavDirection] = useState<"forward" | "back">("forward");
+  const [undoToast, setUndoToast] = useState<UndoSetSnapshot | null>(null);
+  const undoTimerRef = useRef<number | null>(null);
+
+  const tab = state.tab || "today";
+  const mobileView = state.mobileView || "home";
+  const activeSession = Number.isInteger(state.activeSession) ? state.activeSession : 0;
+  const mobileSessionIndex = Number.isInteger(state.mobileSessionIndex) ? state.mobileSessionIndex : 0;
+  const mobileBodyPart = state.mobileBodyPartName
+    ? BODY_PARTS.find((part) => part.name === state.mobileBodyPartName) || null
+    : null;
+  const mobileExerciseId = state.mobileExerciseId || null;
+
+  const updateSetupState = useCallback((updater: (prev: AppState) => AppState) => {
+    dispatch({ type: "APPLY_SETUP_UPDATE", updater });
+  }, []);
+
+  const setTab = useCallback((nextTab: AppTab) => {
+    dispatch({ type: "SET_TAB", tab: nextTab });
+  }, []);
+
+  const handleHistoryNavigate = useCallback((nextTab: AppTab, nextView: MobileView) => {
+    dispatch({ type: "HISTORY_NAVIGATE", tab: nextTab, mobileView: nextView });
+    setMobileProfileOpen(false);
+  }, []);
+
+  useAppHistory({
+    enabled: Boolean(state.profile),
+    tab,
+    mobileView,
+    onNavigate: handleHistoryNavigate,
+  });
+
+  useEffect(() => {
+    const media = window.matchMedia("(prefers-color-scheme: dark)");
+    const themeColor = document.querySelector('meta[name="theme-color"]');
+    const applyTheme = () => {
+      const theme: "light" | "dark" = state.theme === "system" ? (media.matches ? "dark" : "light") : state.theme;
+      setResolvedTheme(theme);
+      document.documentElement.dataset.theme = theme;
+      document.documentElement.style.colorScheme = theme;
+      themeColor?.setAttribute("content", theme === "light" ? "#ffffff" : "#000000");
+    };
+    applyTheme();
+    media.addEventListener("change", applyTheme);
+    return () => media.removeEventListener("change", applyTheme);
+  }, [state.theme]);
+
+  useEffect(() => {
+    if (state?._newerVersion) return;
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...state, _version: STORAGE_VERSION }));
+      setStorageError((prev) => (prev ? "" : prev));
+    } catch {
+      setStorageError("Progress can't be saved in this browser.");
+    }
+  }, [state]);
+
+  useEffect(() => {
+    const pauseActiveHold = () => {
+      dispatch({ type: "PAUSE_ACTIVE_HOLD", now: Date.now() });
+    };
+    const handleVisibility = () => {
+      if (document.visibilityState === "hidden") pauseActiveHold();
+    };
+    document.addEventListener("visibilitychange", handleVisibility);
+    return () => document.removeEventListener("visibilitychange", handleVisibility);
+  }, []);
+
+  useEffect(() => () => {
+    if (undoTimerRef.current) window.clearTimeout(undoTimerRef.current);
+  }, []);
+
+  const sessionTarget = Math.min(6, Math.max(3, Number(state.profile?.frequency) || 3));
+  const planWeek = getWeekNumber(state.profile?.planStartedAt || state.log[0]?.d || Date.now());
+  const weekStart = startOfWeek(new Date());
+  const currentWeekLogs = state.log.filter((entry) => new Date(entry.d) >= weekStart);
+  const plannedWeekLogs = currentWeekLogs.filter((entry) => entry.kind !== "body-part");
+  const nextOpenSession = Array.from({ length: sessionTarget }, (_, index) => index)
+    .find((index) => !plannedWeekLogs.some((entry) => entry.session === index)) ?? 0;
+  const historyEntries = [...state.log].sort((a, b) => new Date(b.d).getTime() - new Date(a.d).getTime());
+  const planExercises = buildExercisesForIds(
+    getSessionPlanIds(state, mobileSessionIndex),
+    state.planOverrides,
+    state.exerciseLevels,
+  );
+
+  const activeLoggedSetsCount = Object.values(state.sets || {}).filter((val) => Number(val) > 0).length;
+  const hasActiveWorkout = Boolean(state.start || activeLoggedSetsCount > 0);
+  const activeWorkoutLabel = state.mobileBodyPartName || `Session ${mobileSessionIndex + 1}`;
+
+  const resetAndStartWorkout = (patch: Partial<AppState>) => {
+    setUndoToast(null);
+    setPendingSwitchTarget(null);
+    dispatch({ type: "START_WORKOUT", patch });
+  };
+
+  const resumeMobileWorkout = () => {
+    dispatch({ type: "RESUME_WORKOUT" });
+  };
+
+  const openMobileSession = (sessionIndex: number) => {
+    if (hasActiveWorkout) {
+      if (!state.mobileBodyPartName && mobileSessionIndex === sessionIndex) {
+        resumeMobileWorkout();
+        return;
+      }
+      setPendingSwitchTarget({ type: "session", sessionIndex, label: `Session ${sessionIndex + 1}` });
+      return;
+    }
+    resetAndStartWorkout({
+      activeSession: sessionIndex,
+      mobileSessionIndex: sessionIndex,
+      mobileBodyPartName: null,
+    });
+  };
+
+  const openMobileBodyPart = (part: BodyPartDefinition) => {
+    if (hasActiveWorkout) {
+      if (state.mobileBodyPartName === part.name) {
+        resumeMobileWorkout();
+        return;
+      }
+      setPendingSwitchTarget({ type: "bodyPart", part, label: part.name });
+      return;
+    }
+    resetAndStartWorkout({
+      activeSession: nextOpenSession,
+      mobileSessionIndex: nextOpenSession,
+      mobileBodyPartName: part.name,
+    });
+  };
+
+  const openMobileExercise = (exerciseId: string) => {
+    setNavDirection("forward");
+    dispatch({ type: "OPEN_EXERCISE", exerciseId });
+  };
+
+  const changeExerciseLevel = (exerciseId: string, nextLevel: number) => {
+    dispatch({ type: "CHANGE_EXERCISE_LEVEL", exerciseId, nextLevel });
+  };
+
+  const rawActiveExercise = mobileExerciseId ? EXERCISES.find((item) => item.id === mobileExerciseId) : null;
+  const activeExercise = rawActiveExercise ? applyPlanOverride(rawActiveExercise, state.planOverrides, state.exerciseLevels) : null;
+  const activeTotalSets = activeExercise?.setsCount || 3;
+  const activeSetIndex = activeExercise
+    ? (Array.from({ length: activeTotalSets }, (_, index) => index).find((index) => !state.sets[`${activeExercise.id}-${index}`]) ?? activeTotalSets)
+    : 0;
+
+  const completeMobileSet = (repsValue: number) => {
+    if (!activeExercise || activeSetIndex >= activeTotalSets) return;
+    const sessionExercises = (mobileBodyPart ? exercisesForBodyPart(mobileBodyPart) : planExercises)
+      .map((item) => applyPlanOverride(item, state.planOverrides, state.exerciseLevels))
+      .filter((item): item is ResolvedExercise => Boolean(item));
+    const loggedAt = Date.now();
+    const payload = {
+      exerciseId: activeExercise.id,
+      setIndex: activeSetIndex,
+      repsValue,
+      sessionExercises,
+      now: loggedAt,
+    };
+    const { loggedSet } = computeCompleteSet(state, payload);
+    if (!loggedSet) return;
+    dispatch({ type: "COMPLETE_SET", ...payload });
+    setUndoToast(loggedSet);
+    if (undoTimerRef.current) window.clearTimeout(undoTimerRef.current);
+    undoTimerRef.current = window.setTimeout(() => setUndoToast(null), 5000);
+  };
+
+  const undoLastSet = () => {
+    if (!undoToast?.key) return;
+    const snapshot = undoToast;
+    if (undoTimerRef.current) window.clearTimeout(undoTimerRef.current);
+    setUndoToast(null);
+    dispatch({ type: "UNDO_SET", snapshot });
+  };
+
+  const discardSession = () => {
+    setLeaveConfirmOpen(false);
+    setStalePromptOpen(false);
+    setUndoToast(null);
+    dispatch({ type: "DISCARD_SESSION" });
+  };
+
+  const finishSession = () => {
+    setLeaveConfirmOpen(false);
+    setUndoToast(null);
+    const completedAt = Date.now();
+    const id = globalThis.crypto?.randomUUID?.() || `${completedAt}-${Math.random().toString(36).slice(2, 8)}`;
+    const { summary } = computeFinishSession(state, { completedAt, id });
+    dispatch({ type: "FINISH_SESSION", completedAt, id });
+    if (summary) setSessionSummary(summary);
+  };
+
+  const exportBackup = () => {
+    const payload = JSON.stringify({ ...state, _version: STORAGE_VERSION }, null, 2);
+    const blob = new Blob([payload], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = `htf-backup-${dateKey(new Date())}.json`;
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    URL.revokeObjectURL(url);
+  };
+
+  const importBackup = (rawText: string) => {
+    const result = parseImportedState(rawText);
+    if (result.error || !result.state) return { error: result.error };
+    dispatch({ type: "IMPORT_STATE", nextState: result.state });
+    return { ok: true };
+  };
+
+  const logout = () => {
+    localStorage.removeItem(STORAGE_KEY);
+    localStorage.removeItem(LEGACY_STORAGE_KEY);
+    dispatch({ type: "RESET_ALL" });
+    setSetupOpen(false);
+    setSessionSummary(null);
+    setSelectedHistoryEntry(null);
+    setMobileProfileOpen(false);
+  };
+
+  const finishPlanGeneration = useCallback(() => setPlanGenerating(false), []);
+
+  const storageBanner = storageError ? (
+    <StorageErrorBanner message={storageError} onDismiss={() => setStorageError("")} />
+  ) : null;
+
+  if (state?._newerVersion) {
+    const downloadRawBackup = () => {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY) || "";
+        const blob = new Blob([raw], { type: "application/json" });
+        const url = URL.createObjectURL(blob);
+        const anchor = document.createElement("a");
+        anchor.href = url;
+        anchor.download = `htf-backup-v${state._newerVersion}-${dateKey(new Date())}.json`;
+        document.body.appendChild(anchor);
+        anchor.click();
+        anchor.remove();
+        URL.revokeObjectURL(url);
+      } catch {
+        // Ignore download failure
+      }
+    };
+    return (
+      <main className="mobile-status-screen" role="alert">
+        <section className="mobile-status-card">
+          <h1>Update required</h1>
+          <p>
+            Your saved workout data (v{state._newerVersion}) was created by a newer version of HTF than this app
+            supports (v{STORAGE_VERSION}). Existing data was kept untouched so nothing is lost.
+          </p>
+          <div className="mobile-status-actions">
+            <button type="button" className="primary" onClick={() => window.location.reload()}>
+              Reload app
+            </button>
+            <button type="button" className="secondary" onClick={downloadRawBackup}>
+              Download raw backup
+            </button>
+          </div>
+        </section>
+      </main>
+    );
+  }
+
+  if (!state.disclaimerAccepted) {
+    return (
+      <>
+        {storageBanner}
+        <HealthDisclaimerScreen onAccept={() => dispatch({ type: "ACCEPT_DISCLAIMER" })} />
+      </>
+    );
+  }
+
+  if (!state.profile) {
+    return (
+      <>
+        {storageBanner}
+        <ProfileSetup state={state} setState={updateSetupState} onCancel={() => setTab("today")} onComplete={() => setPlanGenerating(true)} />
+      </>
+    );
+  }
+  if (planGenerating) {
+    return (
+      <>
+        {storageBanner}
+        <PlanGenerationScreen onFinished={finishPlanGeneration} />
+      </>
+    );
+  }
+  if (setupOpen) {
+    return (
+      <>
+        {storageBanner}
+        <ProfileSetup
+          state={state}
+          setState={updateSetupState}
+          nameOnly={Boolean(state.profile && !String(state.profile.name || "").trim())}
+          onCancel={() => setSetupOpen(false)}
+          onComplete={() => setSetupOpen(false)}
+        />
+      </>
+    );
+  }
+  if (mobileProfileEditOpen) {
+    return (
+      <>
+        {storageBanner}
+        <ProfileEdit
+          profile={state.profile}
+          onBack={() => setMobileProfileEditOpen(false)}
+          onSave={(nextProfile) => {
+            dispatch({ type: "UPDATE_PROFILE", nextProfile });
+            setMobileProfileEditOpen(false);
+          }}
+        />
+      </>
+    );
+  }
+  if (sessionSummary) {
+    return (
+      <>
+        {storageBanner}
+        <WorkoutSummary
+          summary={sessionSummary}
+          currentTrack={state.track}
+          onUpgradeTrack={(nextTrack) => dispatch({ type: "UPGRADE_TRACK", nextTrack })}
+          onApplyExerciseProgression={changeExerciseLevel}
+          onDone={() => setSessionSummary(null)}
+          onViewProgress={() => { setSessionSummary(null); setTab("progress"); }}
+        />
+      </>
+    );
+  }
+
+  const switchDialog = (
+    <SwitchSessionDialog
+      open={Boolean(pendingSwitchTarget)}
+      currentLabel={activeWorkoutLabel}
+      nextLabel={pendingSwitchTarget?.label || "new workout"}
+      loggedSetsCount={activeLoggedSetsCount}
+      onKeepCurrent={() => {
+        setPendingSwitchTarget(null);
+        resumeMobileWorkout();
+      }}
+      onConfirmSwitch={() => {
+        const target = pendingSwitchTarget;
+        if (!target) return;
+        if (target.type === "session") {
+          resetAndStartWorkout({
+            activeSession: target.sessionIndex,
+            mobileSessionIndex: target.sessionIndex,
+            mobileBodyPartName: null,
+          });
+        } else {
+          resetAndStartWorkout({
+            activeSession: nextOpenSession,
+            mobileSessionIndex: nextOpenSession,
+            mobileBodyPartName: target.part.name,
+          });
+        }
+      }}
+    />
+  );
+
+  const leaveDialog = (
+    <LeaveSessionDialog
+      open={leaveConfirmOpen}
+      loggedSetsCount={activeLoggedSetsCount}
+      onKeepTraining={() => setLeaveConfirmOpen(false)}
+      onSaveAndPause={() => {
+        setLeaveConfirmOpen(false);
+        dispatch({ type: "SAVE_AND_PAUSE", now: Date.now() });
+      }}
+      onDiscard={discardSession}
+    />
+  );
+
+  const staleHoursAgo = state.lastSetAt
+    ? Math.max(6, Math.round((mountNowMs - state.lastSetAt) / (60 * 60 * 1000)))
+    : 6;
+  const staleDialog = (
+    <StaleSessionDialog
+      open={stalePromptOpen && hasActiveWorkout}
+      workoutLabel={activeWorkoutLabel}
+      loggedSetsCount={activeLoggedSetsCount}
+      hoursAgo={staleHoursAgo}
+      onResume={() => {
+        setStalePromptOpen(false);
+        resumeMobileWorkout();
+      }}
+      onDiscard={discardSession}
+    />
+  );
+
+  if (tab === "today" && mobileView === "exercise-list") {
+    const exercises = mobileBodyPart
+      ? exercisesForBodyPart(mobileBodyPart)
+          .map((exercise) => applyPlanOverride(exercise, state.planOverrides, state.exerciseLevels))
+          .filter((exercise): exercise is ResolvedExercise => Boolean(exercise))
+      : planExercises;
+    return (
+      <>
+        {storageBanner}
+        <SessionExercises
+          title={mobileBodyPart ? mobileBodyPart.name : `Session ${mobileSessionIndex + 1}`}
+          subtitle={mobileBodyPart ? "Body part exercises" : `Week ${planWeek} · ${LEVEL_NAMES[state.track]} plan`}
+          exercises={exercises}
+          sets={state.sets}
+          warmup={state.warmupSession || defaultState.warmupSession}
+          onChangeWarmup={(updater) => dispatch({ type: "CHANGE_WARMUP", updater })}
+          onBack={() => dispatch({ type: "CLOSE_EXERCISE_LIST" })}
+          onOpenExercise={openMobileExercise}
+          onFinish={() => {
+            if (activeLoggedSetsCount > 0) finishSession();
+            else if (state.start) setLeaveConfirmOpen(true);
+            else discardSession();
+          }}
+        />
+        {leaveDialog}
+        {staleDialog}
+      </>
+    );
+  }
+
+  if (tab === "today" && mobileView === "exercise" && activeExercise) {
+    const sessionExercises = mobileBodyPart
+      ? exercisesForBodyPart(mobileBodyPart)
+          .map((exercise) => applyPlanOverride(exercise, state.planOverrides, state.exerciseLevels))
+          .filter((exercise): exercise is ResolvedExercise => Boolean(exercise))
+      : planExercises;
+    const currentIndex = sessionExercises.findIndex((item) => item.id === activeExercise.id);
+    const isExerciseComplete = (item: ResolvedExercise) => {
+      const count = item.setsCount || 3;
+      return Array.from({ length: count }, (_, idx) => idx).every((idx) => Boolean(state.sets[`${item.id}-${idx}`]));
+    };
+    const nextExercise =
+      sessionExercises.slice(currentIndex + 1).find((item) => !isExerciseComplete(item))
+      || sessionExercises.slice(0, Math.max(0, currentIndex)).find((item) => !isExerciseComplete(item))
+      || null;
+
+    const previousStep = state.workoutHistory?.[state.workoutHistory.length - 1];
+    const previousExerciseName = previousStep?.mobileView === "exercise" && previousStep.mobileExerciseId
+      ? EXERCISES.find((item) => item.id === previousStep.mobileExerciseId)?.name
+      : null;
+    const backLabel = previousExerciseName
+      ? `Back to ${previousExerciseName}`
+      : previousStep?.mobileView === "home"
+        ? "Back to Train"
+        : "Back to exercises";
+
+    const sessionTotalSets = sessionExercises.reduce((total, item) => total + (item.setsCount || 3), 0);
+    const sessionLoggedSets = sessionExercises.reduce((total, item) => {
+      const count = item.setsCount || 3;
+      return total + Array.from({ length: count }, (_, idx) => idx).filter((idx) => Number(state.sets[`${item.id}-${idx}`]) > 0).length;
+    }, 0);
+    const lastTimeEntry = [...state.log]
+      .sort((a, b) => b.d - a.d)
+      .find((entry) => {
+        const setsList = entry.exerciseSets?.[activeExercise.id];
+        return Array.isArray(setsList) && setsList.length > 0;
+      });
+    const lastTimeSets = lastTimeEntry?.exerciseSets?.[activeExercise.id] || [];
+    const restActiveForThis = Boolean(state.restEndsAt || state.restPendingFor?.exerciseId === activeExercise.id);
+
+    return (
+      <>
+        {storageBanner}
+        <ExercisePlayer
+          exercise={activeExercise}
+          exerciseNumber={currentIndex >= 0 ? currentIndex + 1 : 1}
+          totalExercises={sessionExercises.length}
+          sessionLoggedSets={sessionLoggedSets}
+          sessionTotalSets={sessionTotalSets}
+          lastTimeSets={lastTimeSets}
+          theme={resolvedTheme}
+          timerBase={state.timerBase || 0}
+          timerStartedAt={state.timerStartedAt || null}
+          restEndsAt={state.restEndsAt || null}
+          restTotalSeconds={state.restTotalSeconds || activeExercise.restSeconds || 90}
+          restActiveForThis={restActiveForThis}
+          setIndex={activeSetIndex}
+          sets={state.sets}
+          effortRating={state.effort?.[activeExercise.id] || null}
+          nextExercise={nextExercise}
+          backLabel={backLabel}
+          navDirection={navDirection}
+          undoToast={undoToast}
+          onDismissUndoToast={() => {
+            if (undoTimerRef.current) window.clearTimeout(undoTimerRef.current);
+            setUndoToast(null);
+          }}
+          onBack={() => {
+            setNavDirection("back");
+            dispatch({ type: "NAVIGATE_BACK", now: Date.now() });
+          }}
+          onExitSession={() => setLeaveConfirmOpen(true)}
+          onNextExercise={openMobileExercise}
+          onFinishWorkout={finishSession}
+          onToggleTimer={() => dispatch({ type: "TOGGLE_HOLD_TIMER", now: Date.now() })}
+          onResetTimer={() => dispatch({ type: "RESET_HOLD_TIMER" })}
+          onCompleteSet={completeMobileSet}
+          onUndoLastSet={undoLastSet}
+          onRateEffort={(exerciseId, rating) => dispatch({ type: "RATE_EFFORT", exerciseId, rating })}
+          onChangeLevel={changeExerciseLevel}
+          onAdjustRest={(delta) => dispatch({
+            type: "ADJUST_REST",
+            delta,
+            fallbackRestSeconds: activeExercise.restSeconds || 90,
+            now: Date.now(),
+          })}
+          onSkipRest={() => dispatch({ type: "SKIP_REST" })}
+        />
+        {leaveDialog}
+        {staleDialog}
+      </>
+    );
+  }
+
+  const displaySession = state.start ? activeSession : nextOpenSession;
+  const activeWorkoutTone = mobileBodyPart
+    ? mobileBodyPart.name.toLowerCase()
+    : getMuscleTone((activeExercise || planExercises[0])?.muscles?.[0] || "chest");
+  const profileDialog = (
+    <ProfileDialog
+      open={mobileProfileOpen}
+      profile={state.profile}
+      theme={state.theme}
+      storageError={storageError}
+      onChangeTheme={(theme) => dispatch({ type: "SET_THEME", theme })}
+      onExportData={exportBackup}
+      onImportData={importBackup}
+      onClose={() => setMobileProfileOpen(false)}
+      onEdit={() => { setMobileProfileOpen(false); setMobileProfileEditOpen(true); }}
+      onLogout={logout}
+    />
+  );
+
+  if (tab === "today") {
+    return (
+      <>
+        {storageBanner}
+        <TrainDashboard
+          state={state}
+          log={state.log}
+          target={sessionTarget}
+          weekNumber={planWeek}
+          activeSession={displaySession}
+          planCount={planExercises.length}
+          onOpenProfile={() => setMobileProfileOpen(true)}
+          onOpenSession={openMobileSession}
+          onResumeWorkout={resumeMobileWorkout}
+          onOpenBodyPart={openMobileBodyPart}
+          onManagePlan={() => setTab("plan")}
+        />
+        <Nav tab={tab} setTab={setTab} hasActiveWorkout={hasActiveWorkout} activeTone={activeWorkoutTone} />
+        {profileDialog}
+        {switchDialog}
+        {staleDialog}
+      </>
+    );
+  }
+
+  if (tab === "plan") {
+    return (
+      <>
+        {storageBanner}
+        <Plan
+          state={state}
+          target={sessionTarget}
+          currentWeekLogs={currentWeekLogs}
+          activeSession={displaySession}
+          hasActiveWorkout={hasActiveWorkout}
+          activeWorkoutLabel={activeWorkoutLabel}
+          onOpenProfile={() => setMobileProfileOpen(true)}
+          onStartSession={openMobileSession}
+          onResumeWorkout={resumeMobileWorkout}
+          onChangeSessionPlan={(sessionIndex, nextIds) => dispatch({ type: "CHANGE_SESSION_PLAN", sessionIndex, nextIds })}
+          onUpdateOverride={(exerciseId, patch) => dispatch({ type: "UPDATE_PLAN_OVERRIDE", exerciseId, patch })}
+          onChangeLevel={changeExerciseLevel}
+          onUpgradeTrack={(nextTrack) => dispatch({ type: "UPGRADE_TRACK", nextTrack })}
+        />
+        <Nav tab={tab} setTab={setTab} hasActiveWorkout={hasActiveWorkout} activeTone={activeWorkoutTone} />
+        {profileDialog}
+        {switchDialog}
+        {staleDialog}
+      </>
+    );
+  }
+
+  return (
+    <>
+      {storageBanner}
+      <ProgressView
+        profile={state.profile}
+        log={state.log}
+        plannedWeekLogs={plannedWeekLogs}
+        sessionTarget={sessionTarget}
+        historyEntries={historyEntries}
+        onOpenProfile={() => setMobileProfileOpen(true)}
+        onStartWorkout={() => setTab("today")}
+        onSelectHistoryEntry={setSelectedHistoryEntry}
+      />
+      <Nav tab={tab} setTab={setTab} hasActiveWorkout={hasActiveWorkout} activeTone={activeWorkoutTone} />
+      {profileDialog}
+      {staleDialog}
+      <HistoryDetailDialog
+        open={Boolean(selectedHistoryEntry)}
+        entry={selectedHistoryEntry}
+        onClose={() => setSelectedHistoryEntry(null)}
+        onDelete={(targetEntry) => dispatch({ type: "DELETE_LOG_ENTRY", targetEntry })}
+      />
+    </>
+  );
+}
+
+export default function App() {
+  return (
+    <Suspense fallback={null}>
+      <AppContent />
+    </Suspense>
+  );
+}
