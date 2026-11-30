@@ -1,10 +1,35 @@
-import { lazy, Suspense, useCallback, useEffect, useReducer, useRef, useState, type ComponentType } from "react";
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useReducer,
+  useRef,
+  useState,
+  type ComponentType,
+} from "react";
 import { EXERCISES } from "./data/training";
-import { defaultState, LEGACY_STORAGE_KEY, loadState, parseImportedState, STORAGE_KEY, STORAGE_VERSION } from "./app/appState";
+import {
+  defaultState,
+  LEGACY_STORAGE_KEY,
+  loadState,
+  parseImportedState,
+  STORAGE_KEY,
+  STORAGE_VERSION,
+} from "./app/appState";
 import { Nav } from "./components/navigation/AppNavigation";
 import { HealthDisclaimerScreen } from "./components/onboarding/HealthDisclaimerScreen";
-import { HistoryDetailDialog, LeaveSessionDialog, StaleSessionDialog, SwitchSessionDialog } from "./components/workout/WorkoutDialogs";
-import { appReducer, completeMobileSet as computeCompleteSet, finishSession as computeFinishSession } from "./domain/sessionEngine";
+import {
+  HistoryDetailDialog,
+  LeaveSessionDialog,
+  StaleSessionDialog,
+  SwitchSessionDialog,
+} from "./components/workout/WorkoutDialogs";
+import {
+  appReducer,
+  completeMobileSet as computeCompleteSet,
+  finishSession as computeFinishSession,
+} from "./domain/sessionEngine";
 import {
   BODY_PARTS,
   dateKey,
@@ -52,38 +77,31 @@ const ProfileSetup = lazyNamed<{
   onComplete?: () => void;
   nameOnly?: boolean;
 }>(() => import("./components/onboarding/ProfileSetup"), "ProfileSetup");
-const TrainDashboard = lazyNamed<Parameters<typeof import("./screens/TrainDashboard")["TrainDashboard"]>[0]>(
-  () => import("./screens/TrainDashboard"),
-  "TrainDashboard",
-);
-const Plan = lazyNamed<Parameters<typeof import("./screens/Plan")["Plan"]>[0]>(
+const TrainDashboard = lazyNamed<
+  Parameters<(typeof import("./screens/TrainDashboard"))["TrainDashboard"]>[0]
+>(() => import("./screens/TrainDashboard"), "TrainDashboard");
+const Plan = lazyNamed<Parameters<(typeof import("./screens/Plan"))["Plan"]>[0]>(
   () => import("./screens/Plan"),
   "Plan",
 );
-const ProfileDialog = lazyNamed<Parameters<typeof import("./screens/ProfileDialog")["ProfileDialog"]>[0]>(
-  () => import("./screens/ProfileDialog"),
-  "ProfileDialog",
-);
-const ProfileEdit = lazyNamed<Parameters<typeof import("./screens/ProfileEdit")["ProfileEdit"]>[0]>(
-  () => import("./screens/ProfileEdit"),
-  "ProfileEdit",
-);
-const ProgressView = lazyNamed<Parameters<typeof import("./screens/ProgressCharts")["ProgressView"]>[0]>(
-  () => import("./screens/ProgressCharts"),
-  "ProgressView",
-);
-const ExercisePlayer = lazyNamed<Parameters<typeof import("./screens/ExercisePlayer")["ExercisePlayer"]>[0]>(
-  () => import("./screens/ExercisePlayer"),
-  "ExercisePlayer",
-);
-const SessionExercises = lazyNamed<Parameters<typeof import("./screens/SessionExercises")["SessionExercises"]>[0]>(
-  () => import("./screens/SessionExercises"),
-  "SessionExercises",
-);
-const WorkoutSummary = lazyNamed<Parameters<typeof import("./screens/WorkoutSummary")["WorkoutSummary"]>[0]>(
-  () => import("./screens/WorkoutSummary"),
-  "WorkoutSummary",
-);
+const ProfileDialog = lazyNamed<
+  Parameters<(typeof import("./screens/ProfileDialog"))["ProfileDialog"]>[0]
+>(() => import("./screens/ProfileDialog"), "ProfileDialog");
+const ProfileEdit = lazyNamed<
+  Parameters<(typeof import("./screens/ProfileEdit"))["ProfileEdit"]>[0]
+>(() => import("./screens/ProfileEdit"), "ProfileEdit");
+const ProgressView = lazyNamed<
+  Parameters<(typeof import("./screens/ProgressCharts"))["ProgressView"]>[0]
+>(() => import("./screens/ProgressCharts"), "ProgressView");
+const ExercisePlayer = lazyNamed<
+  Parameters<(typeof import("./screens/ExercisePlayer"))["ExercisePlayer"]>[0]
+>(() => import("./screens/ExercisePlayer"), "ExercisePlayer");
+const SessionExercises = lazyNamed<
+  Parameters<(typeof import("./screens/SessionExercises"))["SessionExercises"]>[0]
+>(() => import("./screens/SessionExercises"), "SessionExercises");
+const WorkoutSummary = lazyNamed<
+  Parameters<(typeof import("./screens/WorkoutSummary"))["WorkoutSummary"]>[0]
+>(() => import("./screens/WorkoutSummary"), "WorkoutSummary");
 
 type PendingSwitchTarget =
   | { type: "session"; sessionIndex: number; label: string }
@@ -103,7 +121,13 @@ function StorageErrorBanner({ message, onDismiss }: { message: string; onDismiss
       {...swipeProps}
     >
       <span>{message}</span>
-      <button type="button" aria-label="Dismiss storage notice" onClick={() => triggerDismiss(0, -1)}>×</button>
+      <button
+        type="button"
+        aria-label="Dismiss storage notice"
+        onClick={() => triggerDismiss(0, -1)}
+      >
+        ×
+      </button>
     </div>
   );
 }
@@ -115,19 +139,23 @@ function AppContent() {
   const [resolvedTheme, setResolvedTheme] = useState<"light" | "dark">(() =>
     document.documentElement.dataset.theme === "light" ? "light" : "dark",
   );
-  const [setupOpen, setSetupOpen] = useState(() => Boolean(state.profile && !String(state.profile.name || "").trim()));
+  const [setupOpen, setSetupOpen] = useState(() =>
+    Boolean(state.profile && !String(state.profile.name || "").trim()),
+  );
   const [sessionSummary, setSessionSummary] = useState<WorkoutSummaryData | null>(null);
   const [selectedHistoryEntry, setSelectedHistoryEntry] = useState<LogEntry | null>(null);
   const [mobileProfileOpen, setMobileProfileOpen] = useState(false);
   const [mobileProfileEditOpen, setMobileProfileEditOpen] = useState(false);
   const [leaveConfirmOpen, setLeaveConfirmOpen] = useState(false);
-  const [stalePromptOpen, setStalePromptOpen] = useState(() => Boolean(
-    !state?._newerVersion
-    && state?.profile
-    && state?.lastSetAt
-    && Object.values(state?.sets || {}).some((val) => Number(val) > 0)
-    && Date.now() - state.lastSetAt > STALE_WORKOUT_MS,
-  ));
+  const [stalePromptOpen, setStalePromptOpen] = useState(() =>
+    Boolean(
+      !state?._newerVersion &&
+      state?.profile &&
+      state?.lastSetAt &&
+      Object.values(state?.sets || {}).some((val) => Number(val) > 0) &&
+      Date.now() - state.lastSetAt > STALE_WORKOUT_MS,
+    ),
+  );
   const [pendingSwitchTarget, setPendingSwitchTarget] = useState<PendingSwitchTarget | null>(null);
   const [storageError, setStorageError] = useState("");
   const [navDirection, setNavDirection] = useState<"forward" | "back">("forward");
@@ -137,7 +165,9 @@ function AppContent() {
   const tab = state.tab || "today";
   const mobileView = state.mobileView || "home";
   const activeSession = Number.isInteger(state.activeSession) ? state.activeSession : 0;
-  const mobileSessionIndex = Number.isInteger(state.mobileSessionIndex) ? state.mobileSessionIndex : 0;
+  const mobileSessionIndex = Number.isInteger(state.mobileSessionIndex)
+    ? state.mobileSessionIndex
+    : 0;
   const mobileBodyPart = state.mobileBodyPartName
     ? BODY_PARTS.find((part) => part.name === state.mobileBodyPartName) || null
     : null;
@@ -167,7 +197,8 @@ function AppContent() {
     const media = window.matchMedia("(prefers-color-scheme: dark)");
     const themeColor = document.querySelector('meta[name="theme-color"]');
     const applyTheme = () => {
-      const theme: "light" | "dark" = state.theme === "system" ? (media.matches ? "dark" : "light") : state.theme;
+      const theme: "light" | "dark" =
+        state.theme === "system" ? (media.matches ? "dark" : "light") : state.theme;
       setResolvedTheme(theme);
       document.documentElement.dataset.theme = theme;
       document.documentElement.style.colorScheme = theme;
@@ -199,25 +230,34 @@ function AppContent() {
     return () => document.removeEventListener("visibilitychange", handleVisibility);
   }, []);
 
-  useEffect(() => () => {
-    if (undoTimerRef.current) window.clearTimeout(undoTimerRef.current);
-  }, []);
+  useEffect(
+    () => () => {
+      if (undoTimerRef.current) window.clearTimeout(undoTimerRef.current);
+    },
+    [],
+  );
 
   const sessionTarget = Math.min(6, Math.max(3, Number(state.profile?.frequency) || 3));
   const planWeek = getWeekNumber(state.profile?.planStartedAt || state.log[0]?.d || Date.now());
   const weekStart = startOfWeek(new Date());
   const currentWeekLogs = state.log.filter((entry) => new Date(entry.d) >= weekStart);
   const plannedWeekLogs = currentWeekLogs.filter((entry) => entry.kind !== "body-part");
-  const nextOpenSession = Array.from({ length: sessionTarget }, (_, index) => index)
-    .find((index) => !plannedWeekLogs.some((entry) => entry.session === index)) ?? 0;
-  const historyEntries = [...state.log].sort((a, b) => new Date(b.d).getTime() - new Date(a.d).getTime());
+  const nextOpenSession =
+    Array.from({ length: sessionTarget }, (_, index) => index).find(
+      (index) => !plannedWeekLogs.some((entry) => entry.session === index),
+    ) ?? 0;
+  const historyEntries = [...state.log].sort(
+    (a, b) => new Date(b.d).getTime() - new Date(a.d).getTime(),
+  );
   const planExercises = buildExercisesForIds(
     getSessionPlanIds(state, mobileSessionIndex),
     state.planOverrides,
     state.exerciseLevels,
   );
 
-  const activeLoggedSetsCount = Object.values(state.sets || {}).filter((val) => Number(val) > 0).length;
+  const activeLoggedSetsCount = Object.values(state.sets || {}).filter(
+    (val) => Number(val) > 0,
+  ).length;
   const hasActiveWorkout = Boolean(state.start || activeLoggedSetsCount > 0);
   const activeWorkoutLabel = state.mobileBodyPartName || `Session ${mobileSessionIndex + 1}`;
 
@@ -237,7 +277,11 @@ function AppContent() {
         resumeMobileWorkout();
         return;
       }
-      setPendingSwitchTarget({ type: "session", sessionIndex, label: `Session ${sessionIndex + 1}` });
+      setPendingSwitchTarget({
+        type: "session",
+        sessionIndex,
+        label: `Session ${sessionIndex + 1}`,
+      });
       return;
     }
     resetAndStartWorkout({
@@ -272,11 +316,17 @@ function AppContent() {
     dispatch({ type: "CHANGE_EXERCISE_LEVEL", exerciseId, nextLevel });
   };
 
-  const rawActiveExercise = mobileExerciseId ? EXERCISES.find((item) => item.id === mobileExerciseId) : null;
-  const activeExercise = rawActiveExercise ? applyPlanOverride(rawActiveExercise, state.planOverrides, state.exerciseLevels) : null;
+  const rawActiveExercise = mobileExerciseId
+    ? EXERCISES.find((item) => item.id === mobileExerciseId)
+    : null;
+  const activeExercise = rawActiveExercise
+    ? applyPlanOverride(rawActiveExercise, state.planOverrides, state.exerciseLevels)
+    : null;
   const activeTotalSets = activeExercise?.setsCount || 3;
   const activeSetIndex = activeExercise
-    ? (Array.from({ length: activeTotalSets }, (_, index) => index).find((index) => !state.sets[`${activeExercise.id}-${index}`]) ?? activeTotalSets)
+    ? (Array.from({ length: activeTotalSets }, (_, index) => index).find(
+        (index) => !state.sets[`${activeExercise.id}-${index}`],
+      ) ?? activeTotalSets)
     : 0;
 
   const completeMobileSet = (repsValue: number) => {
@@ -319,7 +369,9 @@ function AppContent() {
     setLeaveConfirmOpen(false);
     setUndoToast(null);
     const completedAt = Date.now();
-    const id = globalThis.crypto?.randomUUID?.() || `${completedAt}-${Math.random().toString(36).slice(2, 8)}`;
+    const id =
+      globalThis.crypto?.randomUUID?.() ||
+      `${completedAt}-${Math.random().toString(36).slice(2, 8)}`;
     const { summary } = computeFinishSession(state, { completedAt, id });
     dispatch({ type: "FINISH_SESSION", completedAt, id });
     if (summary) setSessionSummary(summary);
@@ -383,8 +435,9 @@ function AppContent() {
         <section className="mobile-status-card">
           <h1>Update required</h1>
           <p>
-            Your saved workout data (v{state._newerVersion}) was created by a newer version of HTF than this app
-            supports (v{STORAGE_VERSION}). Existing data was kept untouched so nothing is lost.
+            Your saved workout data (v{state._newerVersion}) was created by a newer version of HTF
+            than this app supports (v{STORAGE_VERSION}). Existing data was kept untouched so nothing
+            is lost.
           </p>
           <div className="mobile-status-actions">
             <button type="button" className="primary" onClick={() => window.location.reload()}>
@@ -412,7 +465,12 @@ function AppContent() {
     return (
       <>
         {storageBanner}
-        <ProfileSetup state={state} setState={updateSetupState} onCancel={() => setTab("today")} onComplete={() => setPlanGenerating(true)} />
+        <ProfileSetup
+          state={state}
+          setState={updateSetupState}
+          onCancel={() => setTab("today")}
+          onComplete={() => setPlanGenerating(true)}
+        />
       </>
     );
   }
@@ -463,7 +521,10 @@ function AppContent() {
           onUpgradeTrack={(nextTrack) => dispatch({ type: "UPGRADE_TRACK", nextTrack })}
           onApplyExerciseProgression={changeExerciseLevel}
           onDone={() => setSessionSummary(null)}
-          onViewProgress={() => { setSessionSummary(null); setTab("progress"); }}
+          onViewProgress={() => {
+            setSessionSummary(null);
+            setTab("progress");
+          }}
         />
       </>
     );
@@ -540,7 +601,11 @@ function AppContent() {
         {storageBanner}
         <SessionExercises
           title={mobileBodyPart ? mobileBodyPart.name : `Session ${mobileSessionIndex + 1}`}
-          subtitle={mobileBodyPart ? "Body part exercises" : `Week ${planWeek} · ${LEVEL_NAMES[state.track]} plan`}
+          subtitle={
+            mobileBodyPart
+              ? "Body part exercises"
+              : `Week ${planWeek} · ${LEVEL_NAMES[state.track]} plan`
+          }
           exercises={exercises}
           sets={state.sets}
           warmup={state.warmupSession || defaultState.warmupSession}
@@ -568,27 +633,40 @@ function AppContent() {
     const currentIndex = sessionExercises.findIndex((item) => item.id === activeExercise.id);
     const isExerciseComplete = (item: ResolvedExercise) => {
       const count = item.setsCount || 3;
-      return Array.from({ length: count }, (_, idx) => idx).every((idx) => Boolean(state.sets[`${item.id}-${idx}`]));
+      return Array.from({ length: count }, (_, idx) => idx).every((idx) =>
+        Boolean(state.sets[`${item.id}-${idx}`]),
+      );
     };
     const nextExercise =
-      sessionExercises.slice(currentIndex + 1).find((item) => !isExerciseComplete(item))
-      || sessionExercises.slice(0, Math.max(0, currentIndex)).find((item) => !isExerciseComplete(item))
-      || null;
+      sessionExercises.slice(currentIndex + 1).find((item) => !isExerciseComplete(item)) ||
+      sessionExercises
+        .slice(0, Math.max(0, currentIndex))
+        .find((item) => !isExerciseComplete(item)) ||
+      null;
 
     const previousStep = state.workoutHistory?.[state.workoutHistory.length - 1];
-    const previousExerciseName = previousStep?.mobileView === "exercise" && previousStep.mobileExerciseId
-      ? EXERCISES.find((item) => item.id === previousStep.mobileExerciseId)?.name
-      : null;
+    const previousExerciseName =
+      previousStep?.mobileView === "exercise" && previousStep.mobileExerciseId
+        ? EXERCISES.find((item) => item.id === previousStep.mobileExerciseId)?.name
+        : null;
     const backLabel = previousExerciseName
       ? `Back to ${previousExerciseName}`
       : previousStep?.mobileView === "home"
         ? "Back to Train"
         : "Back to exercises";
 
-    const sessionTotalSets = sessionExercises.reduce((total, item) => total + (item.setsCount || 3), 0);
+    const sessionTotalSets = sessionExercises.reduce(
+      (total, item) => total + (item.setsCount || 3),
+      0,
+    );
     const sessionLoggedSets = sessionExercises.reduce((total, item) => {
       const count = item.setsCount || 3;
-      return total + Array.from({ length: count }, (_, idx) => idx).filter((idx) => Number(state.sets[`${item.id}-${idx}`]) > 0).length;
+      return (
+        total +
+        Array.from({ length: count }, (_, idx) => idx).filter(
+          (idx) => Number(state.sets[`${item.id}-${idx}`]) > 0,
+        ).length
+      );
     }, 0);
     const lastTimeEntry = [...state.log]
       .sort((a, b) => b.d - a.d)
@@ -597,7 +675,9 @@ function AppContent() {
         return Array.isArray(setsList) && setsList.length > 0;
       });
     const lastTimeSets = lastTimeEntry?.exerciseSets?.[activeExercise.id] || [];
-    const restActiveForThis = Boolean(state.restEndsAt || state.restPendingFor?.exerciseId === activeExercise.id);
+    const restActiveForThis = Boolean(
+      state.restEndsAt || state.restPendingFor?.exerciseId === activeExercise.id,
+    );
 
     return (
       <>
@@ -637,14 +717,18 @@ function AppContent() {
           onResetTimer={() => dispatch({ type: "RESET_HOLD_TIMER" })}
           onCompleteSet={completeMobileSet}
           onUndoLastSet={undoLastSet}
-          onRateEffort={(exerciseId, rating) => dispatch({ type: "RATE_EFFORT", exerciseId, rating })}
+          onRateEffort={(exerciseId, rating) =>
+            dispatch({ type: "RATE_EFFORT", exerciseId, rating })
+          }
           onChangeLevel={changeExerciseLevel}
-          onAdjustRest={(delta) => dispatch({
-            type: "ADJUST_REST",
-            delta,
-            fallbackRestSeconds: activeExercise.restSeconds || 90,
-            now: Date.now(),
-          })}
+          onAdjustRest={(delta) =>
+            dispatch({
+              type: "ADJUST_REST",
+              delta,
+              fallbackRestSeconds: activeExercise.restSeconds || 90,
+              now: Date.now(),
+            })
+          }
           onSkipRest={() => dispatch({ type: "SKIP_REST" })}
         />
         {leaveDialog}
@@ -667,7 +751,10 @@ function AppContent() {
       onExportData={exportBackup}
       onImportData={importBackup}
       onClose={() => setMobileProfileOpen(false)}
-      onEdit={() => { setMobileProfileOpen(false); setMobileProfileEditOpen(true); }}
+      onEdit={() => {
+        setMobileProfileOpen(false);
+        setMobileProfileEditOpen(true);
+      }}
       onLogout={logout}
     />
   );
@@ -689,7 +776,12 @@ function AppContent() {
           onOpenBodyPart={openMobileBodyPart}
           onManagePlan={() => setTab("plan")}
         />
-        <Nav tab={tab} setTab={setTab} hasActiveWorkout={hasActiveWorkout} activeTone={activeWorkoutTone} />
+        <Nav
+          tab={tab}
+          setTab={setTab}
+          hasActiveWorkout={hasActiveWorkout}
+          activeTone={activeWorkoutTone}
+        />
         {profileDialog}
         {switchDialog}
         {staleDialog}
@@ -711,12 +803,21 @@ function AppContent() {
           onOpenProfile={() => setMobileProfileOpen(true)}
           onStartSession={openMobileSession}
           onResumeWorkout={resumeMobileWorkout}
-          onChangeSessionPlan={(sessionIndex, nextIds) => dispatch({ type: "CHANGE_SESSION_PLAN", sessionIndex, nextIds })}
-          onUpdateOverride={(exerciseId, patch) => dispatch({ type: "UPDATE_PLAN_OVERRIDE", exerciseId, patch })}
+          onChangeSessionPlan={(sessionIndex, nextIds) =>
+            dispatch({ type: "CHANGE_SESSION_PLAN", sessionIndex, nextIds })
+          }
+          onUpdateOverride={(exerciseId, patch) =>
+            dispatch({ type: "UPDATE_PLAN_OVERRIDE", exerciseId, patch })
+          }
           onChangeLevel={changeExerciseLevel}
           onUpgradeTrack={(nextTrack) => dispatch({ type: "UPGRADE_TRACK", nextTrack })}
         />
-        <Nav tab={tab} setTab={setTab} hasActiveWorkout={hasActiveWorkout} activeTone={activeWorkoutTone} />
+        <Nav
+          tab={tab}
+          setTab={setTab}
+          hasActiveWorkout={hasActiveWorkout}
+          activeTone={activeWorkoutTone}
+        />
         {profileDialog}
         {switchDialog}
         {staleDialog}
@@ -730,14 +831,22 @@ function AppContent() {
       <ProgressView
         profile={state.profile}
         log={state.log}
+        bodyWeightLog={state.bodyWeightLog}
         plannedWeekLogs={plannedWeekLogs}
         sessionTarget={sessionTarget}
         historyEntries={historyEntries}
         onOpenProfile={() => setMobileProfileOpen(true)}
         onStartWorkout={() => setTab("today")}
         onSelectHistoryEntry={setSelectedHistoryEntry}
+        onAddBodyWeight={(entry) => dispatch({ type: "ADD_BODY_WEIGHT", entry })}
+        onDeleteBodyWeight={(id) => dispatch({ type: "DELETE_BODY_WEIGHT", id })}
       />
-      <Nav tab={tab} setTab={setTab} hasActiveWorkout={hasActiveWorkout} activeTone={activeWorkoutTone} />
+      <Nav
+        tab={tab}
+        setTab={setTab}
+        hasActiveWorkout={hasActiveWorkout}
+        activeTone={activeWorkoutTone}
+      />
       {profileDialog}
       {staleDialog}
       <HistoryDetailDialog

@@ -210,4 +210,45 @@ describe("sessionEngine", () => {
     const accepted = appReducer(initial, { type: "ACCEPT_DISCLAIMER" });
     expect(accepted.disclaimerAccepted).toBe(true);
   });
+
+  it("adds, deletes, and syncs bodyWeightLog entries with profile weight", () => {
+    const initial = createTestState({
+      profile: {
+        name: "Alex",
+        age: 26,
+        height: 175,
+        weight: 70,
+        goalW: 74,
+        goal: "gain",
+        gender: "male",
+        frequency: 3,
+        objective: "muscle",
+      },
+    });
+
+    const addedFirst = appReducer(initial, {
+      type: "ADD_BODY_WEIGHT",
+      entry: { id: "bw-1", d: 1700000000000, weight: 70.5 },
+    });
+    expect(addedFirst.bodyWeightLog).toHaveLength(1);
+    expect(addedFirst.profile?.weight).toBe(70.5);
+
+    const addedOlder = appReducer(addedFirst, {
+      type: "ADD_BODY_WEIGHT",
+      entry: { id: "bw-0", d: 1699900000000, weight: 69.8 },
+    });
+    expect(addedOlder.bodyWeightLog.map((e) => e.id)).toEqual(["bw-0", "bw-1"]);
+    expect(addedOlder.profile?.weight).toBe(70.5);
+
+    const deletedLatest = appReducer(addedOlder, { type: "DELETE_BODY_WEIGHT", id: "bw-1" });
+    expect(deletedLatest.bodyWeightLog).toHaveLength(1);
+    expect(deletedLatest.profile?.weight).toBe(69.8);
+
+    const updatedProfile = appReducer(deletedLatest, {
+      type: "UPDATE_PROFILE",
+      nextProfile: { ...deletedLatest.profile!, weight: 71.2 },
+    });
+    expect(updatedProfile.bodyWeightLog).toHaveLength(2);
+    expect(updatedProfile.bodyWeightLog[1].weight).toBe(71.2);
+  });
 });
