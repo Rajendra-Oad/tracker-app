@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import { useGLTF } from "@react-three/drei";
 import * as THREE from "three";
@@ -113,11 +113,17 @@ export default function ExerciseModel({
 
   const mixer = useMemo(() => {
     if (!animations?.length) return null;
-    return new THREE.AnimationMixer(scene);
+    const nextMixer = new THREE.AnimationMixer(scene);
+    // Evaluate frame 0 immediately so the first synchronous render never flashes the standing bind pose.
+    const action = nextMixer.clipAction(animations[0]);
+    action.play();
+    nextMixer.setTime(0);
+    nextMixer.update(0);
+    return nextMixer;
   }, [scene, animations]);
 
-  // Play and clean up clip actions inside useEffect so React StrictMode remounts never leave the rig frozen in T-pose.
-  useEffect(() => {
+  // Play and clean up clip actions inside useLayoutEffect so React StrictMode remounts never flash T-pose before paint.
+  useLayoutEffect(() => {
     if (!mixer || !animations?.length) return undefined;
     const action = mixer.clipAction(animations[0]);
     action.reset();
@@ -195,8 +201,8 @@ export default function ExerciseModel({
     }
   });
 
-  // One-time scene scaling & ground alignment per model/exercise.
-  useEffect(() => {
+  // One-time scene scaling & ground alignment per model/exercise (before first paint).
+  useLayoutEffect(() => {
     scene.position.set(0, 0, 0);
     scene.rotation.set(0, 0, 0);
     scene.scale.setScalar(1);
@@ -236,8 +242,8 @@ export default function ExerciseModel({
     }
   }, [scene, mixer, animations, exercise, allBones, contactBones]);
 
-  // Vertex & named-mesh muscle highlighting (fast recolor without resetting playback).
-  useEffect(() => {
+  // Vertex & named-mesh muscle highlighting (fast recolor before paint without resetting playback).
+  useLayoutEffect(() => {
     const toneColors = {
       chest: new THREE.Color(palette.chest),
       shoulders: new THREE.Color(palette.shoulders),
