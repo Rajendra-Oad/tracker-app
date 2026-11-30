@@ -1,31 +1,13 @@
-import { defineConfig, type Plugin } from "vite";
+import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import mkcert from "vite-plugin-mkcert";
 import { VitePWA } from "vite-plugin-pwa";
 
-function nonBlockingCss(): Plugin {
-  return {
-    name: "non-blocking-css",
-    apply: "build",
-    transformIndexHtml: {
-      order: "post",
-      handler(html: string) {
-        return html.replace(
-          /<link rel="stylesheet"([^>]*?)>/g,
-          (match: string, attrs: string) =>
-            `<link rel="stylesheet"${attrs} media="print" onload="this.media='all'"><noscript>${match}</noscript>`,
-        );
-      },
-    },
-  };
-}
-
 export default defineConfig(({ command, mode }) => ({
   plugins: [
     react(),
     tailwindcss(),
-    nonBlockingCss(),
     command === "serve" && mode !== "test" ? mkcert() : null,
     mode !== "test"
       ? VitePWA({
