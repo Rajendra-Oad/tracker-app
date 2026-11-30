@@ -28,8 +28,11 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: "npm run build && npm run preview -- --port 4173 --mode test",
+    command: "npm run build && npm start",
     url: "http://localhost:4173",
+    env: {
+      PORT: "4173",
+    },
     reuseExistingServer: !process.env.CI,
     timeout: 120_000,
   },
