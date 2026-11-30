@@ -4,10 +4,28 @@ import tailwindcss from "@tailwindcss/vite";
 import mkcert from "vite-plugin-mkcert";
 import { VitePWA } from "vite-plugin-pwa";
 
+function nonBlockingCss() {
+  return {
+    name: "non-blocking-css",
+    apply: "build",
+    transformIndexHtml: {
+      order: "post",
+      handler(html) {
+        return html.replace(
+          /<link rel="stylesheet"([^>]*?)>/g,
+          (match, attrs) =>
+            `<link rel="stylesheet"${attrs} media="print" onload="this.media='all'"><noscript>${match}</noscript>`,
+        );
+      },
+    },
+  };
+}
+
 export default defineConfig(({ command, mode }) => ({
   plugins: [
     react(),
     tailwindcss(),
+    nonBlockingCss(),
     command === "serve" && mode !== "test" ? mkcert() : null,
     mode !== "test"
       ? VitePWA({
