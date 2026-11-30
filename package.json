@@ -13,6 +13,7 @@
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "format": "prettier --write .",
+    "optimize:model": "npx --yes @gltf-transform/cli optimize assets-src/push-up.original.glb public/models/push-up.glb --compress meshopt --texture-compress webp --texture-size 1024",
     "test": "vitest run"
   },
   "dependencies": {

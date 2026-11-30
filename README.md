@@ -47,7 +47,7 @@ HTF (formerly Skinny to Strong Tracker) is a local-first, mobile-first Progressi
 - Expandable 4-step warm-up checklist (`Arm circles`, `Wall push-ups`, `Bodyweight squats`, `Plank`) with a 2:30 (`150s`) countdown timer and skip/reset controls.
 - Segmented set pills, rep/hold-time stepper, timed-hold countdown timer for isometric holds like Plank, active session duration tracking (10-minute gap cap), and Screen Wake Lock support.
 - Automatic rest timer between sets and exercises with `-15s` / `+15s` adjustments, `Skip rest`, and optional audio tone and vibration cues.
-- Interactive 3D Push-ups demo loaded lazily from `/models/push-up.glb` (with a `2D guide` toggle and fallback), plus animated 2D SVG vector guides and a step-by-step Form guide modal for all other exercises.
+- Interactive 3D Push-ups demo loaded lazily from `/models/push-up.glb` (with a `2D guide` toggle and fallback), plus animated 2D SVG vector guides and a step-by-step Form guide modal for all other exercises. The uncompressed source asset is preserved at `assets-src/push-up.original.glb` and compressed to `public/models/push-up.glb` via `npm run optimize:model` (Meshopt + `gltf-transform`).
 - Swipe-dismissible 5-second **Undo** toast after logging a set, optional effort rating (`Easy`, `Good`, `Hard`), and save-and-pause / stale-session recovery prompts.
 
 ### Progress tracking

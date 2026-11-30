@@ -29,6 +29,8 @@ type TaggedMaterial = THREE.MeshPhysicalMaterial & { _htfVertexMaterial?: boolea
 const FLOOR_Y = -0.74;
 const PALM_SOLE_OFFSET = 0.032;
 
+useGLTF.preload("/models/push-up.glb");
+
 function ensureGeometryRegionWeights(child: THREE.Mesh): Float32Array | null {
   const skinIndex = child.geometry.attributes.skinIndex;
   const skinWeight = child.geometry.attributes.skinWeight;
