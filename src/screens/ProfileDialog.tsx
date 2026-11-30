@@ -201,7 +201,7 @@ export function ProfileDialog({
             aria-label="Close profile"
             onClick={closeDialog}
           >
-            <Icon name="close" size={18} />
+            <Icon name="close" size={20} />
           </button>
         </div>
       </div>

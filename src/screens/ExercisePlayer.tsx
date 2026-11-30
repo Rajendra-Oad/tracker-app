@@ -3,7 +3,12 @@ import { ErrorBoundary } from "../components/ui/ErrorBoundary";
 import { Icon } from "../components/ui/Icon";
 import { FullCueDialog } from "../components/workout/WorkoutDialogs";
 import { getExerciseMedia } from "../data/exerciseMedia";
-import { formatElapsedTime, getMuscleTone, isTimedExercise, parseTargetReps } from "../features/dashboard/utils/dashboardUtils";
+import {
+  formatElapsedTime,
+  getMuscleTone,
+  isTimedExercise,
+  parseTargetReps,
+} from "../features/dashboard/utils/dashboardUtils";
 import { ExerciseIllustration } from "../features/exercise/components/ExerciseIllustration";
 import { playTimerTone } from "../features/workout/utils/workoutSession";
 import { useLiveNow } from "../hooks/useLiveNow";
@@ -95,9 +100,11 @@ function UndoThumbToast({
       aria-live="polite"
       {...swipeProps}
     >
-      <Icon name="check" size={15} />
+      <Icon name="check" size={16} weight="Bold" />
       <span>{toast.label}</span>
-      <button type="button" onClick={onUndo}>Undo</button>
+      <button type="button" onClick={onUndo}>
+        Undo
+      </button>
     </div>
   );
 }
@@ -171,7 +178,9 @@ export function ExercisePlayer({
 }) {
   const running = Boolean(timerStartedAt);
   const nowMs = useLiveNow(Boolean(timerStartedAt || restEndsAt), 500);
-  const elapsed = (timerBase || 0) + (timerStartedAt ? Math.max(0, Math.floor((nowMs - timerStartedAt) / 1000)) : 0);
+  const elapsed =
+    (timerBase || 0) +
+    (timerStartedAt ? Math.max(0, Math.floor((nowMs - timerStartedAt) / 1000)) : 0);
   const restSeconds = restEndsAt ? Math.max(0, Math.ceil((restEndsAt - nowMs) / 1000)) : 0;
 
   const totalSets = exercise.setsCount || 3;
@@ -184,7 +193,10 @@ export function ExercisePlayer({
   const [setReps, setSetReps] = useState(defaultReps);
   const [demoPlaying, setDemoPlaying] = useState(true);
   const [prefer2D, setPrefer2D] = useState(false);
-  const [selectedMuscleState, setSelectedMuscleState] = useState<{ exerciseId: string | null; muscle: string | null }>({
+  const [selectedMuscleState, setSelectedMuscleState] = useState<{
+    exerciseId: string | null;
+    muscle: string | null;
+  }>({
     exerciseId: null,
     muscle: null,
   });
@@ -271,7 +283,8 @@ export function ExercisePlayer({
   const media = getExerciseMedia(exercise.id);
   const has3DModel = Boolean(media.modelUrl);
   const show3DStage = has3DModel && !prefer2D;
-  const selectedMuscle = selectedMuscleState.exerciseId === exercise.id ? selectedMuscleState.muscle : null;
+  const selectedMuscle =
+    selectedMuscleState.exerciseId === exercise.id ? selectedMuscleState.muscle : null;
   const toggleSelectedMuscle = (muscleName: string) => {
     setSelectedMuscleState((prev) => ({
       exerciseId: exercise.id,
@@ -330,7 +343,12 @@ export function ExercisePlayer({
             aria-label={`Muscle focus: ${muscleShares.map((item) => `${item.muscle} ${item.pct}%`).join(", ")}`}
           >
             {muscleShares.map((item) => (
-              <i key={item.muscle} data-tone={item.tone} style={{ width: `${item.pct}%` }} aria-hidden="true" />
+              <i
+                key={item.muscle}
+                data-tone={item.tone}
+                style={{ width: `${item.pct}%` }}
+                aria-hidden="true"
+              />
             ))}
           </div>
           <div className="mobile-muscle-tags">
@@ -365,24 +383,38 @@ export function ExercisePlayer({
     </div>
   );
 
-  const headerSubtitle = mode === "rest"
-    ? (isComplete ? "Rest complete" : `Rest after Set ${completedSets.length}/${totalSets}`)
-    : isComplete
-      ? `${totalSets}/${totalSets} complete`
-      : `Set ${setIndex + 1}/${totalSets}`;
-  const sessionProgressPct = sessionTotalSets > 0 ? Math.min(100, (sessionLoggedSets / sessionTotalSets) * 100) : 0;
+  const headerSubtitle =
+    mode === "rest"
+      ? isComplete
+        ? "Rest complete"
+        : `Rest after Set ${completedSets.length}/${totalSets}`
+      : isComplete
+        ? `${totalSets}/${totalSets} complete`
+        : `Set ${setIndex + 1}/${totalSets}`;
+  const sessionProgressPct =
+    sessionTotalSets > 0 ? Math.min(100, (sessionLoggedSets / sessionTotalSets) * 100) : 0;
 
   return (
     <main className="mobile-player-shell">
       <header className="mobile-player-topbar">
-        <button type="button" className="mobile-back-button" aria-label={backLabel || "Back"} onClick={onBack}>
-          <Icon name="left" size={22} />
+        <button
+          type="button"
+          className="mobile-back-button"
+          aria-label={backLabel || "Back"}
+          onClick={onBack}
+        >
+          <Icon name="left" size={20} />
         </button>
         <div className="mobile-player-title-wrap">
           <h1>{exercise.name}</h1>
           <span>{headerSubtitle}</span>
         </div>
-        <button type="button" className="mobile-exit-btn" aria-label="Workout options" onClick={onExitSession}>
+        <button
+          type="button"
+          className="mobile-exit-btn"
+          aria-label="Workout options"
+          onClick={onExitSession}
+        >
           <Icon name="more" size={20} />
         </button>
       </header>
@@ -398,10 +430,17 @@ export function ExercisePlayer({
         >
           <span style={{ width: `${sessionProgressPct}%` }} />
         </div>
-        <small>{sessionLoggedSets} of {sessionTotalSets} sets</small>
+        <small>
+          {sessionLoggedSets} of {sessionTotalSets} sets
+        </small>
       </div>
 
-      <div className="mobile-set-pills" style={{ "--set-cols": Math.min(totalSets, 6) } as CSSProperties} role="list" aria-label="Exercise sets">
+      <div
+        className="mobile-set-pills"
+        style={{ "--set-cols": Math.min(totalSets, 6) } as CSSProperties}
+        role="list"
+        aria-label="Exercise sets"
+      >
         {setSlots.map((index) => {
           const logged = sets[`${exercise.id}-${index}`];
           const isNextDuringRest = mode === "rest" && !isComplete && index === setIndex;
@@ -419,23 +458,32 @@ export function ExercisePlayer({
         })}
       </div>
 
-      <div className={`mobile-player-workspace ios-step-${navDirection || "forward"}`} key={exercise.id}>
+      <div
+        className={`mobile-player-workspace ios-step-${navDirection || "forward"}`}
+        key={exercise.id}
+      >
         <div className="mobile-player-stage-slot">
           {mode === "rest" ? (
             <section className="mobile-rest-open" aria-label="Rest timer">
-              <span className="sr-only" aria-live="polite">{restAnnouncement}</span>
+              <span className="sr-only" aria-live="polite">
+                {restAnnouncement}
+              </span>
               <CircularTimer
                 remaining={restSeconds}
                 total={restDuration}
                 size={212}
                 clockLarge
                 label={restFinished ? "READY" : "REST"}
-                actions={(
+                actions={
                   <div className="mobile-rest-text-actions">
-                    <button type="button" onClick={() => onAdjustRest(-15)}>−15s</button>
-                    <button type="button" onClick={() => onAdjustRest(15)}>+15s</button>
+                    <button type="button" onClick={() => onAdjustRest(-15)}>
+                      −15s
+                    </button>
+                    <button type="button" onClick={() => onAdjustRest(15)}>
+                      +15s
+                    </button>
                   </div>
-                )}
+                }
               />
               <div className="mobile-rest-next-meta">
                 <strong>
@@ -444,17 +492,29 @@ export function ExercisePlayer({
                     : `Next: Set ${setIndex + 1} · ${exercise.target} ${timed ? "" : "reps"}`.trim()}
                 </strong>
                 {lastLoggedSetReps ? (
-                  <span>Last set: {lastLoggedSetReps} {timed ? "sec" : "reps"}</span>
+                  <span>
+                    Last set: {lastLoggedSetReps} {timed ? "sec" : "reps"}
+                  </span>
                 ) : null}
               </div>
             </section>
           ) : mode === "complete" ? (
             <section className="mobile-complete-open" aria-label={`${exercise.name} complete`}>
-              <div className="mobile-center-badge" aria-hidden="true"><Icon name="check" size={22} /></div>
-              <span className="mobile-center-eyebrow">Exercise {exerciseNumber} of {totalExercises} complete</span>
+              <div className="mobile-center-badge" aria-hidden="true">
+                <Icon name="check" size={20} weight="Bold" />
+              </div>
+              <span className="mobile-center-eyebrow">
+                Exercise {exerciseNumber} of {totalExercises} complete
+              </span>
               <h2>{nextExercise ? "All sets logged" : "Session complete"}</h2>
-              <div className="mobile-effort-block" role="group" aria-label="How hard did this feel?">
-                <span>Effort rating <small>(optional)</small></span>
+              <div
+                className="mobile-effort-block"
+                role="group"
+                aria-label="How hard did this feel?"
+              >
+                <span>
+                  Effort rating <small>(optional)</small>
+                </span>
                 <div className="mobile-effort-pills">
                   {(["Easy", "Good", "Hard"] as EffortRating[]).map((rating) => (
                     <button
@@ -474,7 +534,11 @@ export function ExercisePlayer({
                   <span className="mobile-upnext-label">Up next</span>
                   <div className="mobile-upnext-row">
                     <strong>{nextExercise.name}</strong>
-                    <small>{isTimedExercise(nextExercise) ? nextExercise.target : `${nextExercise.target} reps`}</small>
+                    <small>
+                      {isTimedExercise(nextExercise)
+                        ? nextExercise.target
+                        : `${nextExercise.target} reps`}
+                    </small>
                   </div>
                 </div>
               ) : (
@@ -489,18 +553,25 @@ export function ExercisePlayer({
                 size={204}
                 clockLarge
                 label={holdRemaining === 0 ? "DONE" : running ? "HOLDING" : "HOLD"}
-                actions={(
+                actions={
                   <>
-                    <button type="button" onClick={onToggleTimer}>{running ? "Pause" : "Start"}</button>
-                    <button type="button" onClick={onResetTimer}>Reset</button>
+                    <button type="button" onClick={onToggleTimer}>
+                      {running ? "Pause" : "Start"}
+                    </button>
+                    <button type="button" onClick={onResetTimer}>
+                      Reset
+                    </button>
                   </>
-                )}
+                }
               />
               {workingMusclesPanel}
             </section>
           ) : (
             <div className="mobile-active-stage-col">
-              <div className="mobile-player-stage" onClick={() => setDemoPlaying((value) => !value)}>
+              <div
+                className="mobile-player-stage"
+                onClick={() => setDemoPlaying((value) => !value)}
+              >
                 {has3DModel ? (
                   <>
                     <div
@@ -509,10 +580,27 @@ export function ExercisePlayer({
                     >
                       <ErrorBoundary
                         resetKey={exercise.id}
-                        fallback={<ExerciseIllustration exercise={exercise} playing={isModelPlaying && show3DStage} media={media} />}
+                        fallback={
+                          <ExerciseIllustration
+                            exercise={exercise}
+                            playing={isModelPlaying && show3DStage}
+                            media={media}
+                          />
+                        }
                       >
                         <div className="stage">
-                          <Suspense fallback={<div className="stage-loading"><ExerciseIllustration exercise={exercise} playing={isModelPlaying && show3DStage} media={media} loading3D /></div>}>
+                          <Suspense
+                            fallback={
+                              <div className="stage-loading">
+                                <ExerciseIllustration
+                                  exercise={exercise}
+                                  playing={isModelPlaying && show3DStage}
+                                  media={media}
+                                  loading3D
+                                />
+                              </div>
+                            }
+                          >
                             <ExerciseScene
                               exercise={exercise.name}
                               modelUrl={media.modelUrl}
@@ -537,12 +625,20 @@ export function ExercisePlayer({
                       className={`mobile-stage-layer ${!show3DStage ? "is-active" : "is-inactive"}`}
                       aria-hidden={show3DStage}
                     >
-                      <ExerciseIllustration exercise={exercise} playing={isModelPlaying && !show3DStage} media={media} />
+                      <ExerciseIllustration
+                        exercise={exercise}
+                        playing={isModelPlaying && !show3DStage}
+                        media={media}
+                      />
                     </div>
                   </>
                 ) : (
                   <div className="mobile-stage-layer is-active">
-                    <ExerciseIllustration exercise={exercise} playing={isModelPlaying} media={media} />
+                    <ExerciseIllustration
+                      exercise={exercise}
+                      playing={isModelPlaying}
+                      media={media}
+                    />
                   </div>
                 )}
                 {show3DStage && selectedMuscle && (
@@ -555,10 +651,13 @@ export function ExercisePlayer({
                       toggleSelectedMuscle(selectedMuscle);
                     }}
                   >
-                    <i aria-hidden="true" data-tone={selectedMuscleShare?.tone || getMuscleTone(selectedMuscle)} />
+                    <i
+                      aria-hidden="true"
+                      data-tone={selectedMuscleShare?.tone || getMuscleTone(selectedMuscle)}
+                    />
                     <span>{selectedMuscle}</span>
                     {selectedMuscleShare ? <b>{selectedMuscleShare.pct}%</b> : null}
-                    <Icon name="close" size={13} />
+                    <Icon name="close" size={14} />
                   </button>
                 )}
                 {has3DModel && (
@@ -583,7 +682,7 @@ export function ExercisePlayer({
                     setDemoPlaying((value) => !value);
                   }}
                 >
-                  <Icon name={isModelPlaying ? "pause" : "play"} size={18} />
+                  <Icon name={isModelPlaying ? "pause" : "play"} size={18} weight="Bold" />
                 </button>
               </div>
               {workingMusclesPanel}
@@ -602,17 +701,37 @@ export function ExercisePlayer({
           )}
           {mode === "active" && (
             <div className="mobile-active-context-line">
-              <span>{lastTimeSets?.length ? `Last time: ${lastTimeSets.join(" · ")}` : "First session"}</span>
+              <span>
+                {lastTimeSets?.length ? `Last time: ${lastTimeSets.join(" · ")}` : "First session"}
+              </span>
               <strong>Target: {exercise.target}</strong>
             </div>
           )}
 
           {mode === "active" ? (
             <div className="mobile-dock-row">
-              <div className="mobile-rep-stepper" role="group" aria-label={timed ? "Seconds held" : "Repetitions completed"}>
-                <button type="button" aria-label={`Decrease ${timed ? "seconds" : "reps"}`} onClick={() => setSetReps((value) => Math.max(1, value - stepAmount))}>−</button>
-                <strong>{setReps} <small>{timed ? "sec" : "reps"}</small></strong>
-                <button type="button" aria-label={`Increase ${timed ? "seconds" : "reps"}`} onClick={() => setSetReps((value) => Math.min(300, value + stepAmount))}>+</button>
+              <div
+                className="mobile-rep-stepper"
+                role="group"
+                aria-label={timed ? "Seconds held" : "Repetitions completed"}
+              >
+                <button
+                  type="button"
+                  aria-label={`Decrease ${timed ? "seconds" : "reps"}`}
+                  onClick={() => setSetReps((value) => Math.max(1, value - stepAmount))}
+                >
+                  −
+                </button>
+                <strong>
+                  {setReps} <small>{timed ? "sec" : "reps"}</small>
+                </strong>
+                <button
+                  type="button"
+                  aria-label={`Increase ${timed ? "seconds" : "reps"}`}
+                  onClick={() => setSetReps((value) => Math.min(300, value + stepAmount))}
+                >
+                  +
+                </button>
               </div>
               <button
                 type="button"

@@ -121,7 +121,7 @@ export function ProgressCharts({
             <strong>Your fitness journey starts here</strong>
             <p>Complete your first workout to see your progress.</p>
             <button type="button" className="chart-start-button" onClick={onStartWorkout}>
-              Start workout →
+              Start workout
             </button>
           </div>
         ) : (

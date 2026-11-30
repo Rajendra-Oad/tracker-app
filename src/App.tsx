@@ -1,5 +1,6 @@
 import {
   lazy,
+  startTransition,
   Suspense,
   useCallback,
   useEffect,
@@ -178,13 +179,21 @@ function AppContent() {
   }, []);
 
   const setTab = useCallback((nextTab: AppTab) => {
-    dispatch({ type: "SET_TAB", tab: nextTab });
+    startTransition(() => {
+      dispatch({ type: "SET_TAB", tab: nextTab });
+    });
   }, []);
 
   const handleHistoryNavigate = useCallback((nextTab: AppTab, nextView: MobileView) => {
-    dispatch({ type: "HISTORY_NAVIGATE", tab: nextTab, mobileView: nextView });
-    setMobileProfileOpen(false);
+    startTransition(() => {
+      dispatch({ type: "HISTORY_NAVIGATE", tab: nextTab, mobileView: nextView });
+      setMobileProfileOpen(false);
+    });
   }, []);
+
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: "auto" });
+  }, [tab, mobileView]);
 
   useAppHistory({
     enabled: Boolean(state.profile),
@@ -759,88 +768,60 @@ function AppContent() {
     />
   );
 
-  if (tab === "today") {
-    return (
-      <>
-        {storageBanner}
-        <TrainDashboard
-          state={state}
-          log={state.log}
-          target={sessionTarget}
-          weekNumber={planWeek}
-          activeSession={displaySession}
-          planCount={planExercises.length}
-          onOpenProfile={() => setMobileProfileOpen(true)}
-          onOpenSession={openMobileSession}
-          onResumeWorkout={resumeMobileWorkout}
-          onOpenBodyPart={openMobileBodyPart}
-          onManagePlan={() => setTab("plan")}
-        />
-        <Nav
-          tab={tab}
-          setTab={setTab}
-          hasActiveWorkout={hasActiveWorkout}
-          activeTone={activeWorkoutTone}
-        />
-        {profileDialog}
-        {switchDialog}
-        {staleDialog}
-      </>
-    );
-  }
-
-  if (tab === "plan") {
-    return (
-      <>
-        {storageBanner}
-        <Plan
-          state={state}
-          target={sessionTarget}
-          currentWeekLogs={currentWeekLogs}
-          activeSession={displaySession}
-          hasActiveWorkout={hasActiveWorkout}
-          activeWorkoutLabel={activeWorkoutLabel}
-          onOpenProfile={() => setMobileProfileOpen(true)}
-          onStartSession={openMobileSession}
-          onResumeWorkout={resumeMobileWorkout}
-          onChangeSessionPlan={(sessionIndex, nextIds) =>
-            dispatch({ type: "CHANGE_SESSION_PLAN", sessionIndex, nextIds })
-          }
-          onUpdateOverride={(exerciseId, patch) =>
-            dispatch({ type: "UPDATE_PLAN_OVERRIDE", exerciseId, patch })
-          }
-          onChangeLevel={changeExerciseLevel}
-          onUpgradeTrack={(nextTrack) => dispatch({ type: "UPGRADE_TRACK", nextTrack })}
-        />
-        <Nav
-          tab={tab}
-          setTab={setTab}
-          hasActiveWorkout={hasActiveWorkout}
-          activeTone={activeWorkoutTone}
-        />
-        {profileDialog}
-        {switchDialog}
-        {staleDialog}
-      </>
-    );
-  }
-
   return (
     <>
       {storageBanner}
-      <ProgressView
-        profile={state.profile}
-        log={state.log}
-        bodyWeightLog={state.bodyWeightLog}
-        plannedWeekLogs={plannedWeekLogs}
-        sessionTarget={sessionTarget}
-        historyEntries={historyEntries}
-        onOpenProfile={() => setMobileProfileOpen(true)}
-        onStartWorkout={() => setTab("today")}
-        onSelectHistoryEntry={setSelectedHistoryEntry}
-        onAddBodyWeight={(entry) => dispatch({ type: "ADD_BODY_WEIGHT", entry })}
-        onDeleteBodyWeight={(id) => dispatch({ type: "DELETE_BODY_WEIGHT", id })}
-      />
+      <Suspense fallback={null}>
+        {tab === "today" ? (
+          <TrainDashboard
+            state={state}
+            log={state.log}
+            target={sessionTarget}
+            weekNumber={planWeek}
+            activeSession={displaySession}
+            planCount={planExercises.length}
+            onOpenProfile={() => setMobileProfileOpen(true)}
+            onOpenSession={openMobileSession}
+            onResumeWorkout={resumeMobileWorkout}
+            onOpenBodyPart={openMobileBodyPart}
+            onManagePlan={() => setTab("plan")}
+          />
+        ) : tab === "plan" ? (
+          <Plan
+            state={state}
+            target={sessionTarget}
+            currentWeekLogs={currentWeekLogs}
+            activeSession={displaySession}
+            hasActiveWorkout={hasActiveWorkout}
+            activeWorkoutLabel={activeWorkoutLabel}
+            onOpenProfile={() => setMobileProfileOpen(true)}
+            onStartSession={openMobileSession}
+            onResumeWorkout={resumeMobileWorkout}
+            onChangeSessionPlan={(sessionIndex, nextIds) =>
+              dispatch({ type: "CHANGE_SESSION_PLAN", sessionIndex, nextIds })
+            }
+            onUpdateOverride={(exerciseId, patch) =>
+              dispatch({ type: "UPDATE_PLAN_OVERRIDE", exerciseId, patch })
+            }
+            onChangeLevel={changeExerciseLevel}
+            onUpgradeTrack={(nextTrack) => dispatch({ type: "UPGRADE_TRACK", nextTrack })}
+          />
+        ) : (
+          <ProgressView
+            profile={state.profile}
+            log={state.log}
+            bodyWeightLog={state.bodyWeightLog}
+            plannedWeekLogs={plannedWeekLogs}
+            sessionTarget={sessionTarget}
+            historyEntries={historyEntries}
+            onOpenProfile={() => setMobileProfileOpen(true)}
+            onStartWorkout={() => setTab("today")}
+            onSelectHistoryEntry={setSelectedHistoryEntry}
+            onAddBodyWeight={(entry) => dispatch({ type: "ADD_BODY_WEIGHT", entry })}
+            onDeleteBodyWeight={(id) => dispatch({ type: "DELETE_BODY_WEIGHT", id })}
+          />
+        )}
+      </Suspense>
       <Nav
         tab={tab}
         setTab={setTab}
@@ -848,13 +829,16 @@ function AppContent() {
         activeTone={activeWorkoutTone}
       />
       {profileDialog}
+      {tab !== "progress" && switchDialog}
       {staleDialog}
-      <HistoryDetailDialog
-        open={Boolean(selectedHistoryEntry)}
-        entry={selectedHistoryEntry}
-        onClose={() => setSelectedHistoryEntry(null)}
-        onDelete={(targetEntry) => dispatch({ type: "DELETE_LOG_ENTRY", targetEntry })}
-      />
+      {tab === "progress" && (
+        <HistoryDetailDialog
+          open={Boolean(selectedHistoryEntry)}
+          entry={selectedHistoryEntry}
+          onClose={() => setSelectedHistoryEntry(null)}
+          onDelete={(targetEntry) => dispatch({ type: "DELETE_LOG_ENTRY", targetEntry })}
+        />
+      )}
     </>
   );
 }

@@ -35,7 +35,9 @@ export function SessionExercises({
   const loggedSetsCount = Object.values(sets || {}).filter((val) => Number(val) > 0).length;
   const isExerciseComplete = (exercise: ResolvedExercise) => {
     const count = exercise.setsCount || 3;
-    return Array.from({ length: count }, (_, idx) => idx).every((idx) => Boolean(sets?.[`${exercise.id}-${idx}`]));
+    return Array.from({ length: count }, (_, idx) => idx).every((idx) =>
+      Boolean(sets?.[`${exercise.id}-${idx}`]),
+    );
   };
   const nextExercise = exercises.find((exercise) => !isExerciseComplete(exercise)) || null;
 
@@ -64,12 +66,30 @@ export function SessionExercises({
   return (
     <main className="mobile-flow-shell">
       <header className="mobile-flow-header">
-        <button type="button" className="mobile-back-button" aria-label="Back to Train" onClick={onBack}><Icon name="left" size={22} /></button>
-        <div><span>{subtitle}</span><h1>{title}</h1></div>
+        <button
+          type="button"
+          className="mobile-back-button"
+          aria-label="Back to Train"
+          onClick={onBack}
+        >
+          <Icon name="left" size={20} />
+        </button>
+        <div>
+          <span>{subtitle}</span>
+          <h1>{title}</h1>
+        </div>
       </header>
-      <section className={`mobile-warmup-card ${warmupFinished ? "done" : ""}`} aria-label="Warm-up checklist">
+      <section
+        className={`mobile-warmup-card ${warmupFinished ? "done" : ""}`}
+        aria-label="Warm-up checklist"
+      >
         <div className="mobile-warmup-head">
-          <button type="button" className="mobile-warmup-toggle" aria-expanded={warmupOpen} onClick={() => setWarmupOpen((value) => !value)}>
+          <button
+            type="button"
+            className="mobile-warmup-toggle"
+            aria-expanded={warmupOpen}
+            onClick={() => setWarmupOpen((value) => !value)}
+          >
             <div>
               <strong>Warm-up</strong>
               <span>{warmupSubtitle}</span>
@@ -109,12 +129,14 @@ export function SessionExercises({
                   key={item}
                   className={`mobile-warmup-step ${checked ? "done" : ""}`}
                   aria-pressed={checked}
-                  onClick={() => onChangeWarmup((current) => ({
-                    ...current,
-                    done: { ...(current?.done || {}), [index]: !current?.done?.[index] },
-                  }))}
+                  onClick={() =>
+                    onChangeWarmup((current) => ({
+                      ...current,
+                      done: { ...(current?.done || {}), [index]: !current?.done?.[index] },
+                    }))
+                  }
                 >
-                  <i>{checked ? <Icon name="check" size={12} /> : index + 1}</i>
+                  <i>{checked ? <Icon name="check" size={14} weight="Bold" /> : index + 1}</i>
                   <span>{item}</span>
                 </button>
               );
@@ -123,22 +145,50 @@ export function SessionExercises({
         )}
       </section>
       <div className="mobile-exercise-list" aria-label={`${title} exercises`}>
-        {exercises.length ? exercises.map((exercise) => {
-          const totalSets = exercise.setsCount || 3;
-          const doneCount = Array.from({ length: totalSets }, (_, idx) => idx).filter((idx) => sets?.[`${exercise.id}-${idx}`]).length;
-          return (
-            <button type="button" className={`mobile-exercise-item ${doneCount === totalSets ? "completed" : ""}`} key={exercise.id} onClick={() => onOpenExercise(exercise.id)}>
-              <span><strong>{tone && <i aria-hidden="true" data-tone={tone} />}{exercise.name}</strong><small>{exercise.variation} · {exercise.target}{doneCount ? ` · ${doneCount}/${totalSets} sets` : ""}</small></span>
-              <Icon name={doneCount === totalSets ? "check" : "right"} size={18} />
-            </button>
-          );
-        }) : <p className="mobile-flow-copy">No exercises in your plan yet.</p>}
+        {exercises.length ? (
+          exercises.map((exercise) => {
+            const totalSets = exercise.setsCount || 3;
+            const doneCount = Array.from({ length: totalSets }, (_, idx) => idx).filter(
+              (idx) => sets?.[`${exercise.id}-${idx}`],
+            ).length;
+            return (
+              <button
+                type="button"
+                className={`mobile-exercise-item ${doneCount === totalSets ? "completed" : ""}`}
+                key={exercise.id}
+                onClick={() => onOpenExercise(exercise.id)}
+              >
+                <span>
+                  <strong>
+                    {tone && <i aria-hidden="true" data-tone={tone} />}
+                    {exercise.name}
+                  </strong>
+                  <small>
+                    {exercise.variation} · {exercise.target}
+                    {doneCount ? ` · ${doneCount}/${totalSets} sets` : ""}
+                  </small>
+                </span>
+                <Icon
+                  name={doneCount === totalSets ? "check" : "right"}
+                  size={18}
+                  weight={doneCount === totalSets ? "Bold" : "Linear"}
+                />
+              </button>
+            );
+          })
+        ) : (
+          <p className="mobile-flow-copy">No exercises in your plan yet.</p>
+        )}
       </div>
       <div className="mobile-flow-footer">
         {loggedSetsCount === 0 ? (
           exercises.length > 0 ? (
             <>
-              <button type="button" className="primary full" onClick={() => onOpenExercise(exercises[0].id)}>
+              <button
+                type="button"
+                className="primary full"
+                onClick={() => onOpenExercise(exercises[0].id)}
+              >
                 Start workout →
               </button>
               <button type="button" className="mobile-flow-secondary-link" onClick={onFinish}>
@@ -152,7 +202,11 @@ export function SessionExercises({
           )
         ) : nextExercise ? (
           <>
-            <button type="button" className="primary full" onClick={() => onOpenExercise(nextExercise.id)}>
+            <button
+              type="button"
+              className="primary full"
+              onClick={() => onOpenExercise(nextExercise.id)}
+            >
               Continue: {nextExercise.name} →
             </button>
             <button type="button" className="mobile-flow-secondary-link" onClick={onFinish}>

@@ -1,7 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { Icon } from "../components/ui/Icon";
 import { EXERCISES } from "../data/training";
-import { BODY_PARTS, isTimedExercise, matchesBodyPart } from "../features/dashboard/utils/dashboardUtils";
+import {
+  BODY_PARTS,
+  isTimedExercise,
+  matchesBodyPart,
+} from "../features/dashboard/utils/dashboardUtils";
 import { useBottomSheetDrag } from "../hooks/useBottomSheetDrag";
 import type { Exercise } from "../types";
 
@@ -56,7 +60,8 @@ export function ExercisePickerDialog({
   if (!open) return null;
 
   const selectedSet = new Set(planIds);
-  const activePart = muscleFilter === "All" ? null : BODY_PARTS.find((part) => part.name === muscleFilter);
+  const activePart =
+    muscleFilter === "All" ? null : BODY_PARTS.find((part) => part.name === muscleFilter);
   const normalizedQuery = query.trim().toLowerCase();
   const filteredExercises = EXERCISES.filter((exercise) => {
     if (activePart && !exercise.muscles.some((muscle) => matchesBodyPart(activePart, muscle))) {
@@ -64,9 +69,9 @@ export function ExercisePickerDialog({
     }
     if (!normalizedQuery) return true;
     return (
-      exercise.name.toLowerCase().includes(normalizedQuery)
-      || exercise.variation.toLowerCase().includes(normalizedQuery)
-      || exercise.muscles.some((muscle) => muscle.toLowerCase().includes(normalizedQuery))
+      exercise.name.toLowerCase().includes(normalizedQuery) ||
+      exercise.variation.toLowerCase().includes(normalizedQuery) ||
+      exercise.muscles.some((muscle) => muscle.toLowerCase().includes(normalizedQuery))
     );
   });
 
@@ -76,8 +81,13 @@ export function ExercisePickerDialog({
       ref={dialogRef}
       style={sheet.dragStyle || undefined}
       aria-labelledby="exercise-picker-title"
-      onCancel={(event) => { event.preventDefault(); handleClose(); }}
-      onClick={(event) => { if (event.target === event.currentTarget) handleClose(); }}
+      onCancel={(event) => {
+        event.preventDefault();
+        handleClose();
+      }}
+      onClick={(event) => {
+        if (event.target === event.currentTarget) handleClose();
+      }}
     >
       <div
         className="mobile-profile-sheet-top mobile-picker-top"
@@ -89,7 +99,9 @@ export function ExercisePickerDialog({
         <button
           type="button"
           className="mobile-sheet-handle-button"
-          aria-label={sheet.expanded ? "Collapse exercise picker" : "Expand exercise picker to full screen"}
+          aria-label={
+            sheet.expanded ? "Collapse exercise picker" : "Expand exercise picker to full screen"
+          }
           onClick={sheet.toggleExpand}
         >
           <span className="mobile-sheet-handle" aria-hidden="true" />
@@ -97,10 +109,17 @@ export function ExercisePickerDialog({
         <div className="mobile-picker-heading">
           <div>
             <h2 id="exercise-picker-title">Add exercise</h2>
-            <span>Session {sessionNumber} · {planIds.length} in plan</span>
+            <span>
+              Session {sessionNumber} · {planIds.length} in plan
+            </span>
           </div>
-          <button type="button" className="mobile-dialog-close" aria-label="Close exercise picker" onClick={handleClose}>
-            <Icon name="close" size={18} />
+          <button
+            type="button"
+            className="mobile-dialog-close"
+            aria-label="Close exercise picker"
+            onClick={handleClose}
+          >
+            <Icon name="close" size={20} />
           </button>
         </div>
         <label className="mobile-picker-search" aria-label="Search exercises">
@@ -112,7 +131,12 @@ export function ExercisePickerDialog({
             onChange={(event) => setQuery(event.target.value)}
           />
           {query && (
-            <button type="button" className="mobile-picker-clear" aria-label="Clear search" onClick={() => setQuery("")}>
+            <button
+              type="button"
+              className="mobile-picker-clear"
+              aria-label="Clear search"
+              onClick={() => setQuery("")}
+            >
               <Icon name="close" size={14} />
             </button>
           )}
@@ -132,30 +156,43 @@ export function ExercisePickerDialog({
         </div>
       </div>
       <div className="mobile-profile-sheet-body mobile-picker-list">
-        {filteredExercises.length ? filteredExercises.map((exercise) => {
-          const added = selectedSet.has(exercise.id);
-          return (
-            <div className={`mobile-picker-row ${added ? "added" : ""}`} key={exercise.id}>
-              <div>
-                <strong>{exercise.name}</strong>
-                <small>{exercise.variation} · {isTimedExercise(exercise) ? exercise.target : `${exercise.target} reps`}</small>
-                <span>{exercise.muscles.slice(0, 3).join(" · ")}</span>
+        {filteredExercises.length ? (
+          filteredExercises.map((exercise) => {
+            const added = selectedSet.has(exercise.id);
+            return (
+              <div className={`mobile-picker-row ${added ? "added" : ""}`} key={exercise.id}>
+                <div>
+                  <strong>{exercise.name}</strong>
+                  <small>
+                    {exercise.variation} ·{" "}
+                    {isTimedExercise(exercise) ? exercise.target : `${exercise.target} reps`}
+                  </small>
+                  <span>{exercise.muscles.slice(0, 3).join(" · ")}</span>
+                </div>
+                <button
+                  type="button"
+                  className={`mobile-picker-add-btn ${added ? "added" : ""}`}
+                  aria-label={
+                    added
+                      ? `${exercise.name} already in Session ${sessionNumber}`
+                      : `Add ${exercise.name} to Session ${sessionNumber}`
+                  }
+                  disabled={added}
+                  onClick={() => {
+                    onAddExercise(exercise);
+                    handleClose();
+                  }}
+                >
+                  <Icon
+                    name={added ? "check" : "plus"}
+                    size={16}
+                    weight={added ? "Bold" : "Linear"}
+                  />
+                </button>
               </div>
-              <button
-                type="button"
-                className={`mobile-picker-add-btn ${added ? "added" : ""}`}
-                aria-label={added ? `${exercise.name} already in Session ${sessionNumber}` : `Add ${exercise.name} to Session ${sessionNumber}`}
-                disabled={added}
-                onClick={() => {
-                  onAddExercise(exercise);
-                  handleClose();
-                }}
-              >
-                <Icon name={added ? "check" : "plus"} size={16} />
-              </button>
-            </div>
-          );
-        }) : (
+            );
+          })
+        ) : (
           <p className="mobile-picker-empty">No exercises match &ldquo;{query.trim()}&rdquo;.</p>
         )}
       </div>

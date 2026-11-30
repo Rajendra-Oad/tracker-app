@@ -40,7 +40,7 @@ function PlanFeedbackToast({ toast, onDismiss }: { toast: PlanToast; onDismiss: 
       aria-live="polite"
       {...swipeProps}
     >
-      <Icon name="check" size={15} />
+      <Icon name="check" size={16} weight="Bold" />
       <span>{toast.message}</span>
       {toast.onUndo && (
         <button type="button" onClick={toast.onUndo}>
@@ -241,7 +241,7 @@ export function Plan({
               >
                 <span>Session {selectedSession + 1}</span>
                 {plannedWeekLogs.some((entry) => entry.session === selectedSession) && (
-                  <Icon name="check" size={14} />
+                  <Icon name="check" size={14} weight="Bold" />
                 )}
                 <Icon name="down" size={16} />
               </button>
@@ -282,7 +282,7 @@ export function Plan({
                           </small>
                         </span>
                         {sessionDone ? (
-                          <Icon name="check" size={15} />
+                          <Icon name="check" size={16} weight="Bold" />
                         ) : active ? (
                           <i className="mobile-session-dot" aria-hidden="true" />
                         ) : null}
@@ -423,7 +423,7 @@ export function Plan({
                     }}
                   >
                     <span className="mobile-plan-exercise-index">
-                      {complete ? <Icon name="check" size={14} /> : index + 1}
+                      {complete ? <Icon name="check" size={14} weight="Bold" /> : index + 1}
                     </span>
                     <span>
                       <strong>{exercise.name}</strong>
@@ -434,7 +434,7 @@ export function Plan({
                         · Rest {formatRestShort(restSeconds)}
                       </small>
                     </span>
-                    <Icon name="down" size={17} />
+                    <Icon name="down" size={16} />
                   </button>
                   {open && (
                     <div className="mobile-plan-exercise-details">
@@ -575,7 +575,7 @@ export function Plan({
                           className="mobile-plan-remove"
                           onClick={() => removeExercise(index)}
                         >
-                          <Icon name="trash" size={13} />
+                          <Icon name="trash" size={14} />
                           <span>Remove</span>
                         </button>
                       </div>

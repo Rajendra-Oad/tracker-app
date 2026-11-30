@@ -44,8 +44,13 @@ export function FullCueDialog({
       className="mobile-profile-dialog mobile-cue-dialog"
       ref={dialogRef}
       aria-labelledby="full-cue-title"
-      onCancel={(event) => { event.preventDefault(); onClose(); }}
-      onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}
+      onCancel={(event) => {
+        event.preventDefault();
+        onClose();
+      }}
+      onClick={(event) => {
+        if (event.target === event.currentTarget) onClose();
+      }}
     >
       <div className="mobile-profile-sheet-top">
         <div className="mobile-profile-heading">
@@ -54,10 +59,17 @@ export function FullCueDialog({
           </span>
           <div className="mobile-profile-title-group">
             <h2 id="full-cue-title">{exercise.name}</h2>
-            <span>{exercise.variation} · Target {exercise.target}</span>
+            <span>
+              {exercise.variation} · Target {exercise.target}
+            </span>
           </div>
-          <button type="button" className="mobile-dialog-close" aria-label="Close form guide" onClick={onClose}>
-            <Icon name="close" size={18} />
+          <button
+            type="button"
+            className="mobile-dialog-close"
+            aria-label="Close form guide"
+            onClick={onClose}
+          >
+            <Icon name="close" size={20} />
           </button>
         </div>
       </div>
@@ -140,22 +152,39 @@ export function LeaveSessionDialog({
       className="mobile-profile-dialog mobile-logout-dialog"
       ref={dialogRef}
       aria-labelledby="leave-session-title"
-      onCancel={(event) => { event.preventDefault(); onKeepTraining(); }}
-      onClick={(event) => { if (event.target === event.currentTarget) onKeepTraining(); }}
+      onCancel={(event) => {
+        event.preventDefault();
+        onKeepTraining();
+      }}
+      onClick={(event) => {
+        if (event.target === event.currentTarget) onKeepTraining();
+      }}
     >
       <div className="mobile-profile-card mobile-logout-confirm">
-        <span className="mobile-dialog-mark mobile-dialog-mark-danger" aria-hidden="true">!</span>
-        <h2 id="leave-session-title">{loggedSetsCount > 0 ? "Leave session in progress?" : "Workout options"}</h2>
+        <span className="mobile-dialog-mark mobile-dialog-mark-danger" aria-hidden="true">
+          !
+        </span>
+        <h2 id="leave-session-title">
+          {loggedSetsCount > 0 ? "Leave session in progress?" : "Workout options"}
+        </h2>
         <p>
           {loggedSetsCount > 0
             ? `You have ${loggedSetsCount} logged set${loggedSetsCount === 1 ? "" : "s"}. Pause to resume later, or discard this session.`
             : "No sets logged yet. Keep training or exit back to Train."}
         </p>
-        <button type="button" className="primary full" onClick={onKeepTraining}>Keep training</button>
+        <button type="button" className="primary full" onClick={onKeepTraining}>
+          Keep training
+        </button>
         {loggedSetsCount > 0 && (
-          <button type="button" className="secondary full" onClick={onSaveAndPause}>Save &amp; pause</button>
+          <button type="button" className="secondary full" onClick={onSaveAndPause}>
+            Save &amp; pause
+          </button>
         )}
-        <button type="button" className={loggedSetsCount > 0 ? "mobile-logout-text" : "secondary full"} onClick={onDiscard}>
+        <button
+          type="button"
+          className={loggedSetsCount > 0 ? "mobile-logout-text" : "secondary full"}
+          onClick={onDiscard}
+        >
           {loggedSetsCount > 0 ? "Discard session" : "Exit to Train"}
         </button>
       </div>
@@ -195,19 +224,30 @@ export function SwitchSessionDialog({
       className="mobile-profile-dialog mobile-logout-dialog"
       ref={dialogRef}
       aria-labelledby="switch-session-title"
-      onCancel={(event) => { event.preventDefault(); onKeepCurrent(); }}
-      onClick={(event) => { if (event.target === event.currentTarget) onKeepCurrent(); }}
+      onCancel={(event) => {
+        event.preventDefault();
+        onKeepCurrent();
+      }}
+      onClick={(event) => {
+        if (event.target === event.currentTarget) onKeepCurrent();
+      }}
     >
       <div className="mobile-profile-card mobile-logout-confirm">
-        <span className="mobile-dialog-mark mobile-dialog-mark-danger" aria-hidden="true">!</span>
+        <span className="mobile-dialog-mark mobile-dialog-mark-danger" aria-hidden="true">
+          !
+        </span>
         <h2 id="switch-session-title">Switch to {nextLabel}?</h2>
         <p>
           {loggedSetsCount > 0
             ? `${currentLabel} is active with ${loggedSetsCount} logged set${loggedSetsCount === 1 ? "" : "s"}. Starting ${nextLabel} will discard your unsaved sets.`
             : `${currentLabel} is already in progress. Starting ${nextLabel} will reset the current workout timer.`}
         </p>
-        <button type="button" className="primary full" onClick={onKeepCurrent}>Resume {currentLabel}</button>
-        <button type="button" className="mobile-danger-button full" onClick={onConfirmSwitch}>Discard &amp; start {nextLabel}</button>
+        <button type="button" className="primary full" onClick={onKeepCurrent}>
+          Resume {currentLabel}
+        </button>
+        <button type="button" className="mobile-danger-button full" onClick={onConfirmSwitch}>
+          Discard &amp; start {nextLabel}
+        </button>
       </div>
     </dialog>
   );
@@ -248,14 +288,21 @@ export function StaleSessionDialog({
       onCancel={(event) => event.preventDefault()}
     >
       <div className="mobile-profile-card mobile-logout-confirm">
-        <span className="mobile-dialog-mark mobile-dialog-mark-danger" aria-hidden="true">!</span>
+        <span className="mobile-dialog-mark mobile-dialog-mark-danger" aria-hidden="true">
+          !
+        </span>
         <h2 id="stale-session-title">Resume unfinished workout?</h2>
         <p>
-          Your last logged set in {workoutLabel} ({loggedSetsCount} set{loggedSetsCount === 1 ? "" : "s"}) was about{" "}
-          {hoursAgo} hour{hoursAgo === 1 ? "" : "s"} ago. Resume where you left off or discard it.
+          Your last logged set in {workoutLabel} ({loggedSetsCount} set
+          {loggedSetsCount === 1 ? "" : "s"}) was about {hoursAgo} hour{hoursAgo === 1 ? "" : "s"}{" "}
+          ago. Resume where you left off or discard it.
         </p>
-        <button type="button" className="primary full" onClick={onResume}>Resume workout</button>
-        <button type="button" className="mobile-danger-button full" onClick={onDiscard}>Discard session</button>
+        <button type="button" className="primary full" onClick={onResume}>
+          Resume workout
+        </button>
+        <button type="button" className="mobile-danger-button full" onClick={onDiscard}>
+          Discard session
+        </button>
       </div>
     </dialog>
   );
@@ -301,8 +348,13 @@ export function HistoryDetailDialog({
       className="mobile-profile-dialog mobile-cue-dialog"
       ref={dialogRef}
       aria-labelledby="history-detail-title"
-      onCancel={(event) => { event.preventDefault(); onClose(); }}
-      onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}
+      onCancel={(event) => {
+        event.preventDefault();
+        onClose();
+      }}
+      onClick={(event) => {
+        if (event.target === event.currentTarget) onClose();
+      }}
     >
       <div className="mobile-profile-sheet-top">
         <div className="mobile-picker-heading">
@@ -310,8 +362,13 @@ export function HistoryDetailDialog({
             <h2 id="history-detail-title">{formatLogEntryTitle(entry)}</h2>
             <span>{dateLabel}</span>
           </div>
-          <button type="button" className="mobile-dialog-close" aria-label="Close workout details" onClick={onClose}>
-            <Icon name="close" size={18} />
+          <button
+            type="button"
+            className="mobile-dialog-close"
+            aria-label="Close workout details"
+            onClick={onClose}
+          >
+            <Icon name="close" size={20} />
           </button>
         </div>
       </div>
@@ -364,11 +421,26 @@ export function HistoryDetailDialog({
           <div className="mobile-cue-section">
             {confirmDelete ? (
               <div className="mobile-level-swap">
-                <button type="button" className="secondary" onClick={() => setConfirmDelete(false)}>Cancel</button>
-                <button type="button" className="mobile-danger-button" onClick={() => { onDelete(entry); onClose(); }}>Delete entry</button>
+                <button type="button" className="secondary" onClick={() => setConfirmDelete(false)}>
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  className="mobile-danger-button"
+                  onClick={() => {
+                    onDelete(entry);
+                    onClose();
+                  }}
+                >
+                  Delete entry
+                </button>
               </div>
             ) : (
-              <button type="button" className="mobile-logout-text" onClick={() => setConfirmDelete(true)}>
+              <button
+                type="button"
+                className="mobile-logout-text"
+                onClick={() => setConfirmDelete(true)}
+              >
                 Delete workout entry
               </button>
             )}

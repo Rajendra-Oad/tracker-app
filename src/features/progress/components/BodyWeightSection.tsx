@@ -1,9 +1,18 @@
-import { useState, type FormEvent } from "react";
-import { createPortal } from "react-dom";
+import { useEffect, useRef, useState } from "react";
 import { Icon } from "../../../components/ui/Icon";
 import { formatWeight, KG_TO_LBS } from "../../dashboard/utils/dashboardUtils";
 import { buildSmoothPath } from "../utils/chartUtils";
 import type { BodyWeightEntry, Profile, WeightUnit } from "../../../types";
+
+const RULER_MIN_KG = 35;
+const RULER_MAX_KG = 180;
+const RULER_STEP_PX = 8;
+const RULER_TICK_COUNT = Math.round((RULER_MAX_KG - RULER_MIN_KG) * 10) + 1;
+
+function clampKg(val: number): number {
+  const rounded = Math.round(val * 10) / 10;
+  return Math.min(RULER_MAX_KG, Math.max(RULER_MIN_KG, rounded));
+}
 
 function toDisplayValue(kg: number, unit: WeightUnit): number {
   const raw = unit === "lbs" ? kg * KG_TO_LBS : kg;
@@ -19,10 +28,21 @@ function toTodayInputValue(): string {
 }
 
 function parseDateInput(value: string): number {
+  if (value === toTodayInputValue()) return Date.now();
   const [y, m, d] = value.split("-").map(Number);
   if (!y || !m || !d) return Date.now();
   const now = new Date();
   return new Date(y, m - 1, d, now.getHours(), now.getMinutes(), now.getSeconds()).getTime();
+}
+
+function formatDatePill(value: string): string {
+  if (value === toTodayInputValue()) return "Today · Auto";
+  const [y, m, d] = value.split("-").map(Number);
+  if (!y || !m || !d) return "Today · Auto";
+  return new Date(y, m - 1, d).toLocaleDateString(undefined, {
+    month: "short",
+    day: "numeric",
+  });
 }
 
 function formatDelta(deltaKg: number, unit: WeightUnit): string {
@@ -30,135 +50,6 @@ function formatDelta(deltaKg: number, unit: WeightUnit): string {
   const rounded = Math.round(val * 10) / 10;
   const sign = rounded > 0 ? "+" : "";
   return `${sign}${rounded} ${unit}`;
-}
-
-// ─── Bottom Sheet ────────────────────────────────────────────────────────────
-function WeightSheet({
-  weightUnit,
-  defaultWeight,
-  onSave,
-  onClose,
-}: {
-  weightUnit: WeightUnit;
-  defaultWeight: number;
-  onSave: (entry: BodyWeightEntry) => void;
-  onClose: () => void;
-}) {
-  const [weightInput, setWeightInput] = useState(() =>
-    String(toDisplayValue(defaultWeight, weightUnit)),
-  );
-  const [dateInput, setDateInput] = useState(toTodayInputValue);
-  const [noteInput, setNoteInput] = useState("");
-  const [error, setError] = useState("");
-
-  const handleSubmit = (e: FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    const numeric = Number(weightInput);
-    if (!Number.isFinite(numeric) || numeric <= 0) {
-      setError("Enter a valid weight.");
-      return;
-    }
-    const weightKg =
-      weightUnit === "lbs"
-        ? Math.round((numeric / KG_TO_LBS) * 10) / 10
-        : Math.round(numeric * 10) / 10;
-
-    if (weightKg < 25 || weightKg > 250) {
-      const minDisplay = weightUnit === "lbs" ? "55 lbs" : "25 kg";
-      const maxDisplay = weightUnit === "lbs" ? "551 lbs" : "250 kg";
-      setError(`Enter a weight between ${minDisplay} and ${maxDisplay}.`);
-      return;
-    }
-
-    const trimmedNote = noteInput.trim().slice(0, 120);
-    onSave({
-      id: `bw-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-      d: parseDateInput(dateInput),
-      weight: weightKg,
-      ...(trimmedNote ? { note: trimmedNote } : {}),
-    });
-  };
-
-  return createPortal(
-    <>
-      {/* Backdrop */}
-      <div className="bw-sheet-backdrop" onClick={onClose} aria-hidden="true" />
-
-      {/* Sheet */}
-      <div className="bw-sheet" role="dialog" aria-modal="true" aria-label="Log body weight">
-        {/* Drag handle */}
-        <div className="bw-sheet-handle" aria-hidden="true" />
-
-        {/* Header */}
-        <div className="bw-sheet-header">
-          <h3 className="bw-sheet-title">Log body weight</h3>
-          <button type="button" className="bw-sheet-close" onClick={onClose} aria-label="Close">
-            <Icon name="close" size={16} />
-          </button>
-        </div>
-
-        {/* Form */}
-        <form className="bw-sheet-form" onSubmit={handleSubmit} noValidate>
-          {/* Weight + Date side by side */}
-          <div className="bw-sheet-row">
-            <label className="bw-field">
-              <span>Weight ({weightUnit})</span>
-              <input
-                type="number"
-                inputMode="decimal"
-                step="0.1"
-                value={weightInput}
-                onChange={(e) => {
-                  setError("");
-                  setWeightInput(e.target.value);
-                }}
-                aria-label={`Weight in ${weightUnit}`}
-                required
-                autoFocus
-              />
-            </label>
-            <label className="bw-field">
-              <span>Date</span>
-              <input
-                type="date"
-                value={dateInput}
-                max={toTodayInputValue()}
-                onChange={(e) => setDateInput(e.target.value)}
-                aria-label="Weight entry date"
-                required
-              />
-            </label>
-          </div>
-
-          {/* Note */}
-          <label className="bw-field">
-            <span>Note (optional)</span>
-            <input
-              type="text"
-              maxLength={120}
-              placeholder="e.g. Morning fasted"
-              value={noteInput}
-              onChange={(e) => setNoteInput(e.target.value)}
-              aria-label="Optional note"
-            />
-          </label>
-
-          {error && (
-            <p className="bw-form-error" role="alert">
-              {error}
-            </p>
-          )}
-
-          {/* Primary save button — full-width */}
-          <button type="submit" className="bw-save-btn">
-            <Icon name="check" size={15} />
-            <span>Save entry</span>
-          </button>
-        </form>
-      </div>
-    </>,
-    document.body,
-  );
 }
 
 // ─── Main Section ─────────────────────────────────────────────────────────────
@@ -179,17 +70,104 @@ export function BodyWeightSection({
   const firstEntry = sorted[0] ?? null;
   const defaultWeightKg = latestEntry?.weight ?? profile?.weight ?? 70;
 
-  const [sheetOpen, setSheetOpen] = useState(false);
+  const [isLogging, setIsLogging] = useState(false);
+  const [loggedSuccess, setLoggedSuccess] = useState(false);
+  const [weightKg, setWeightKg] = useState(() => clampKg(defaultWeightKg));
+  const [dateInput, setDateInput] = useState(toTodayInputValue);
+  const [showNote, setShowNote] = useState(false);
+  const [noteInput, setNoteInput] = useState("");
   const [showAll, setShowAll] = useState(false);
+
+  const rulerRef = useRef<HTMLDivElement | null>(null);
+  const dateInputRef = useRef<HTMLInputElement | null>(null);
+  const programmaticScrollRef = useRef(false);
+  const programmaticTimerRef = useRef<number | null>(null);
+  const loggedTimerRef = useRef<number | null>(null);
 
   const hasEntries = sorted.length > 0;
 
-  const openSheet = () => setSheetOpen(true);
-  const closeSheet = () => setSheetOpen(false);
+  useEffect(() => {
+    return () => {
+      if (programmaticTimerRef.current) window.clearTimeout(programmaticTimerRef.current);
+      if (loggedTimerRef.current) window.clearTimeout(loggedTimerRef.current);
+    };
+  }, []);
 
-  const handleSave = (entry: BodyWeightEntry) => {
-    onAddEntry(entry);
-    closeSheet();
+  useEffect(() => {
+    if (!isLogging || !rulerRef.current) return;
+    const index = Math.round((weightKg - RULER_MIN_KG) * 10);
+    rulerRef.current.scrollLeft = index * RULER_STEP_PX;
+  }, [isLogging]); // eslint-disable-line react-hooks/exhaustive-deps -- align initial scroll position when opening logger
+
+  const openLogger = () => {
+    if (loggedTimerRef.current) window.clearTimeout(loggedTimerRef.current);
+    setWeightKg(clampKg(defaultWeightKg));
+    setDateInput(toTodayInputValue());
+    setNoteInput("");
+    setShowNote(false);
+    setLoggedSuccess(false);
+    setIsLogging(true);
+  };
+
+  const closeLogger = () => {
+    if (loggedTimerRef.current) window.clearTimeout(loggedTimerRef.current);
+    setLoggedSuccess(false);
+    setIsLogging(false);
+  };
+
+  const stepWeight = (delta: number) => {
+    const next = clampKg(weightKg + delta);
+    if (next === weightKg) return;
+    setWeightKg(next);
+    if (rulerRef.current) {
+      programmaticScrollRef.current = true;
+      if (programmaticTimerRef.current) window.clearTimeout(programmaticTimerRef.current);
+      programmaticTimerRef.current = window.setTimeout(() => {
+        programmaticScrollRef.current = false;
+      }, 320);
+      const targetLeft = Math.round((next - RULER_MIN_KG) * 10) * RULER_STEP_PX;
+      rulerRef.current.scrollTo({ left: targetLeft, behavior: "smooth" });
+    }
+  };
+
+  const handleRulerScroll = () => {
+    if (!rulerRef.current || programmaticScrollRef.current) return;
+    const next = clampKg(
+      Math.round(rulerRef.current.scrollLeft / RULER_STEP_PX) * 0.1 + RULER_MIN_KG,
+    );
+    if (next !== weightKg) {
+      setWeightKg(next);
+    }
+  };
+
+  const handleDatePillClick = () => {
+    const input = dateInputRef.current;
+    if (!input) return;
+    if (typeof input.showPicker === "function") {
+      try {
+        input.showPicker();
+        return;
+      } catch {
+        // Fallback to click on browsers that restrict showPicker
+      }
+    }
+    input.click();
+  };
+
+  const handleSave = () => {
+    if (loggedSuccess) return;
+    const trimmedNote = noteInput.trim().slice(0, 120);
+    onAddEntry({
+      id: `bw-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      d: parseDateInput(dateInput),
+      weight: weightKg,
+      ...(trimmedNote ? { note: trimmedNote } : {}),
+    });
+    setLoggedSuccess(true);
+    loggedTimerRef.current = window.setTimeout(() => {
+      setLoggedSuccess(false);
+      setIsLogging(false);
+    }, 600);
   };
 
   // ── Chart data ──────────────────────────────────────────────────────────────
@@ -245,192 +223,339 @@ export function BodyWeightSection({
             </span>
           </div>
 
-          {/* Only show + Log weight button once at least 1 entry exists */}
-          {hasEntries && (
-            <button
-              type="button"
-              className="bw-log-toggle"
-              onClick={openSheet}
-              aria-label="Log weight"
-            >
-              <Icon name="plus" size={14} />
-              <span>Log weight</span>
+          {/* Top-right action: Cancel while logging, + Log weight when entries exist */}
+          {isLogging ? (
+            <button type="button" className="bw-cancel-btn" onClick={closeLogger}>
+              Cancel
             </button>
+          ) : (
+            hasEntries && (
+              <button
+                type="button"
+                className="bw-log-toggle"
+                onClick={openLogger}
+                aria-label="Log weight"
+              >
+                <Icon name="plus" size={14} />
+                <span>Log weight</span>
+              </button>
+            )
           )}
         </div>
 
-        {/* ── Summary Pills ────────────────────────────────────────────────── */}
-        {hasEntries && (
-          <div className="bw-summary-row">
-            <div className="bw-summary-pill">
-              <span>Current</span>
-              <b>{formatWeight(latestEntry!.weight, weightUnit)}</b>
+        {/* ── In-Card Interactive Scale Ruler Logger ───────────────────────── */}
+        {isLogging ? (
+          <div className="bw-logger" role="region" aria-label="Log body weight">
+            {/* Live Weight Readout + Fine-Tune Steppers */}
+            <div className="bw-logger-readout-row">
+              <button
+                type="button"
+                className="bw-step-btn"
+                aria-label="Decrease weight by 0.1 kg"
+                disabled={weightKg <= RULER_MIN_KG || loggedSuccess}
+                onClick={() => stepWeight(-0.1)}
+              >
+                −
+              </button>
+              <div className="bw-logger-readout" aria-live="polite">
+                <strong>{weightKg.toFixed(1)}</strong>
+                <span>kg</span>
+              </div>
+              <button
+                type="button"
+                className="bw-step-btn"
+                aria-label="Increase weight by 0.1 kg"
+                disabled={weightKg >= RULER_MAX_KG || loggedSuccess}
+                onClick={() => stepWeight(0.1)}
+              >
+                +
+              </button>
             </div>
-            <div className="bw-summary-pill">
-              <span>Change</span>
-              <b>{deltaKg !== null ? formatDelta(deltaKg, weightUnit) : "—"}</b>
-            </div>
-            <div className="bw-summary-pill">
-              <span>Goal</span>
-              <b>{goalKg ? formatWeight(goalKg, weightUnit) : "—"}</b>
-            </div>
-          </div>
-        )}
 
-        {/* ── Empty State ──────────────────────────────────────────────────── */}
-        {chartEntries.length === 0 ? (
-          <div className="chart-empty-state">
-            <strong>No weight entries yet</strong>
-            <p>Log your body weight over time to see trends next to your workouts.</p>
-            {/* Single clear CTA when no entries */}
-            <button type="button" className="chart-start-button" onClick={openSheet}>
-              Log first weigh-in →
+            {/* Touch-Scrollable Scale Ruler Dial */}
+            <div className="bw-dial-wrap">
+              <div
+                ref={rulerRef}
+                className="bw-dial-scroller"
+                onScroll={handleRulerScroll}
+                role="slider"
+                aria-label="Body weight in kilograms"
+                aria-valuemin={RULER_MIN_KG}
+                aria-valuemax={RULER_MAX_KG}
+                aria-valuenow={weightKg}
+                tabIndex={0}
+              >
+                <div className="bw-dial-track">
+                  {Array.from({ length: RULER_TICK_COUNT }, (_, index) => {
+                    const isMajor = index % 10 === 0;
+                    const kgValue = RULER_MIN_KG + index / 10;
+                    const showLabel = index % 50 === 0;
+                    return (
+                      <span
+                        key={index}
+                        className={`bw-dial-tick ${isMajor ? "bw-dial-tick-major" : ""}`}
+                      >
+                        <span className="bw-dial-tick-mark" />
+                        {showLabel && <span className="bw-dial-label">{kgValue}</span>}
+                      </span>
+                    );
+                  })}
+                </div>
+              </div>
+              <div className="bw-ruler-needle" aria-hidden="true">
+                <span className="bw-ruler-needle-bar" />
+                <span className="bw-ruler-needle-tip" />
+              </div>
+            </div>
+
+            {/* Auto Date/Time & Expandable + Note Row */}
+            <div className="bw-logger-meta-row">
+              <div className="bw-date-pill-wrap">
+                <button
+                  type="button"
+                  className="bw-meta-pill"
+                  onClick={handleDatePillClick}
+                  aria-label="Select date for weight entry"
+                >
+                  {formatDatePill(dateInput)}
+                </button>
+                <input
+                  ref={dateInputRef}
+                  type="date"
+                  className="bw-hidden-date"
+                  value={dateInput}
+                  max={toTodayInputValue()}
+                  onChange={(e) => {
+                    if (e.target.value) setDateInput(e.target.value);
+                  }}
+                  tabIndex={-1}
+                  aria-hidden="true"
+                />
+              </div>
+
+              <button
+                type="button"
+                className={`bw-meta-pill ${showNote ? "on" : ""}`}
+                onClick={() => setShowNote((prev) => !prev)}
+                aria-expanded={showNote}
+              >
+                + Note
+              </button>
+            </div>
+
+            {showNote && (
+              <div className="bw-note-wrap">
+                <input
+                  type="text"
+                  className="bw-note-input"
+                  maxLength={120}
+                  placeholder="e.g. Morning fasted"
+                  value={noteInput}
+                  onChange={(e) => setNoteInput(e.target.value)}
+                  aria-label="Optional note"
+                  autoFocus
+                />
+              </div>
+            )}
+
+            {/* Primary Save Button & Micro-Feedback */}
+            <button
+              type="button"
+              className={`bw-save-btn ${loggedSuccess ? "is-logged" : ""}`}
+              onClick={handleSave}
+            >
+              {loggedSuccess ? "✓ Logged" : `Save ${weightKg.toFixed(1)} kg`}
             </button>
           </div>
         ) : (
           <>
-            {/* ── Chart ───────────────────────────────────────────────────── */}
-            <div className="bw-content-grid">
-              <div className="bw-chart-wrap">
-                <svg
-                  viewBox="0 0 370 176"
-                  role="img"
-                  aria-label={`Body weight trend across ${chartEntries.length} ${chartEntries.length === 1 ? "entry" : "entries"}`}
-                >
-                  <defs>
-                    <linearGradient id="bw-area" x1="0" x2="0" y1="0" y2="1">
-                      <stop offset="0" stopColor="var(--accent)" stopOpacity=".24" />
-                      <stop offset="1" stopColor="var(--accent)" stopOpacity="0" />
-                    </linearGradient>
-                  </defs>
-                  {[0, 1, 2, 3].map((step) => {
-                    const val = scaleMin + (scaleSpan / 3) * step;
-                    const y = chart.bottom - (step / 3) * (chart.bottom - chart.top);
-                    return (
-                      <g key={step}>
-                        <line x1={chart.left} x2={chart.right} y1={y} y2={y} />
-                        <text className="chart-y-label" x="3" y={y + 3}>
-                          {Math.round(val * 10) / 10}
-                        </text>
-                      </g>
-                    );
-                  })}
-                  {goalDisplay !== null && goalDisplay >= scaleMin && goalDisplay <= scaleMax && (
-                    <g>
-                      <line
-                        className="bw-goal-line"
-                        x1={chart.left}
-                        x2={chart.right}
-                        y1={yForValue(goalDisplay)}
-                        y2={yForValue(goalDisplay)}
-                      />
-                      <text
-                        className="bw-goal-label"
-                        x={chart.right}
-                        y={yForValue(goalDisplay) - 5}
-                      >
-                        Goal {goalDisplay}
-                      </text>
-                    </g>
-                  )}
-                  {areaPath && <path className="bw-chart-area" d={areaPath} />}
-                  {points.length > 1 && <path className="progress-chart-line" d={linePath} />}
-                  {chartEntries.map((entry, index) => {
-                    const [x, y] = points[index];
-                    const showLabel =
-                      chartEntries.length <= 6 ||
-                      index === 0 ||
-                      index === chartEntries.length - 1 ||
-                      index % 3 === 0;
-                    return (
-                      <g key={entry.id}>
-                        <circle cx={x} cy={y} r="3.5" />
-                        {showLabel && (
-                          <text x={x} y="166">
+            {/* ── Summary Pills ──────────────────────────────────────────── */}
+            {hasEntries && (
+              <div className="bw-summary-row">
+                <div className="bw-summary-pill">
+                  <span>Current</span>
+                  <b>{formatWeight(latestEntry!.weight, weightUnit)}</b>
+                </div>
+                <div className="bw-summary-pill">
+                  <span>Change</span>
+                  <b>{deltaKg !== null ? formatDelta(deltaKg, weightUnit) : "—"}</b>
+                </div>
+                <div className="bw-summary-pill">
+                  <span>Goal</span>
+                  <b>{goalKg ? formatWeight(goalKg, weightUnit) : "—"}</b>
+                </div>
+              </div>
+            )}
+
+            {/* ── Empty State ────────────────────────────────────────────── */}
+            {chartEntries.length === 0 ? (
+              <div className="chart-empty-state">
+                <div className="bw-ruler" aria-hidden="true">
+                  <div className="bw-ruler-track">
+                    {Array.from({ length: 35 }, (_, index) => {
+                      const isMajor = index % 5 === 2;
+                      const label =
+                        index === 12 ? "65" : index === 17 ? "70" : index === 22 ? "75" : null;
+                      return (
+                        <span
+                          key={index}
+                          className={`bw-ruler-tick ${isMajor ? "bw-ruler-tick-major" : ""}`}
+                        >
+                          {label && <span className="bw-ruler-label">{label}</span>}
+                        </span>
+                      );
+                    })}
+                  </div>
+                  <div className="bw-ruler-needle">
+                    <span className="bw-ruler-needle-bar" />
+                    <span className="bw-ruler-needle-tip" />
+                  </div>
+                </div>
+                <strong>No weight entries yet</strong>
+                <p>Log your body weight over time to see trends next to your workouts.</p>
+                {/* Single clear CTA when no entries */}
+                <button type="button" className="chart-start-button" onClick={openLogger}>
+                  Log first weigh-in
+                </button>
+              </div>
+            ) : (
+              <>
+                {/* ── Chart ───────────────────────────────────────────────────── */}
+                <div className="bw-content-grid">
+                  <div className="bw-chart-wrap">
+                    <svg
+                      viewBox="0 0 370 176"
+                      role="img"
+                      aria-label={`Body weight trend across ${chartEntries.length} ${chartEntries.length === 1 ? "entry" : "entries"}`}
+                    >
+                      <defs>
+                        <linearGradient id="bw-area" x1="0" x2="0" y1="0" y2="1">
+                          <stop offset="0" stopColor="var(--accent)" stopOpacity=".24" />
+                          <stop offset="1" stopColor="var(--accent)" stopOpacity="0" />
+                        </linearGradient>
+                      </defs>
+                      {[0, 1, 2, 3].map((step) => {
+                        const val = scaleMin + (scaleSpan / 3) * step;
+                        const y = chart.bottom - (step / 3) * (chart.bottom - chart.top);
+                        return (
+                          <g key={step}>
+                            <line x1={chart.left} x2={chart.right} y1={y} y2={y} />
+                            <text className="chart-y-label" x="3" y={y + 3}>
+                              {Math.round(val * 10) / 10}
+                            </text>
+                          </g>
+                        );
+                      })}
+                      {goalDisplay !== null &&
+                        goalDisplay >= scaleMin &&
+                        goalDisplay <= scaleMax && (
+                          <g>
+                            <line
+                              className="bw-goal-line"
+                              x1={chart.left}
+                              x2={chart.right}
+                              y1={yForValue(goalDisplay)}
+                              y2={yForValue(goalDisplay)}
+                            />
+                            <text
+                              className="bw-goal-label"
+                              x={chart.right}
+                              y={yForValue(goalDisplay) - 5}
+                            >
+                              Goal {goalDisplay}
+                            </text>
+                          </g>
+                        )}
+                      {areaPath && <path className="bw-chart-area" d={areaPath} />}
+                      {points.length > 1 && <path className="progress-chart-line" d={linePath} />}
+                      {chartEntries.map((entry, index) => {
+                        const [x, y] = points[index];
+                        const showLabel =
+                          chartEntries.length <= 6 ||
+                          index === 0 ||
+                          index === chartEntries.length - 1 ||
+                          index % 3 === 0;
+                        return (
+                          <g key={entry.id}>
+                            <circle cx={x} cy={y} r="3.5" />
+                            {showLabel && (
+                              <text x={x} y="166">
+                                {new Date(entry.d).toLocaleDateString(undefined, {
+                                  month: "short",
+                                  day: "numeric",
+                                })}
+                              </text>
+                            )}
+                            <title>
+                              {new Date(entry.d).toLocaleDateString()} —{" "}
+                              {formatWeight(entry.weight, weightUnit)}
+                            </title>
+                          </g>
+                        );
+                      })}
+                    </svg>
+                  </div>
+                  <table className="sr-only">
+                    <caption>Body weight log</caption>
+                    <thead>
+                      <tr>
+                        <th>Date</th>
+                        <th>Weight</th>
+                        <th>Note</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {chartEntries.map((entry) => (
+                        <tr key={entry.id}>
+                          <td>{new Date(entry.d).toLocaleDateString()}</td>
+                          <td>{formatWeight(entry.weight, weightUnit)}</td>
+                          <td>{entry.note || ""}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+
+                  {/* ── Entries List ─────────────────────────────────────────── */}
+                  <div className="bw-entries-list">
+                    {visibleEntries.map((entry) => (
+                      <div className="bw-entry-row" key={entry.id}>
+                        <div>
+                          <b>{formatWeight(entry.weight, weightUnit)}</b>
+                          <span>
                             {new Date(entry.d).toLocaleDateString(undefined, {
                               month: "short",
                               day: "numeric",
+                              year: "numeric",
                             })}
-                          </text>
-                        )}
-                        <title>
-                          {new Date(entry.d).toLocaleDateString()} —{" "}
-                          {formatWeight(entry.weight, weightUnit)}
-                        </title>
-                      </g>
-                    );
-                  })}
-                </svg>
-              </div>
-              <table className="sr-only">
-                <caption>Body weight log</caption>
-                <thead>
-                  <tr>
-                    <th>Date</th>
-                    <th>Weight</th>
-                    <th>Note</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {chartEntries.map((entry) => (
-                    <tr key={entry.id}>
-                      <td>{new Date(entry.d).toLocaleDateString()}</td>
-                      <td>{formatWeight(entry.weight, weightUnit)}</td>
-                      <td>{entry.note || ""}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-
-              {/* ── Entries List ─────────────────────────────────────────── */}
-              <div className="bw-entries-list">
-                {visibleEntries.map((entry) => (
-                  <div className="bw-entry-row" key={entry.id}>
-                    <div>
-                      <b>{formatWeight(entry.weight, weightUnit)}</b>
-                      <span>
-                        {new Date(entry.d).toLocaleDateString(undefined, {
-                          month: "short",
-                          day: "numeric",
-                          year: "numeric",
-                        })}
-                        {entry.note ? ` · ${entry.note}` : ""}
-                      </span>
-                    </div>
-                    <button
-                      type="button"
-                      className="bw-delete-btn"
-                      aria-label={`Delete weight entry ${formatWeight(entry.weight, weightUnit)}`}
-                      onClick={() => onDeleteEntry(entry.id)}
-                    >
-                      <Icon name="trash" size={15} />
-                    </button>
+                            {entry.note ? ` · ${entry.note}` : ""}
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          className="bw-delete-btn"
+                          aria-label={`Delete weight entry ${formatWeight(entry.weight, weightUnit)}`}
+                          onClick={() => onDeleteEntry(entry.id)}
+                        >
+                          <Icon name="trash" size={15} />
+                        </button>
+                      </div>
+                    ))}
+                    {newestFirst.length > 5 && (
+                      <button
+                        type="button"
+                        className="secondary full mobile-history-more"
+                        onClick={() => setShowAll((v) => !v)}
+                      >
+                        {showAll ? "Show recent" : `Show all (${newestFirst.length})`}
+                      </button>
+                    )}
                   </div>
-                ))}
-                {newestFirst.length > 5 && (
-                  <button
-                    type="button"
-                    className="secondary full mobile-history-more"
-                    onClick={() => setShowAll((v) => !v)}
-                  >
-                    {showAll ? "Show recent" : `Show all (${newestFirst.length})`}
-                  </button>
-                )}
-              </div>
-            </div>
+                </div>
+              </>
+            )}
           </>
         )}
       </section>
-
-      {/* ── Bottom Sheet (portal-like, rendered at section level) ─────────── */}
-      {sheetOpen && (
-        <WeightSheet
-          weightUnit={weightUnit}
-          defaultWeight={defaultWeightKg}
-          onSave={handleSave}
-          onClose={closeSheet}
-        />
-      )}
     </>
   );
 }

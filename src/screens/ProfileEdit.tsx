@@ -182,7 +182,7 @@ export function ProfileEdit({
           aria-label="Back to profile"
           onClick={onBack}
         >
-          <Icon name="left" size={22} />
+          <Icon name="left" size={20} />
         </button>
         <div>
           <span>Your account</span>
