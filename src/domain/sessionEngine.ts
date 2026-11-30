@@ -37,7 +37,10 @@ function getBodyPartForState(state: AppState): Exercise[] | null {
   });
 }
 
-function resolveSessionExercises(state: AppState, providedExercises?: Exercise[]): ResolvedExercise[] {
+function resolveSessionExercises(
+  state: AppState,
+  providedExercises?: Exercise[],
+): ResolvedExercise[] {
   if (Array.isArray(providedExercises)) {
     return providedExercises
       .map((item) => applyPlanOverride(item, state.planOverrides, state.exerciseLevels))
@@ -45,8 +48,12 @@ function resolveSessionExercises(state: AppState, providedExercises?: Exercise[]
   }
   const sessionIndex = Number.isInteger(state.mobileSessionIndex) ? state.mobileSessionIndex : 0;
   const rawList: Exercise[] = state.mobileBodyPartName
-    ? (getBodyPartForState(state) || [])
-    : buildExercisesForIds(getSessionPlanIds(state, sessionIndex), state.planOverrides, state.exerciseLevels);
+    ? getBodyPartForState(state) || []
+    : buildExercisesForIds(
+        getSessionPlanIds(state, sessionIndex),
+        state.planOverrides,
+        state.exerciseLevels,
+      );
   return rawList
     .map((item: Exercise) => applyPlanOverride(item, state.planOverrides, state.exerciseLevels))
     .filter((item: ResolvedExercise | null | undefined): item is ResolvedExercise => Boolean(item));
@@ -111,9 +118,12 @@ export function completeMobileSet(
 
   const activeExercise = applyPlanOverride(rawExercise, state.planOverrides, state.exerciseLevels);
   const totalSets = activeExercise?.setsCount || 3;
-  const currentSetIndex = typeof setIndex === "number" && Number.isInteger(setIndex)
-    ? setIndex
-    : (Array.from({ length: totalSets }, (_, idx) => idx).find((idx) => !state.sets?.[`${exerciseId}-${idx}`]) ?? totalSets);
+  const currentSetIndex =
+    typeof setIndex === "number" && Number.isInteger(setIndex)
+      ? setIndex
+      : (Array.from({ length: totalSets }, (_, idx) => idx).find(
+          (idx) => !state.sets?.[`${exerciseId}-${idx}`],
+        ) ?? totalSets);
 
   if (currentSetIndex < 0 || currentSetIndex >= totalSets) {
     return { state, loggedSet: null };
@@ -128,9 +138,13 @@ export function completeMobileSet(
   const nextSets = { ...(state.sets || {}), [key]: repsValue };
   const isExerciseDone = (item: ResolvedExercise) => {
     const count = item.setsCount || 3;
-    return Array.from({ length: count }, (_, idx) => idx).every((idx) => Number(nextSets[`${item.id}-${idx}`]) > 0);
+    return Array.from({ length: count }, (_, idx) => idx).every(
+      (idx) => Number(nextSets[`${item.id}-${idx}`]) > 0,
+    );
   };
-  const hasNextExercise = exercisesInSession.some((item) => item.id !== exerciseId && !isExerciseDone(item));
+  const hasNextExercise = exercisesInSession.some(
+    (item) => item.id !== exerciseId && !isExerciseDone(item),
+  );
   const shouldStartRest = nextSet < totalSets || hasNextExercise;
 
   const undoSnapshot: UndoSetSnapshot = {
@@ -158,7 +172,10 @@ export function completeMobileSet(
   };
 }
 
-export function undoLoggedSet(state: AppState, undoSnapshot: UndoSetSnapshot | null | undefined): AppState {
+export function undoLoggedSet(
+  state: AppState,
+  undoSnapshot: UndoSetSnapshot | null | undefined,
+): AppState {
   if (!undoSnapshot?.key) return state;
   const nextSets = { ...(state.sets || {}) };
   delete nextSets[undoSnapshot.key];
@@ -166,7 +183,7 @@ export function undoLoggedSet(state: AppState, undoSnapshot: UndoSetSnapshot | n
   return {
     ...state,
     start: hasRemaining ? undoSnapshot.prevStart : null,
-    activeDurationMs: hasRemaining ? (undoSnapshot.prevActiveDurationMs || 0) : 0,
+    activeDurationMs: hasRemaining ? undoSnapshot.prevActiveDurationMs || 0 : 0,
     lastSetAt: hasRemaining ? undoSnapshot.prevLastSetAt : null,
     sets: nextSets,
     restEndsAt: null,
@@ -188,7 +205,13 @@ export function finishSession(
   const totalReps = Object.values(setsMap).reduce((sum, val) => sum + (Number(val) || 0), 0);
   const durationMs = computeActiveDurationMs(state, completedAt);
   const exerciseIds = [...new Set(setKeys.map((key) => key.replace(/-\d+$/, "")))];
-  const muscles = [...new Set(exerciseIds.flatMap((exId) => EXERCISES.find((exercise) => exercise.id === exId)?.muscles || []))];
+  const muscles = [
+    ...new Set(
+      exerciseIds.flatMap(
+        (exId) => EXERCISES.find((exercise) => exercise.id === exId)?.muscles || [],
+      ),
+    ),
+  ];
   const exerciseSets: Record<string, number[]> = {};
   const prs: string[] = [];
   const progressionSuggestions: ProgressionSuggestion[] = [];
@@ -197,7 +220,9 @@ export function finishSession(
     const rawExercise = EXERCISES.find((item) => item.id === exId);
     const exercise = applyPlanOverride(rawExercise, state.planOverrides, state.exerciseLevels);
     const count = exercise?.setsCount || 3;
-    const loggedVals = Array.from({ length: count }, (_, idx) => Number(setsMap[`${exId}-${idx}`])).filter((val) => val > 0);
+    const loggedVals = Array.from({ length: count }, (_, idx) =>
+      Number(setsMap[`${exId}-${idx}`]),
+    ).filter((val) => val > 0);
     exerciseSets[exId] = loggedVals;
 
     if (loggedVals.length > 0 && rawExercise && exercise) {
@@ -213,10 +238,10 @@ export function finishSession(
 
       const upperTarget = parseUpperTargetReps(exercise.target);
       if (
-        loggedVals.length >= count
-        && loggedVals.every((val) => val >= upperTarget)
-        && exercise.variant?.hasHarder
-        && exercise.variant.nextHarder
+        loggedVals.length >= count &&
+        loggedVals.every((val) => val >= upperTarget) &&
+        exercise.variant?.hasHarder &&
+        exercise.variant.nextHarder
       ) {
         progressionSuggestions.push({
           exerciseId: exId,
@@ -229,19 +254,25 @@ export function finishSession(
     }
   });
 
-  const hitAllTargets = exerciseIds.length > 0 && exerciseIds.every((exId) => {
-    const rawExercise = EXERCISES.find((item) => item.id === exId);
-    const exercise = applyPlanOverride(rawExercise, state.planOverrides, state.exerciseLevels);
-    const upperTarget = parseUpperTargetReps(exercise?.target);
-    const count = exercise?.setsCount || 3;
-    return Array.from({ length: count }, (_, idx) => idx).every((idx) => Number(setsMap[`${exId}-${idx}`]) >= upperTarget);
-  });
+  const hitAllTargets =
+    exerciseIds.length > 0 &&
+    exerciseIds.every((exId) => {
+      const rawExercise = EXERCISES.find((item) => item.id === exId);
+      const exercise = applyPlanOverride(rawExercise, state.planOverrides, state.exerciseLevels);
+      const upperTarget = parseUpperTargetReps(exercise?.target);
+      const count = exercise?.setsCount || 3;
+      return Array.from({ length: count }, (_, idx) => idx).every(
+        (idx) => Number(setsMap[`${exId}-${idx}`]) >= upperTarget,
+      );
+    });
 
   const sessionTarget = Math.min(6, Math.max(3, Number(state.profile?.frequency) || 3));
   const activeSession = Number.isInteger(state.activeSession) ? state.activeSession : 0;
   const canAdvance = hitAllTargets && state.track !== "D";
   const isBodyPartSession = Boolean(state.mobileBodyPartName);
-  const workoutLabel = isBodyPartSession ? `${state.mobileBodyPartName} workout` : `Session ${activeSession + 1}`;
+  const workoutLabel = isBodyPartSession
+    ? `${state.mobileBodyPartName} workout`
+    : `Session ${activeSession + 1}`;
   const existingLog = Array.isArray(state.log) ? state.log : [];
   const entry: LogEntry = {
     id: id || `${completedAt}-${Math.random().toString(36).slice(2, 8)}`,
@@ -264,7 +295,7 @@ export function finishSession(
     ...discardWorkoutState(state),
     log: nextLog,
     progressionReady: canAdvance ? true : state.progressionReady,
-    done: isBodyPartSession ? (state.done || 0) : Math.min(sessionTarget, (state.done || 0) + 1),
+    done: isBodyPartSession ? state.done || 0 : Math.min(sessionTarget, (state.done || 0) + 1),
   };
 
   return {
@@ -290,8 +321,11 @@ export function getNextOpenSessionIndex(state: AppState, now: Date = new Date())
   const plannedWeekLogs = (state.log || []).filter(
     (entry) => new Date(entry.d) >= weekStart && entry.kind !== "body-part",
   );
-  return Array.from({ length: sessionTarget }, (_, index) => index)
-    .find((index) => !plannedWeekLogs.some((entry) => entry.session === index)) ?? 0;
+  return (
+    Array.from({ length: sessionTarget }, (_, index) => index).find(
+      (index) => !plannedWeekLogs.some((entry) => entry.session === index),
+    ) ?? 0
+  );
 }
 
 export function appReducer(state: AppState, action: AppAction): AppState {
@@ -319,8 +353,9 @@ export function appReducer(state: AppState, action: AppAction): AppState {
         ? EXERCISES.find((item) => item.id === state.mobileExerciseId)
         : null;
       if (!isTimedExercise(currentEx)) return state;
-      const elapsedNow = (state.timerBase || 0)
-        + Math.max(0, Math.floor((action.now - state.timerStartedAt) / 1000));
+      const elapsedNow =
+        (state.timerBase || 0) +
+        Math.max(0, Math.floor((action.now - state.timerStartedAt) / 1000));
       return { ...state, timerBase: elapsedNow, timerStartedAt: null };
     }
 
@@ -338,10 +373,15 @@ export function appReducer(state: AppState, action: AppAction): AppState {
       };
 
     case "OPEN_EXERCISE": {
-      const history: WorkoutHistoryStep[] = Array.isArray(state.workoutHistory) && state.workoutHistory.length
-        ? [...state.workoutHistory]
-        : [{ mobileView: "home", mobileExerciseId: null }];
-      if (state.mobileView === "exercise" && state.mobileExerciseId && state.mobileExerciseId !== action.exerciseId) {
+      const history: WorkoutHistoryStep[] =
+        Array.isArray(state.workoutHistory) && state.workoutHistory.length
+          ? [...state.workoutHistory]
+          : [{ mobileView: "home", mobileExerciseId: null }];
+      if (
+        state.mobileView === "exercise" &&
+        state.mobileExerciseId &&
+        state.mobileExerciseId !== action.exerciseId
+      ) {
         history.push({ mobileView: "exercise", mobileExerciseId: state.mobileExerciseId });
       } else if (state.mobileView !== "exercise") {
         history.push({ mobileView: "exercise-list", mobileExerciseId: null });
@@ -358,12 +398,21 @@ export function appReducer(state: AppState, action: AppAction): AppState {
     }
 
     case "NAVIGATE_BACK": {
-      const pausedElapsed = (state.timerBase || 0)
-        + (state.timerStartedAt ? Math.max(0, Math.floor((action.now - state.timerStartedAt) / 1000)) : 0);
-      const history: WorkoutHistoryStep[] = Array.isArray(state.workoutHistory) ? [...state.workoutHistory] : [];
-      const target: WorkoutHistoryStep = history.pop() || { mobileView: "exercise-list", mobileExerciseId: null };
+      const pausedElapsed =
+        (state.timerBase || 0) +
+        (state.timerStartedAt
+          ? Math.max(0, Math.floor((action.now - state.timerStartedAt) / 1000))
+          : 0);
+      const history: WorkoutHistoryStep[] = Array.isArray(state.workoutHistory)
+        ? [...state.workoutHistory]
+        : [];
+      const target: WorkoutHistoryStep = history.pop() || {
+        mobileView: "exercise-list",
+        mobileExerciseId: null,
+      };
       const nextView = target.mobileView || "exercise-list";
-      const nextExerciseId = nextView === "exercise" ? target.mobileExerciseId : state.mobileExerciseId;
+      const nextExerciseId =
+        nextView === "exercise" ? target.mobileExerciseId : state.mobileExerciseId;
       const changingExercise = nextView === "exercise" && nextExerciseId !== state.mobileExerciseId;
       return {
         ...state,
@@ -377,8 +426,11 @@ export function appReducer(state: AppState, action: AppAction): AppState {
     }
 
     case "SAVE_AND_PAUSE": {
-      const pausedElapsed = (state.timerBase || 0)
-        + (state.timerStartedAt ? Math.max(0, Math.floor((action.now - state.timerStartedAt) / 1000)) : 0);
+      const pausedElapsed =
+        (state.timerBase || 0) +
+        (state.timerStartedAt
+          ? Math.max(0, Math.floor((action.now - state.timerStartedAt) / 1000))
+          : 0);
       return {
         ...state,
         mobileView: "home",
@@ -420,8 +472,9 @@ export function appReducer(state: AppState, action: AppAction): AppState {
 
     case "TOGGLE_HOLD_TIMER": {
       if (state.timerStartedAt) {
-        const elapsedNow = (state.timerBase || 0)
-          + Math.max(0, Math.floor((action.now - state.timerStartedAt) / 1000));
+        const elapsedNow =
+          (state.timerBase || 0) +
+          Math.max(0, Math.floor((action.now - state.timerStartedAt) / 1000));
         return { ...state, timerBase: elapsedNow, timerStartedAt: null };
       }
       return { ...state, timerStartedAt: action.now, restEndsAt: null, restPendingFor: null };
@@ -431,7 +484,8 @@ export function appReducer(state: AppState, action: AppAction): AppState {
       return { ...state, timerBase: 0, timerStartedAt: null };
 
     case "ADJUST_REST": {
-      const base = state.restEndsAt && state.restEndsAt > action.now ? state.restEndsAt : action.now;
+      const base =
+        state.restEndsAt && state.restEndsAt > action.now ? state.restEndsAt : action.now;
       const nextEnd = base + action.delta * 1000;
       const prevTotal = state.restTotalSeconds || action.fallbackRestSeconds || 90;
       const nextTotal = Math.max(15, prevTotal + (action.delta > 0 ? action.delta : 0));
@@ -469,7 +523,25 @@ export function appReducer(state: AppState, action: AppAction): AppState {
         const idx = Number(idxStr);
         if (!Array.isArray(mergedSessions[idx])) mergedSessions[idx] = ids;
       }
-      return { ...state, profile: action.nextProfile, sessionPlans: mergedSessions };
+      const existingWeightLog = state.bodyWeightLog || [];
+      const weightChanged =
+        state.profile && Math.abs(action.nextProfile.weight - state.profile.weight) >= 0.05;
+      const nextBodyWeightLog = weightChanged
+        ? [
+            ...existingWeightLog,
+            {
+              id: `bw-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+              d: Date.now(),
+              weight: Math.round(action.nextProfile.weight * 10) / 10,
+            },
+          ].sort((a, b) => a.d - b.d)
+        : existingWeightLog;
+      return {
+        ...state,
+        profile: action.nextProfile,
+        sessionPlans: mergedSessions,
+        bodyWeightLog: nextBodyWeightLog,
+      };
     }
 
     case "CHANGE_SESSION_PLAN":
@@ -492,7 +564,40 @@ export function appReducer(state: AppState, action: AppAction): AppState {
       const target = action.targetEntry;
       return {
         ...state,
-        log: (state.log || []).filter((item) => (target.id ? item.id !== target.id : item.d !== target.d)),
+        log: (state.log || []).filter((item) =>
+          target.id ? item.id !== target.id : item.d !== target.d,
+        ),
+      };
+    }
+
+    case "ADD_BODY_WEIGHT": {
+      const nextLog = [
+        ...(state.bodyWeightLog || []).filter((item) => item.id !== action.entry.id),
+        action.entry,
+      ].sort((a, b) => a.d - b.d);
+      const latest = nextLog[nextLog.length - 1];
+      const nextProfile =
+        state.profile && latest
+          ? { ...state.profile, weight: Math.round(latest.weight * 10) / 10 }
+          : state.profile;
+      return {
+        ...state,
+        bodyWeightLog: nextLog,
+        profile: nextProfile,
+      };
+    }
+
+    case "DELETE_BODY_WEIGHT": {
+      const nextLog = (state.bodyWeightLog || []).filter((item) => item.id !== action.id);
+      const latest = nextLog[nextLog.length - 1];
+      const nextProfile =
+        state.profile && latest
+          ? { ...state.profile, weight: Math.round(latest.weight * 10) / 10 }
+          : state.profile;
+      return {
+        ...state,
+        bodyWeightLog: nextLog,
+        profile: nextProfile,
       };
     }
 
@@ -503,7 +608,9 @@ export function appReducer(state: AppState, action: AppAction): AppState {
       return defaultState;
 
     case "APPLY_SETUP_UPDATE":
-      return typeof action.updater === "function" ? action.updater(state) : { ...state, ...action.updater };
+      return typeof action.updater === "function"
+        ? action.updater(state)
+        : { ...state, ...action.updater };
 
     default:
       return state;

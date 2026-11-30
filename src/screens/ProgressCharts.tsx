@@ -3,18 +3,9 @@ import { formatLogEntryTitle } from "../app/appState";
 import { TopBar } from "../components/navigation/AppNavigation";
 import { Icon } from "../components/ui/Icon";
 import { formatElapsedTime, startOfWeek } from "../features/dashboard/utils/dashboardUtils";
-import type { LogEntry, Profile } from "../types";
-
-function buildSmoothPath(points: Array<[number, number]>): string {
-  if (!points.length) return "";
-  if (points.length === 1) return `M ${points[0][0]} ${points[0][1]}`;
-  return points.reduce((path, point, index) => {
-    if (index === 0) return `M ${point[0]} ${point[1]}`;
-    const previous = points[index - 1];
-    const midpoint = (previous[0] + point[0]) / 2;
-    return `${path} C ${midpoint} ${previous[1]}, ${midpoint} ${point[1]}, ${point[0]} ${point[1]}`;
-  }, "");
-}
+import { BodyWeightSection } from "../features/progress/components/BodyWeightSection";
+import { buildSmoothPath } from "../features/progress/utils/chartUtils";
+import type { BodyWeightEntry, LogEntry, Profile } from "../types";
 
 export function ProgressCharts({
   log,
@@ -42,7 +33,10 @@ export function ProgressCharts({
   const totalReps = validLog.reduce((sum, entry) => sum + (Number(entry.reps) || 0), 0);
   const journeyStart = startOfWeek(startedAt || validLog[0]?.d || new Date());
   const currentMonday = startOfWeek(new Date());
-  const availableWeeks = Math.max(1, Math.floor((currentMonday.getTime() - journeyStart.getTime()) / 604800000) + 1);
+  const availableWeeks = Math.max(
+    1,
+    Math.floor((currentMonday.getTime() - journeyStart.getTime()) / 604800000) + 1,
+  );
   const weekCount = Math.min(6, availableWeeks);
   const chartStart = new Date(currentMonday);
   chartStart.setDate(chartStart.getDate() - (weekCount - 1) * 7);
@@ -51,10 +45,13 @@ export function ProgressCharts({
     start.setDate(start.getDate() + index * 7);
     const end = new Date(start);
     end.setDate(end.getDate() + 7);
-    const weekEntries = validLog.filter((entry) => new Date(entry.d) >= start && new Date(entry.d) < end);
-    const count = chartMetric === "reps"
-      ? weekEntries.reduce((sum, entry) => sum + (Number(entry.reps) || 0), 0)
-      : weekEntries.length;
+    const weekEntries = validLog.filter(
+      (entry) => new Date(entry.d) >= start && new Date(entry.d) < end,
+    );
+    const count =
+      chartMetric === "reps"
+        ? weekEntries.reduce((sum, entry) => sum + (Number(entry.reps) || 0), 0)
+        : weekEntries.length;
     return { start, count };
   });
   const maxCount = Math.max(1, ...weeks.map((week) => week.count));
@@ -67,49 +64,126 @@ export function ProgressCharts({
     chart.bottom - (week.count / scaleMax) * (chart.bottom - chart.top),
   ]);
   const linePath = buildSmoothPath(points);
-  const areaPath = points.length ? `${linePath} L ${points[points.length - 1][0]} ${chart.bottom} L ${points[0][0]} ${chart.bottom} Z` : "";
+  const areaPath = points.length
+    ? `${linePath} L ${points[points.length - 1][0]} ${chart.bottom} L ${points[0][0]} ${chart.bottom} Z`
+    : "";
   const muscles = new Map<string, number>();
-  validLog.forEach((entry) => (entry.muscles || []).forEach((muscle) => muscles.set(muscle, (muscles.get(muscle) || 0) + 1)));
+  validLog.forEach((entry) =>
+    (entry.muscles || []).forEach((muscle) => muscles.set(muscle, (muscles.get(muscle) || 0) + 1)),
+  );
   const focus = [...muscles.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5);
   const maxFocus = Math.max(1, ...focus.map(([, count]) => count));
 
-  const previewBars: Array<[string, number]> = [["Chest", 64], ["Back", 46], ["Legs", 32]];
+  const previewBars: Array<[string, number]> = [
+    ["Chest", 64],
+    ["Back", 46],
+    ["Legs", 32],
+  ];
 
   return (
     <>
       <section className={`progress-chart ${!hasHistory ? "progress-chart-empty" : ""}`}>
         <div className="progress-chart-head">
           <div>
-            <h2>{chartMetric === "reps" && hasHistory ? "Training volume" : "Workout consistency"}</h2>
-            <span>{chartMetric === "reps" && hasHistory ? "Reps per week" : "Sessions per week"}</span>
+            <h2>
+              {chartMetric === "reps" && hasHistory ? "Training volume" : "Workout consistency"}
+            </h2>
+            <span>
+              {chartMetric === "reps" && hasHistory ? "Reps per week" : "Sessions per week"}
+            </span>
           </div>
           {hasHistory && (
             <div className="chart-metric-toggle" role="group" aria-label="Chart metric">
-              <button type="button" className={chartMetric === "sessions" ? "on" : ""} onClick={() => setChartMetric("sessions")}>Sessions</button>
-              <button type="button" className={chartMetric === "reps" ? "on" : ""} onClick={() => setChartMetric("reps")}>Reps</button>
+              <button
+                type="button"
+                className={chartMetric === "sessions" ? "on" : ""}
+                onClick={() => setChartMetric("sessions")}
+              >
+                Sessions
+              </button>
+              <button
+                type="button"
+                className={chartMetric === "reps" ? "on" : ""}
+                onClick={() => setChartMetric("reps")}
+              >
+                Reps
+              </button>
             </div>
           )}
         </div>
         {!hasHistory ? (
-          <div className="chart-empty-state"><div className="chart-empty-illustration" aria-hidden="true"><span /><span /><span /></div><strong>Your fitness journey starts here</strong><p>Complete your first workout to see your progress.</p><button type="button" className="chart-start-button" onClick={onStartWorkout}>Start workout →</button></div>
+          <div className="chart-empty-state">
+            <div className="chart-empty-illustration" aria-hidden="true">
+              <span />
+              <span />
+              <span />
+            </div>
+            <strong>Your fitness journey starts here</strong>
+            <p>Complete your first workout to see your progress.</p>
+            <button type="button" className="chart-start-button" onClick={onStartWorkout}>
+              Start workout →
+            </button>
+          </div>
         ) : (
-          <svg viewBox="0 0 370 176" role="img" aria-label={`Completed ${chartMetric === "reps" ? "reps" : "workouts"} per week from ${weeks[0].start.toLocaleDateString(undefined, { month: "short", day: "numeric" })} to now`}>
-            <defs><linearGradient id="activity-area" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor="var(--accent)" stopOpacity=".26" /><stop offset="1" stopColor="var(--accent)" stopOpacity="0" /></linearGradient></defs>
-            {[0, 1, 2, 3].map((step) => { const y = chart.bottom - (step / 3) * (chart.bottom - chart.top); const label = Math.round((scaleMax / 3) * step); return <g key={step}><line x1={chart.left} x2={chart.right} y1={y} y2={y} /><text className="chart-y-label" x="3" y={y + 3}>{label}</text></g>; })}
+          <svg
+            viewBox="0 0 370 176"
+            role="img"
+            aria-label={`Completed ${chartMetric === "reps" ? "reps" : "workouts"} per week from ${weeks[0].start.toLocaleDateString(undefined, { month: "short", day: "numeric" })} to now`}
+          >
+            <defs>
+              <linearGradient id="activity-area" x1="0" x2="0" y1="0" y2="1">
+                <stop offset="0" stopColor="var(--accent)" stopOpacity=".26" />
+                <stop offset="1" stopColor="var(--accent)" stopOpacity="0" />
+              </linearGradient>
+            </defs>
+            {[0, 1, 2, 3].map((step) => {
+              const y = chart.bottom - (step / 3) * (chart.bottom - chart.top);
+              const label = Math.round((scaleMax / 3) * step);
+              return (
+                <g key={step}>
+                  <line x1={chart.left} x2={chart.right} y1={y} y2={y} />
+                  <text className="chart-y-label" x="3" y={y + 3}>
+                    {label}
+                  </text>
+                </g>
+              );
+            })}
             <path className="progress-chart-area" d={areaPath} />
             <path className="progress-chart-line" d={linePath} />
-            {weeks.map((week, index) => { const [x, y] = points[index]; const unit = chartMetric === "reps" ? "rep" : "session"; return <g key={week.start.toISOString()}><circle cx={x} cy={y} r="3.5" /><text x={x} y="166">{week.start.toLocaleDateString(undefined, { month: "short", day: "numeric" })}</text><title>{week.count} {unit}{week.count === 1 ? "" : "s"}</title></g>; })}
+            {weeks.map((week, index) => {
+              const [x, y] = points[index];
+              const unit = chartMetric === "reps" ? "rep" : "session";
+              return (
+                <g key={week.start.toISOString()}>
+                  <circle cx={x} cy={y} r="3.5" />
+                  <text x={x} y="166">
+                    {week.start.toLocaleDateString(undefined, { month: "short", day: "numeric" })}
+                  </text>
+                  <title>
+                    {week.count} {unit}
+                    {week.count === 1 ? "" : "s"}
+                  </title>
+                </g>
+              );
+            })}
           </svg>
         )}
         {hasHistory && (
           <>
             <table className="sr-only">
               <caption>{chartMetric === "reps" ? "Reps per week" : "Workouts per week"}</caption>
-              <thead><tr><th>Week</th><th>{chartMetric === "reps" ? "Reps" : "Sessions"}</th></tr></thead>
+              <thead>
+                <tr>
+                  <th>Week</th>
+                  <th>{chartMetric === "reps" ? "Reps" : "Sessions"}</th>
+                </tr>
+              </thead>
               <tbody>
                 {weeks.map((week) => (
                   <tr key={week.start.toISOString()}>
-                    <td>{week.start.toLocaleDateString(undefined, { month: "short", day: "numeric" })}</td>
+                    <td>
+                      {week.start.toLocaleDateString(undefined, { month: "short", day: "numeric" })}
+                    </td>
                     <td>{week.count}</td>
                   </tr>
                 ))}
@@ -152,17 +226,31 @@ export function ProgressCharts({
             </div>
           </>
         )}
-        {focus.length ? focus.map(([muscle, count]) => (
-          <div className="focus-progress" key={muscle}>
-            <div><span>{muscle}</span><b>{count} session{count === 1 ? "" : "s"}</b></div>
-            <i><span style={{ width: `${(count / maxFocus) * 100}%` }} /></i>
-          </div>
-        )) : (
+        {focus.length ? (
+          focus.map(([muscle, count]) => (
+            <div className="focus-progress" key={muscle}>
+              <div>
+                <span>{muscle}</span>
+                <b>
+                  {count} session{count === 1 ? "" : "s"}
+                </b>
+              </div>
+              <i>
+                <span style={{ width: `${(count / maxFocus) * 100}%` }} />
+              </i>
+            </div>
+          ))
+        ) : (
           <div className="focus-preview" aria-label="Preview of muscle focus bars">
             {previewBars.map(([muscle, width]) => (
               <div className="focus-progress focus-progress-ghost" key={muscle}>
-                <div><span>{muscle}</span><b>0 sessions</b></div>
-                <i><span style={{ width: `${width}%` }} /></i>
+                <div>
+                  <span>{muscle}</span>
+                  <b>0 sessions</b>
+                </div>
+                <i>
+                  <span style={{ width: `${width}%` }} />
+                </i>
               </div>
             ))}
           </div>
@@ -175,36 +263,40 @@ export function ProgressCharts({
 export function ProgressView({
   profile,
   log,
+  bodyWeightLog,
   plannedWeekLogs,
   sessionTarget,
   historyEntries,
   onOpenProfile,
   onStartWorkout,
   onSelectHistoryEntry,
+  onAddBodyWeight,
+  onDeleteBodyWeight,
 }: {
   profile: Profile | null;
   log: LogEntry[];
+  bodyWeightLog: BodyWeightEntry[];
   plannedWeekLogs: LogEntry[];
   sessionTarget: number;
   historyEntries: LogEntry[];
   onOpenProfile: () => void;
   onStartWorkout: () => void;
   onSelectHistoryEntry: (entry: LogEntry) => void;
+  onAddBodyWeight: (entry: BodyWeightEntry) => void;
+  onDeleteBodyWeight: (id: string) => void;
 }) {
   const [showAllHistory, setShowAllHistory] = useState(false);
   const visibleHistory = showAllHistory ? historyEntries : historyEntries.slice(0, 8);
 
   return (
     <main className="app-shell ios-tab-enter">
-      <TopBar
-        profile={profile}
-        onOpenProfile={onOpenProfile}
-        subtitle="Training overview"
-      />
+      <TopBar profile={profile} onOpenProfile={onOpenProfile} subtitle="Training overview" />
       <section className="progress-stats" aria-label="Progress summary">
         <article className="progress-stat-card">
           <span>This week</span>
-          <b>{plannedWeekLogs.length}/{sessionTarget}</b>
+          <b>
+            {plannedWeekLogs.length}/{sessionTarget}
+          </b>
           <div
             className="weekly-goal-segments"
             role="progressbar"
@@ -227,7 +319,17 @@ export function ProgressView({
           <b>{log.reduce((total, entry) => total + (entry.sets || 0), 0)}</b>
         </article>
       </section>
-      <ProgressCharts log={log} startedAt={profile?.planStartedAt || log[0]?.d} onStartWorkout={onStartWorkout} />
+      <ProgressCharts
+        log={log}
+        startedAt={profile?.planStartedAt || log[0]?.d}
+        onStartWorkout={onStartWorkout}
+      />
+      <BodyWeightSection
+        profile={profile}
+        entries={bodyWeightLog}
+        onAddEntry={onAddBodyWeight}
+        onDeleteEntry={onDeleteBodyWeight}
+      />
       {historyEntries.length > 0 && (
         <section className="card">
           <h2>Training history</h2>
@@ -239,8 +341,17 @@ export function ProgressView({
               onClick={() => onSelectHistoryEntry(entry)}
             >
               <div>
-                <b>{new Date(entry.d).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })}</b>
-                <span>{formatLogEntryTitle(entry)} · {entry.exercises?.length || 0} exercises{entry.reps ? ` · ${entry.reps} reps` : ""}</span>
+                <b>
+                  {new Date(entry.d).toLocaleDateString(undefined, {
+                    month: "short",
+                    day: "numeric",
+                    year: "numeric",
+                  })}
+                </b>
+                <span>
+                  {formatLogEntryTitle(entry)} · {entry.exercises?.length || 0} exercises
+                  {entry.reps ? ` · ${entry.reps} reps` : ""}
+                </span>
               </div>
               <span className="training-history-meta">
                 <strong>{entry.dur ? formatElapsedTime(Math.round(entry.dur / 1000)) : "—"}</strong>

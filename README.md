@@ -200,7 +200,7 @@ Planned improvements not yet implemented in the repository:
 
 - [x] **TypeScript migration:** Convert `.js`/`.jsx` source modules to strict TypeScript with Zod runtime validation.
 - [x] **End-to-end tests:** Automated Playwright mobile E2E coverage (`e2e/`) alongside Vitest unit tests.
-- [ ] **Body-weight log:** Track historical body-weight entries and trends over time alongside workout progress.
+- [x] **Body-weight log:** Track historical body-weight entries and trends over time alongside workout progress.
 - [ ] **Additional 3D exercise models:** Add `.glb` animations to `public/models/` for exercises beyond Push-ups.
 - [ ] **Expanded plan generator:** Support richer multi-week periodization and equipment-filtered routine generation.
 
