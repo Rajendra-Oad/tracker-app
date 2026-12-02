@@ -12,7 +12,7 @@ export function CookieConsentBanner({ onSelect }: CookieConsentBannerProps) {
       aria-label="Cookies and local storage notice"
       className="pointer-events-none fixed inset-x-0 bottom-[calc(84px+env(safe-area-inset-bottom))] z-[110] flex justify-center px-4"
     >
-      <div className="pointer-events-auto w-full max-w-[400px] rounded-2xl border border-border bg-surface p-4 shadow-lg">
+      <div className="pointer-events-auto w-full max-w-[400px] rounded-[28px] border border-border bg-surface p-4 shadow-lg">
         <div className="flex items-start justify-between gap-3">
           <div className="grid gap-1">
             <h2 className="text-[13px] font-semibold leading-tight text-text">

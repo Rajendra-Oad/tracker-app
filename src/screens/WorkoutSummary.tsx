@@ -81,7 +81,7 @@ export function WorkoutSummary({
         </Card>
 
         {summary.progressionSuggestions?.length > 0 && (
-          <Card className="rounded-2xl border bg-card p-4 gap-3" aria-label="Ready to level up">
+          <Card className="rounded-[28px] border bg-card p-4 gap-3" aria-label="Ready to level up">
             {summary.progressionSuggestions.map((item) => {
               const applied = acceptedSuggestions[item.exerciseId];
               return (
@@ -111,7 +111,7 @@ export function WorkoutSummary({
         )}
 
         {(upgradedTrack || (summary.canAdvance && nextTrack)) && (
-          <Card className="rounded-2xl border bg-card p-4 gap-3" aria-label="Track upgrade">
+          <Card className="rounded-[28px] border bg-card p-4 gap-3" aria-label="Track upgrade">
             <div className="mobile-summary-level-row">
               <div>
                 <span>Track upgrade ready</span>

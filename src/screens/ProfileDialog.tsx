@@ -135,6 +135,7 @@ export function ProfileDialog({
               type="button"
               size="sm"
               variant="outline"
+              aria-label="Edit profile"
               className="h-9 px-3 rounded-xl text-xs font-medium"
               onClick={onEdit}
             >

@@ -87,7 +87,7 @@ export function ProgressCharts({
   return (
     <>
       <Card
-        className={`progress-chart rounded-2xl border bg-card ${!hasHistory ? "progress-chart-empty" : ""}`}
+        className={`progress-chart rounded-[22px] border bg-card ${!hasHistory ? "progress-chart-empty" : ""}`}
       >
         <div className="progress-chart-head">
           <div>
@@ -206,7 +206,7 @@ export function ProgressCharts({
           </>
         )}
       </Card>
-      <Card className="muscle-progress rounded-2xl border bg-card">
+      <Card className="muscle-progress rounded-[22px] border bg-card">
         <div className="progress-chart-head">
           <div className="progress-chart-title">
             <h2>Training focus</h2>
@@ -344,7 +344,7 @@ export function ProgressView({
         onDeleteEntry={onDeleteBodyWeight}
       />
       {historyEntries.length > 0 && (
-        <Card className="rounded-2xl border bg-card p-4 gap-3">
+        <Card className="rounded-[28px] border bg-card p-4 gap-3">
           <h2>Training history</h2>
           {visibleHistory.map((entry, index) => (
             <button

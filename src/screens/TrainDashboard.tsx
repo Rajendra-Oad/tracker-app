@@ -145,7 +145,7 @@ export function TrainDashboard({
           {hasActiveWorkout && (
             <Card
               data-tone={activeResumeTone}
-              className="mobile-resume-card flex-row items-center justify-between gap-3 rounded-2xl border border-border p-4"
+              className="mobile-resume-card flex-row items-center justify-between gap-3 rounded-[28px] border border-border p-4"
               aria-label="Active workout"
             >
               <div className="min-w-0 flex-1">

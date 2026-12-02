@@ -249,6 +249,31 @@
     white-space: nowrap;
   }
 }
+
+@layer components {
+  [data-slot="button"]:not([data-size^="icon"]) {
+    --py: 0.5rem;
+    --px: calc(var(--py) + (1lh - 1cap) / 2);
+    padding: var(--py) var(--px);
+    gap: var(--px);
+  }
+  [data-slot="button"]:not([data-size^="icon"])[data-size="xs"] {
+    --py: 0.25rem;
+  }
+  [data-slot="button"]:not([data-size^="icon"])[data-size="sm"] {
+    --py: 0.375rem;
+  }
+  [data-slot="button"]:not([data-size^="icon"])[data-size="lg"] {
+    --py: 0.625rem;
+  }
+  [data-slot="button"]:not([data-size^="icon"]) > :is(svg, .app-icon) {
+    height: 1lh;
+    width: auto;
+    aspect-ratio: 1;
+    margin-inline: calc(var(--py) - var(--px));
+  }
+}
+
 .app-icon {
   display: inline-flex;
   align-items: center;
@@ -466,7 +491,7 @@
 .muscle-progress {
   margin-bottom: 12px;
   border: 1px solid var(--border);
-  border-radius: 18px;
+  border-radius: 22px;
   background: var(--surface);
   padding: 14px;
 }
@@ -495,7 +520,7 @@
   min-height: 34px;
   padding: 0 12px;
   border: 0;
-  border-radius: 10px;
+  border-radius: 9px;
   background: transparent;
   color: var(--muted);
   font-size: 13px;
@@ -3474,9 +3499,9 @@ body {
   width: min(100%, 400px);
   display: grid;
   gap: 14px;
-  padding: 24px 20px;
+  padding: 20px;
   border: 1px solid var(--border);
-  border-radius: 20px;
+  border-radius: 32px;
   background: var(--surface);
 }
 .mobile-status-icon {
@@ -5345,7 +5370,7 @@ body {
   gap: 4px;
   padding: 4px;
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: 14px;
   background: var(--surface-raised);
 }
 .theme-segmented button {

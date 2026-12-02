@@ -196,7 +196,7 @@ export function AssetLoadingScreen({
           </p>
 
           {status === "error" && (
-            <div className="mt-5 flex w-full flex-col items-center gap-3 rounded-2xl border border-border bg-surface p-4 text-center">
+            <div className="mt-5 flex w-full flex-col items-center gap-3 rounded-[28px] border border-border bg-surface p-4 text-center">
               <p className="text-xs leading-relaxed text-muted">
                 {criticalFailures.length > 0
                   ? `Could not load ${criticalFailures.map((f) => f.label.toLowerCase()).join(", ")}. Check your connection and try again.`
