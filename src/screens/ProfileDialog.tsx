@@ -1,8 +1,29 @@
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useRef, useState } from "react";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "../components/ui/alert-dialog";
+import { Button } from "../components/ui/button";
+import { Card } from "../components/ui/card";
+import { Drawer, DrawerContent, DrawerHeader, DrawerTitle } from "../components/ui/drawer";
 import { Icon, type IconName } from "../components/ui/Icon";
+import { Separator } from "../components/ui/separator";
+import { ToggleGroup, ToggleGroupItem } from "../components/ui/toggle-group";
 import { formatHeight, formatWeight, KG_TO_LBS } from "../features/dashboard/utils/dashboardUtils";
-import { useBottomSheetDrag } from "../hooks/useBottomSheetDrag";
-import type { Profile, ThemeMode } from "../types";
+import type { Objective, Profile, ThemeMode } from "../types";
+
+const OBJECTIVE_LABELS: Record<Objective, string> = {
+  muscle: "Build muscle",
+  "fat-loss": "Burn fat",
+  strength: "Get stronger",
+  fitness: "Improve fitness",
+};
 
 function formatGoalDelta(
   weightKg: number | string | null | undefined,
@@ -45,88 +66,17 @@ export function ProfileDialog({
   onEdit: () => void;
   onLogout: () => void;
 }) {
-  const dialogRef = useRef<HTMLDialogElement | null>(null);
   const importInputRef = useRef<HTMLInputElement | null>(null);
   const [confirmingLogout, setConfirmingLogout] = useState(false);
   const [dataFeedback, setDataFeedback] = useState<{ type: "ok" | "error"; text: string } | null>(
     null,
   );
-  const closeDialogRef = useRef<(() => void) | null>(null);
-  const sheet = useBottomSheetDrag(dialogRef, () => closeDialogRef.current?.());
 
   const closeDialog = () => {
     setConfirmingLogout(false);
     setDataFeedback(null);
-    sheet.resetSheet();
     onClose();
   };
-  useEffect(() => {
-    closeDialogRef.current = closeDialog;
-  });
-
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    if (open && dialog && !dialog.open) dialog.showModal();
-    return () => {
-      if (dialog?.open) dialog.close();
-    };
-  }, [open, confirmingLogout]);
-
-  useEffect(() => {
-    if (!open) return undefined;
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => {
-      document.body.style.overflow = previousOverflow;
-    };
-  }, [open]);
-
-  if (!open) return null;
-
-  if (confirmingLogout) {
-    return (
-      <dialog
-        className="mobile-profile-dialog mobile-logout-dialog"
-        ref={dialogRef}
-        aria-labelledby="logout-title"
-        onCancel={(event) => {
-          event.preventDefault();
-          closeDialog();
-        }}
-        onClick={(event) => {
-          if (event.target === event.currentTarget) closeDialog();
-        }}
-      >
-        <div className="mobile-profile-card mobile-logout-confirm">
-          <span className="mobile-dialog-mark mobile-dialog-mark-danger" aria-hidden="true">
-            !
-          </span>
-          <h2 id="logout-title">Log out?</h2>
-          <p>
-            Make sure you&apos;ve exported your data. Logging out will permanently delete your
-            profile, workouts, and progress stored on this device. This cannot be undone.
-          </p>
-          <button
-            type="button"
-            className="secondary full"
-            onClick={() => setConfirmingLogout(false)}
-          >
-            Keep my data
-          </button>
-          <button
-            type="button"
-            className="mobile-danger-button full"
-            onClick={() => {
-              setConfirmingLogout(false);
-              onLogout();
-            }}
-          >
-            Delete data &amp; log out
-          </button>
-        </div>
-      </dialog>
-    );
-  }
 
   const initials = profile?.name
     ?.trim()
@@ -135,10 +85,12 @@ export function ProfileDialog({
     .map((part) => part[0])
     .join("")
     .toUpperCase();
+
   const profileSubtitle =
     [
       profile?.age ? `${profile.age} yrs` : null,
-      profile?.frequency ? `${profile.frequency} days/week` : null,
+      profile?.objective ? OBJECTIVE_LABELS[profile.objective] : null,
+      profile?.frequency ? `${profile.frequency} days/wk` : null,
     ]
       .filter(Boolean)
       .join(" · ") || "Personal profile";
@@ -157,111 +109,135 @@ export function ProfileDialog({
   ];
 
   return (
-    <dialog
-      className={`mobile-profile-dialog ${sheet.expanded ? "expanded" : ""}`}
-      ref={dialogRef}
-      style={sheet.dragStyle || undefined}
-      aria-labelledby="profile-title"
-      onCancel={(event) => {
-        event.preventDefault();
-        closeDialog();
-      }}
-      onClick={(event) => {
-        if (event.target === event.currentTarget) closeDialog();
-      }}
-    >
-      <div
-        className="mobile-profile-sheet-top"
-        onPointerDown={sheet.handleDragStart}
-        onPointerMove={sheet.handleDragMove}
-        onPointerUp={sheet.handleDragEnd}
-        onPointerCancel={sheet.handleDragCancel}
+    <>
+      <Drawer
+        open={open}
+        onOpenChange={(nextOpen) => {
+          if (!nextOpen) closeDialog();
+        }}
+        showSwipeHandle
       >
-        <button
-          type="button"
-          className="mobile-sheet-handle-button"
-          aria-label={
-            sheet.expanded ? "Collapse profile sheet" : "Expand profile sheet to full screen"
-          }
-          onClick={sheet.toggleExpand}
-        >
-          <span className="mobile-sheet-handle" aria-hidden="true" />
-        </button>
-        <div className="mobile-profile-heading">
-          <span className="mobile-dialog-mark mobile-dialog-monogram" aria-hidden="true">
-            {initials || <Icon name="user" size={20} />}
-          </span>
-          <div className="mobile-profile-title-group">
-            <h2 id="profile-title">{profile?.name || "Profile"}</h2>
-            <span>{profileSubtitle}</span>
-          </div>
-          <button
-            type="button"
-            className="mobile-dialog-close"
-            aria-label="Close profile"
-            onClick={closeDialog}
-          >
-            <Icon name="close" size={20} />
-          </button>
-        </div>
-      </div>
-      <div className="mobile-profile-sheet-body">
-        <div className="mobile-profile-stats" aria-label="Body stats">
-          {bodyStats.map(({ label, value, note }) => (
-            <button
+        <DrawerContent className="max-h-[88dvh] rounded-t-3xl">
+          <DrawerHeader className="flex-row items-center gap-3 px-5 pt-2 pb-3 text-left">
+            <span
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary text-sm font-bold text-primary-foreground"
+              aria-hidden="true"
+            >
+              {initials || <Icon name="user" size={20} />}
+            </span>
+            <div className="min-w-0 flex-1">
+              <DrawerTitle className="truncate text-base font-semibold text-foreground">
+                {profile?.name || "Profile"}
+              </DrawerTitle>
+              <p className="truncate text-xs text-muted-foreground">{profileSubtitle}</p>
+            </div>
+            <Button
               type="button"
-              className="mobile-profile-stat"
-              key={label}
-              aria-label={`Edit ${label}: ${value}${note ? `, ${note}` : ""}`}
+              size="sm"
+              variant="outline"
+              className="h-9 px-3 rounded-xl text-xs font-medium"
               onClick={onEdit}
             >
-              <span>{label}</span>
-              <b>{value}</b>
-              {note && <small>{note}</small>}
-            </button>
-          ))}
-        </div>
-        <div className="mobile-profile-appearance">
-          <span>Appearance</span>
-          <div className="theme-segmented" role="group" aria-label="Appearance">
-            {themeOptions.map(([value, label, icon]) => (
-              <button
-                type="button"
-                key={value}
-                aria-pressed={theme === value}
-                className={theme === value ? "on" : ""}
-                onClick={() => onChangeTheme(value)}
+              Edit
+            </Button>
+          </DrawerHeader>
+
+          <div className="flex flex-col gap-4 overflow-y-auto px-5 pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))]">
+            <Card className="rounded-2xl border bg-card py-0 gap-0">
+              <div
+                className="grid grid-cols-[1fr_auto_1fr_auto_1fr] items-stretch"
+                aria-label="Body stats"
               >
-                <Icon name={icon} size={14} />
-                <span>{label}</span>
-              </button>
-            ))}
-          </div>
-        </div>
-        <div className="mobile-profile-actions">
-          <button type="button" className="primary full" onClick={onEdit}>
-            Edit profile
-          </button>
-          <div className="mobile-profile-data-group">
-            <span>Data</span>
-            <div className="mobile-profile-data-row">
-              <button
-                type="button"
-                className="secondary full"
-                onClick={() => {
-                  onExportData?.();
-                  setDataFeedback({ type: "ok", text: "Backup downloaded." });
+                {bodyStats.map(({ label, value, note }, index) => (
+                  <Fragment key={label}>
+                    {index > 0 && <Separator orientation="vertical" />}
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      className="h-auto flex-col items-start justify-start gap-0.5 rounded-none px-3.5 py-3 text-left"
+                      aria-label={`Edit ${label}: ${value}${note ? `, ${note}` : ""}`}
+                      onClick={onEdit}
+                    >
+                      <span className="text-[11px] font-medium text-muted-foreground">{label}</span>
+                      <span className="text-sm font-semibold text-foreground tabular-nums">
+                        {value}
+                      </span>
+                      {note && (
+                        <span className="text-[11px] font-normal text-muted-foreground">
+                          {note}
+                        </span>
+                      )}
+                    </Button>
+                  </Fragment>
+                ))}
+              </div>
+            </Card>
+
+            <div className="flex flex-col gap-2">
+              <span className="text-xs font-medium text-muted-foreground">Appearance</span>
+              <ToggleGroup
+                type="single"
+                value={theme}
+                onValueChange={(value) => {
+                  if (value) onChangeTheme(value as ThemeMode);
                 }}
+                aria-label="Appearance"
+                className="w-full"
               >
-                Export data
-              </button>
-              <button
-                type="button"
-                className="secondary full"
-                onClick={() => importInputRef.current?.click()}
-              >
-                Import data
-              </button>
+                {themeOptions.map(([value, label, icon]) => (
+                  <ToggleGroupItem
+                    key={value}
+                    value={value}
+                    className="h-9 flex-1 gap-1.5 rounded-lg text-xs font-medium"
+                  >
+                    <Icon name={icon} size={14} />
+                    <span>{label}</span>
+                  </ToggleGroupItem>
+                ))}
+              </ToggleGroup>
+            </div>
+
+            <div className="flex flex-col gap-2">
+              <span className="text-xs font-medium text-muted-foreground">Data &amp; settings</span>
+              <Card className="overflow-hidden rounded-2xl border bg-card py-0 gap-0">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  className="h-12 w-full justify-between rounded-none px-4 font-medium"
+                  onClick={() => {
+                    onExportData?.();
+                    setDataFeedback({ type: "ok", text: "Backup downloaded." });
+                  }}
+                >
+                  <span>Export backup</span>
+                  <span className="text-muted-foreground">
+                    <Icon name="right" size={16} />
+                  </span>
+                </Button>
+                <Separator />
+                <Button
+                  type="button"
+                  variant="ghost"
+                  className="h-12 w-full justify-between rounded-none px-4 font-medium"
+                  onClick={() => importInputRef.current?.click()}
+                >
+                  <span>Import backup</span>
+                  <span className="text-muted-foreground">
+                    <Icon name="right" size={16} />
+                  </span>
+                </Button>
+                <Separator />
+                <Button
+                  type="button"
+                  variant="ghost"
+                  className="h-12 w-full justify-between rounded-none px-4 font-medium text-destructive hover:text-destructive"
+                  onClick={() => setConfirmingLogout(true)}
+                >
+                  <span>Reset local data</span>
+                  <Icon name="right" size={16} />
+                </Button>
+              </Card>
+
               <input
                 ref={importInputRef}
                 type="file"
@@ -282,38 +258,59 @@ export function ProfileDialog({
                   }
                 }}
               />
+
+              {dataFeedback && (
+                <p
+                  key={`${dataFeedback.type}-${dataFeedback.text}`}
+                  className="text-xs text-muted-foreground"
+                  role={dataFeedback.type === "error" ? "alert" : "status"}
+                >
+                  {dataFeedback.text}
+                </p>
+              )}
+            </div>
+
+            <div className="flex items-center justify-between pt-1 text-xs text-muted-foreground">
+              <span>{storageError || "Saved locally on this device"}</span>
+              <a
+                className="underline underline-offset-4 hover:text-foreground"
+                href="/legal.html"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                Privacy &amp; terms
+              </a>
             </div>
           </div>
-          {dataFeedback && (
-            <p
-              className="mobile-profile-data-note"
-              role={dataFeedback.type === "error" ? "alert" : "status"}
+        </DrawerContent>
+      </Drawer>
+
+      <AlertDialog open={confirmingLogout} onOpenChange={setConfirmingLogout}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Reset local data?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Make sure you&apos;ve exported your backup. Resetting will permanently delete your
+              profile, workouts, and progress stored on this device. This cannot be undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel className="h-10 rounded-xl font-medium">
+              Keep my data
+            </AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
+              className="h-10 rounded-xl font-medium"
+              onClick={() => {
+                setConfirmingLogout(false);
+                onLogout();
+              }}
             >
-              {dataFeedback.text}
-            </p>
-          )}
-          <div className="mobile-profile-footer">
-            <p className="mobile-profile-data-note">
-              {storageError || "Saved locally on this device"}
-            </p>
-            <a
-              className="mobile-legal-link"
-              href="/legal.html"
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              Privacy &amp; terms
-            </a>
-            <button
-              type="button"
-              className="mobile-logout-text"
-              onClick={() => setConfirmingLogout(true)}
-            >
-              Log out
-            </button>
-          </div>
-        </div>
-      </div>
-    </dialog>
+              Reset local data
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </>
   );
 }

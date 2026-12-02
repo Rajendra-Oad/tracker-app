@@ -1,5 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import { TopBar } from "../components/navigation/AppNavigation";
+import { Button } from "../components/ui/button";
+import { Card } from "../components/ui/card";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "../components/ui/dropdown-menu";
 import { Icon } from "../components/ui/Icon";
 import { EXERCISES } from "../data/training";
 import {
@@ -17,6 +25,7 @@ import {
   getPeriodizationPhase,
   getSessionPlanIds,
 } from "../features/workout/utils/workoutSession";
+import { useRubberBand } from "../hooks/useRubberBand";
 import { useSwipeDismiss } from "../hooks/useSwipeDismiss";
 import { ExercisePickerDialog } from "./ExercisePickerDialog";
 import type { AppState, Exercise, Level, LogEntry, PlanOverride } from "../types";
@@ -43,9 +52,15 @@ function PlanFeedbackToast({ toast, onDismiss }: { toast: PlanToast; onDismiss: 
       <Icon name="check" size={16} weight="Bold" />
       <span>{toast.message}</span>
       {toast.onUndo && (
-        <button type="button" onClick={toast.onUndo}>
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          className="h-8 px-2.5 rounded-lg text-xs font-medium"
+          onClick={toast.onUndo}
+        >
           Undo
-        </button>
+        </Button>
       )}
     </div>
   );
@@ -83,11 +98,9 @@ export function Plan({
   const [selectedSession, setSelectedSession] = useState(() => Math.min(activeSession, target - 1));
   const [expandedExercise, setExpandedExercise] = useState<string | null>(null);
   const [editingExercise, setEditingExercise] = useState<string | null>(null);
-  const [sessionMenuOpen, setSessionMenuOpen] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [recentAddedId, setRecentAddedId] = useState<string | null>(null);
   const [planToast, setPlanToast] = useState<PlanToast | null>(null);
-  const dropdownRef = useRef<HTMLDivElement | null>(null);
   const rowRefs = useRef<Record<string, HTMLElement | null>>({});
   const feedbackTimerRef = useRef<number | null>(null);
   const plannedWeekLogs = currentWeekLogs.filter((entry) => entry.kind !== "body-part");
@@ -95,22 +108,6 @@ export function Plan({
   useEffect(() => {
     if (selectedSession >= target) setSelectedSession(0);
   }, [selectedSession, target]);
-
-  useEffect(() => {
-    if (!sessionMenuOpen) return undefined;
-    const handlePointerDown = (event: PointerEvent) => {
-      if (!dropdownRef.current?.contains(event.target as Node)) setSessionMenuOpen(false);
-    };
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setSessionMenuOpen(false);
-    };
-    document.addEventListener("pointerdown", handlePointerDown);
-    document.addEventListener("keydown", handleKeyDown);
-    return () => {
-      document.removeEventListener("pointerdown", handlePointerDown);
-      document.removeEventListener("keydown", handleKeyDown);
-    };
-  }, [sessionMenuOpen]);
 
   const weekNumber = getWeekNumber(state.profile?.planStartedAt || state.log?.[0]?.d || Date.now());
   const periodizationPhase = getPeriodizationPhase(weekNumber);
@@ -220,37 +217,38 @@ export function Plan({
     onChangeSessionPlan(selectedSession, next);
   };
 
+  const rubberRef = useRubberBand<HTMLElement>();
+
   return (
-    <main className="app-shell ios-tab-enter">
+    <main ref={rubberRef} className="app-shell ios-tab-enter rubber-section">
       <TopBar
         profile={state.profile}
         onOpenProfile={onOpenProfile}
         subtitle={`${LEVEL_NAMES[state.track]} routine`}
       />
       <div className="mobile-plan-stack">
-        <section className="mobile-plan-summary card">
+        <Card className="mobile-plan-summary rounded-2xl border bg-card p-4 gap-3">
           <div className="mobile-plan-summary-head">
-            <div className="mobile-session-dropdown" ref={dropdownRef}>
-              <span className="muted">This week&apos;s workout</span>
-              <button
-                type="button"
-                className="mobile-session-dropdown-trigger"
-                aria-haspopup="listbox"
-                aria-expanded={sessionMenuOpen}
-                onClick={() => setSessionMenuOpen((value) => !value)}
-              >
-                <span>Session {selectedSession + 1}</span>
-                {plannedWeekLogs.some((entry) => entry.session === selectedSession) && (
-                  <Icon name="check" size={14} weight="Bold" />
-                )}
-                <Icon name="down" size={16} />
-              </button>
-              {sessionMenuOpen && (
-                <div
-                  className="mobile-session-dropdown-menu"
-                  role="listbox"
-                  aria-label="Choose weekly session"
+            <div className="flex flex-col gap-1">
+              <span className="text-xs text-muted-foreground">This week&apos;s workout</span>
+              <DropdownMenu>
+                <DropdownMenuTrigger
+                  render={
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      className="h-9 px-3 rounded-xl text-xs font-medium"
+                    />
+                  }
                 >
+                  <span>Session {selectedSession + 1}</span>
+                  {plannedWeekLogs.some((entry) => entry.session === selectedSession) && (
+                    <Icon name="check" size={14} weight="Bold" />
+                  )}
+                  <Icon name="down" size={14} />
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="start">
                   {Array.from({ length: target }, (_, index) => {
                     const sessionDone = plannedWeekLogs.some((entry) => entry.session === index);
                     const isRunning = Boolean(
@@ -258,39 +256,29 @@ export function Plan({
                       !state.mobileBodyPartName &&
                       state.mobileSessionIndex === index,
                     );
-                    const active = selectedSession === index;
                     const count = getSessionPlanIds(state, index).length;
                     return (
-                      <button
-                        type="button"
-                        role="option"
-                        aria-selected={active}
+                      <DropdownMenuItem
                         key={index}
-                        className={`mobile-session-option ${active ? "on" : ""}`}
                         onClick={() => {
                           setSelectedSession(index);
-                          setSessionMenuOpen(false);
                           setExpandedExercise(null);
                           setEditingExercise(null);
                         }}
                       >
-                        <span>
-                          <strong>Session {index + 1}</strong>
-                          <small>
+                        <div className="flex flex-1 flex-col">
+                          <span className="font-medium">Session {index + 1}</span>
+                          <span className="text-xs text-muted-foreground">
                             {count} exercise{count === 1 ? "" : "s"}
                             {isRunning ? " · In progress" : ""}
-                          </small>
-                        </span>
-                        {sessionDone ? (
-                          <Icon name="check" size={16} weight="Bold" />
-                        ) : active ? (
-                          <i className="mobile-session-dot" aria-hidden="true" />
-                        ) : null}
-                      </button>
+                          </span>
+                        </div>
+                        {sessionDone && <Icon name="check" size={14} weight="Bold" />}
+                      </DropdownMenuItem>
                     );
                   })}
-                </div>
-              )}
+                </DropdownMenuContent>
+              </DropdownMenu>
             </div>
             <span className="chip">
               {periodizationPhase.name} ·{" "}
@@ -324,9 +312,9 @@ export function Plan({
               {activeWorkoutLabel} is currently in progress.
             </p>
           )}
-          <button
+          <Button
             type="button"
-            className="primary full"
+            className="w-full h-12 rounded-xl font-semibold"
             onClick={() => {
               if (!planExercises.length) {
                 setPickerOpen(true);
@@ -348,10 +336,10 @@ export function Plan({
                   : hasLoggedProgress
                     ? "Continue workout"
                     : "Start workout"}
-          </button>
-        </section>
+          </Button>
+        </Card>
         {state.progressionReady && nextTrack && (
-          <section className="card mobile-progression-card">
+          <Card className="mobile-progression-card rounded-2xl border bg-card p-4 gap-3">
             <div className="mobile-section-heading">
               <h2>Ready for {LEVEL_NAMES[nextTrack]}</h2>
               <span>
@@ -362,25 +350,31 @@ export function Plan({
               You hit all target reps in your last session. Step up to harder variations whenever
               you&apos;re ready.
             </p>
-            <button
+            <Button
               type="button"
-              className="primary full"
+              className="w-full h-12 rounded-xl font-semibold"
               onClick={() => onUpgradeTrack(nextTrack)}
             >
               Upgrade to {LEVEL_NAMES[nextTrack]}
-            </button>
-          </section>
+            </Button>
+          </Card>
         )}
-        <section className="mobile-plan-exercises card">
+        <Card className="mobile-plan-exercises rounded-2xl border bg-card p-4 gap-3">
           <div className="mobile-section-heading">
             <div>
               <h2>Exercises</h2>
               <span>Tap an exercise for details</span>
             </div>
-            <button type="button" className="mobile-add-pill" onClick={() => setPickerOpen(true)}>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              className="h-9 px-3 rounded-xl text-xs font-medium"
+              onClick={() => setPickerOpen(true)}
+            >
               <Icon name="plus" size={14} />
               <span>Add</span>
-            </button>
+            </Button>
           </div>
           <div className="mobile-plan-exercise-list">
             {!planExercises.length && (
@@ -449,30 +443,39 @@ export function Plan({
                           <div className="mobile-plan-editor-row">
                             <span>Sets</span>
                             <div className="mobile-plan-editor-stepper">
-                              <button
+                              <Button
                                 type="button"
+                                size="icon"
+                                variant="outline"
+                                className="h-9 w-9 rounded-xl"
                                 aria-label="Decrease sets"
                                 disabled={setsCount <= 1}
                                 onClick={() => updateVolume({ sets: Math.max(1, setsCount - 1) })}
                               >
                                 −
-                              </button>
+                              </Button>
                               <strong>{setsCount}</strong>
-                              <button
+                              <Button
                                 type="button"
+                                size="icon"
+                                variant="outline"
+                                className="h-9 w-9 rounded-xl"
                                 aria-label="Increase sets"
                                 disabled={setsCount >= 6}
                                 onClick={() => updateVolume({ sets: Math.min(6, setsCount + 1) })}
                               >
                                 +
-                              </button>
+                              </Button>
                             </div>
                           </div>
                           <div className="mobile-plan-editor-row">
                             <span>{timed ? "Hold" : "Reps"}</span>
                             <div className="mobile-plan-editor-stepper">
-                              <button
+                              <Button
                                 type="button"
+                                size="icon"
+                                variant="outline"
+                                className="h-9 w-9 rounded-xl"
                                 aria-label={`Decrease ${timed ? "hold seconds" : "reps"}`}
                                 disabled={repsValue <= repStep}
                                 onClick={() =>
@@ -480,10 +483,13 @@ export function Plan({
                                 }
                               >
                                 −
-                              </button>
+                              </Button>
                               <strong>{timed ? `${repsValue} sec` : repsValue}</strong>
-                              <button
+                              <Button
                                 type="button"
+                                size="icon"
+                                variant="outline"
+                                className="h-9 w-9 rounded-xl"
                                 aria-label={`Increase ${timed ? "hold seconds" : "reps"}`}
                                 disabled={repsValue >= 300}
                                 onClick={() =>
@@ -491,14 +497,17 @@ export function Plan({
                                 }
                               >
                                 +
-                              </button>
+                              </Button>
                             </div>
                           </div>
                           <div className="mobile-plan-editor-row">
                             <span>Rest</span>
                             <div className="mobile-plan-editor-stepper">
-                              <button
+                              <Button
                                 type="button"
+                                size="icon"
+                                variant="outline"
+                                className="h-9 w-9 rounded-xl"
                                 aria-label="Decrease rest"
                                 disabled={restSeconds <= 30}
                                 onClick={() =>
@@ -506,10 +515,13 @@ export function Plan({
                                 }
                               >
                                 −
-                              </button>
+                              </Button>
                               <strong>{formatRestShort(restSeconds)}</strong>
-                              <button
+                              <Button
                                 type="button"
+                                size="icon"
+                                variant="outline"
+                                className="h-9 w-9 rounded-xl"
                                 aria-label="Increase rest"
                                 disabled={restSeconds >= 300}
                                 onClick={() =>
@@ -517,67 +529,86 @@ export function Plan({
                                 }
                               >
                                 +
-                              </button>
+                              </Button>
                             </div>
                           </div>
                         </div>
                       )}
-                      <div className="mobile-plan-actions">
-                        <button
+                      <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                        <Button
                           type="button"
-                          className={editing ? "on" : undefined}
+                          size="sm"
+                          variant={editing ? "default" : "outline"}
+                          className="h-9 px-3 rounded-xl text-xs font-medium"
                           aria-expanded={editing}
                           onClick={() => setEditingExercise(editing ? null : exercise.id)}
                         >
                           {editing ? "Done" : "Edit"}
-                        </button>
+                        </Button>
                         {exercise.variant?.hasEasier && (
-                          <button
+                          <Button
                             type="button"
+                            size="sm"
+                            variant="outline"
+                            className="h-9 px-3 rounded-xl text-xs font-medium"
                             onClick={() => onChangeLevel?.(exercise.id, exercise.variant.level - 1)}
                           >
                             Easier
-                          </button>
+                          </Button>
                         )}
                         {exercise.variant?.hasHarder && (
-                          <button
+                          <Button
                             type="button"
+                            size="sm"
+                            variant="outline"
+                            className="h-9 px-3 rounded-xl text-xs font-medium"
                             onClick={() => onChangeLevel?.(exercise.id, exercise.variant.level + 1)}
                           >
                             Harder
-                          </button>
+                          </Button>
                         )}
-                        <button
+                        <Button
                           type="button"
+                          size="sm"
+                          variant="outline"
+                          className="h-9 px-3 rounded-xl text-xs font-medium"
                           onClick={() => swapExercise(index)}
                           disabled={planExercises.length >= EXERCISES.length}
                         >
                           Swap
-                        </button>
-                        <button
+                        </Button>
+                        <Button
                           type="button"
+                          size="icon"
+                          variant="outline"
+                          className="h-9 w-9 rounded-xl"
                           aria-label={`Move ${exercise.name} up`}
                           onClick={() => moveExercise(index, -1)}
                           disabled={index === 0}
                         >
                           ↑
-                        </button>
-                        <button
+                        </Button>
+                        <Button
                           type="button"
+                          size="icon"
+                          variant="outline"
+                          className="h-9 w-9 rounded-xl"
                           aria-label={`Move ${exercise.name} down`}
                           onClick={() => moveExercise(index, 1)}
                           disabled={index === planExercises.length - 1}
                         >
                           ↓
-                        </button>
-                        <button
+                        </Button>
+                        <Button
                           type="button"
-                          className="mobile-plan-remove"
+                          size="sm"
+                          variant="destructive"
+                          className="h-9 px-3 rounded-xl text-xs font-medium"
                           onClick={() => removeExercise(index)}
                         >
                           <Icon name="trash" size={14} />
                           <span>Remove</span>
-                        </button>
+                        </Button>
                       </div>
                     </div>
                   )}
@@ -585,7 +616,7 @@ export function Plan({
               );
             })}
           </div>
-        </section>
+        </Card>
       </div>
       <ExercisePickerDialog
         open={pickerOpen}

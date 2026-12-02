@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Classic } from "@/components/classic";
 import type { ExerciseMediaEntry } from "../../../data/exerciseMedia";
 import type { Exercise } from "../../../types";
 
@@ -145,7 +146,10 @@ export function ExerciseIllustration({
       className={`exercise-illustration ${playing ? "playing" : "paused"}`}
       aria-label={`${exercise?.name || "Exercise"} movement guide`}
     >
-      <div className="exercise-illustration-badge">{badgeText}</div>
+      <div className="exercise-illustration-badge inline-flex items-center gap-1.5">
+        {loading3D && <Classic className="size-3.5 shrink-0" />}
+        <span>{badgeText}</span>
+      </div>
       {showImage && imageUrl ? (
         <div className="exercise-illustration-media">
           <img
@@ -163,7 +167,10 @@ export function ExerciseIllustration({
         </svg>
       )}
       <div className="exercise-illustration-caption">
-        <strong>{exercise?.name}{exercise?.variation ? ` · ${exercise.variation}` : ""}</strong>
+        <strong>
+          {exercise?.name}
+          {exercise?.variation ? ` · ${exercise.variation}` : ""}
+        </strong>
         {cueText ? <span className="exercise-illustration-cue">{cueText}</span> : null}
       </div>
     </div>

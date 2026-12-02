@@ -1,7 +1,10 @@
 import { useEffect, useState } from "react";
+import { Button } from "../components/ui/button";
+import { Card } from "../components/ui/card";
 import { Icon } from "../components/ui/Icon";
 import { WARMUPS } from "../data/training";
 import { BODY_PARTS, formatElapsedTime } from "../features/dashboard/utils/dashboardUtils";
+import { useRubberBand } from "../hooks/useRubberBand";
 import type { ResolvedExercise, WarmupSession } from "../types";
 
 export function SessionExercises({
@@ -63,24 +66,28 @@ export function SessionExercises({
       ? "Complete"
       : `${formatElapsedTime(warmupSeconds)} · ${warmupCount}/${WARMUPS.length} steps`;
 
+  const rubberRef = useRubberBand<HTMLElement>();
+
   return (
-    <main className="mobile-flow-shell">
+    <main ref={rubberRef} className="mobile-flow-shell rubber-section">
       <header className="mobile-flow-header">
-        <button
+        <Button
           type="button"
-          className="mobile-back-button"
+          size="icon"
+          variant="outline"
+          className="h-9 w-9 rounded-xl"
           aria-label="Back to Train"
           onClick={onBack}
         >
-          <Icon name="left" size={20} />
-        </button>
+          <Icon name="left" size={18} />
+        </Button>
         <div>
           <span>{subtitle}</span>
           <h1>{title}</h1>
         </div>
       </header>
-      <section
-        className={`mobile-warmup-card ${warmupFinished ? "done" : ""}`}
+      <Card
+        className={`mobile-warmup-card rounded-2xl border bg-card ${warmupFinished ? "done" : ""}`}
         aria-label="Warm-up checklist"
       >
         <div className="mobile-warmup-head">
@@ -96,14 +103,23 @@ export function SessionExercises({
             </div>
             <Icon name="down" size={16} />
           </button>
-          <div className="mobile-warmup-actions">
+          <div className="flex items-center gap-1.5">
             {!warmupSkipped && warmupSeconds > 0 && (
-              <button type="button" onClick={() => setWarmupRunning((value) => !value)}>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className="h-9 px-3 rounded-xl text-xs font-medium"
+                onClick={() => setWarmupRunning((value) => !value)}
+              >
                 {warmupRunning ? "Pause" : "Timer"}
-              </button>
+              </Button>
             )}
-            <button
+            <Button
               type="button"
+              size="sm"
+              variant="outline"
+              className="h-9 px-3 rounded-xl text-xs font-medium"
               onClick={() => {
                 if (warmupSkipped || warmupSeconds === 0) {
                   setWarmupRunning(false);
@@ -116,7 +132,7 @@ export function SessionExercises({
               }}
             >
               {warmupSkipped || warmupSeconds === 0 ? "Reset" : "Skip"}
-            </button>
+            </Button>
           </div>
         </div>
         {warmupOpen && (
@@ -143,7 +159,7 @@ export function SessionExercises({
             })}
           </div>
         )}
-      </section>
+      </Card>
       <div className="mobile-exercise-list" aria-label={`${title} exercises`}>
         {exercises.length ? (
           exercises.map((exercise) => {
@@ -180,43 +196,57 @@ export function SessionExercises({
           <p className="mobile-flow-copy">No exercises in your plan yet.</p>
         )}
       </div>
-      <div className="mobile-flow-footer">
+      <div className="mobile-flow-footer flex flex-col gap-2">
         {loggedSetsCount === 0 ? (
           exercises.length > 0 ? (
             <>
-              <button
+              <Button
                 type="button"
-                className="primary full"
+                className="w-full h-12 rounded-xl font-semibold"
                 onClick={() => onOpenExercise(exercises[0].id)}
               >
                 Start workout →
-              </button>
-              <button type="button" className="mobile-flow-secondary-link" onClick={onFinish}>
+              </Button>
+              <Button
+                type="button"
+                variant="secondary"
+                className="h-10 px-5 rounded-xl font-medium w-full"
+                onClick={onFinish}
+              >
                 Cancel workout
-              </button>
+              </Button>
             </>
           ) : (
-            <button type="button" className="primary full" onClick={onFinish}>
+            <Button
+              type="button"
+              className="w-full h-12 rounded-xl font-semibold"
+              onClick={onFinish}
+            >
               Cancel workout
-            </button>
+            </Button>
           )
         ) : nextExercise ? (
           <>
-            <button
+            <Button
               type="button"
-              className="primary full"
+              className="w-full h-12 rounded-xl font-semibold"
               onClick={() => onOpenExercise(nextExercise.id)}
             >
               Continue: {nextExercise.name} →
-            </button>
-            <button type="button" className="mobile-flow-secondary-link" onClick={onFinish}>
+            </Button>
+            <Button
+              type="button"
+              variant="secondary"
+              className="h-10 px-5 rounded-xl font-medium w-full"
+              onClick={onFinish}
+            >
               Finish workout ({loggedSetsCount} set{loggedSetsCount === 1 ? "" : "s"})
-            </button>
+            </Button>
           </>
         ) : (
-          <button type="button" className="primary full" onClick={onFinish}>
+          <Button type="button" className="w-full h-12 rounded-xl font-semibold" onClick={onFinish}>
             Finish workout ({loggedSetsCount} set{loggedSetsCount === 1 ? "" : "s"})
-          </button>
+          </Button>
         )}
       </div>
     </main>

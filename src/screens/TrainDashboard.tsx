@@ -1,13 +1,20 @@
 import { useState } from "react";
 import { formatLogEntryTitle } from "../app/appState";
 import { TopBar } from "../components/navigation/AppNavigation";
+import { Button } from "../components/ui/button";
+import { Card } from "../components/ui/card";
 import { Icon } from "../components/ui/Icon";
+import { SkeletonReveal } from "../components/ui/skeleton-reveal";
+import { DashboardSkeletonContent } from "../features/dashboard/components/DashboardSkeleton";
+import { useRubberBand } from "../hooks/useRubberBand";
+import { EXERCISES } from "../data/training";
 import {
   BODY_PARTS,
   dateKey,
   exercisesForBodyPart,
   formatElapsedTime,
   getGreeting,
+  getMuscleTone,
   getSuggestedDay,
   getWeeklyStreak,
   matchesBodyPart,
@@ -52,6 +59,16 @@ export function TrainDashboard({
 
   const activeSetsCount = Object.values(state.sets || {}).filter((val) => Number(val) > 0).length;
   const hasActiveWorkout = Boolean(state.start || activeSetsCount > 0);
+  const activeExerciseId =
+    state.mobileExerciseId || Object.keys(state.sets || {})[0]?.split("-")[0] || null;
+  const activeExercise = activeExerciseId
+    ? EXERCISES.find((ex) => ex.id === activeExerciseId)
+    : null;
+  const activeResumeTone = state.mobileBodyPartName
+    ? state.mobileBodyPartName.toLowerCase()
+    : activeExercise?.muscles?.[0]
+      ? getMuscleTone(activeExercise.muscles[0])
+      : "chest";
   const anchorMs = state.lastSetAt || state.start;
   const nowMs = useLiveNow(Boolean(anchorMs), 1000);
   const workoutElapsed = hasActiveWorkout
@@ -100,259 +117,291 @@ export function TrainDashboard({
     };
   });
 
+  const rubberRef = useRubberBand<HTMLElement>();
+
   return (
-    <main className="app-shell ios-tab-enter">
-      <TopBar
-        profile={state.profile}
-        onOpenProfile={onOpenProfile}
-        subtitle={getGreeting(state.profile?.name)}
-        rightSlot={
-          !hasActiveWorkout && scheduledToday !== undefined && !todayComplete ? (
-            <button
-              type="button"
-              className="mobile-reminder-pill"
-              onClick={() => onOpenSession(scheduledToday)}
-            >
-              Session {scheduledToday + 1} today
-            </button>
-          ) : null
-        }
-      />
-
-      <div className="mobile-dashboard">
-        {hasActiveWorkout && (
-          <section className="mobile-resume-card" aria-label="Active workout">
-            <div>
-              <span>Workout in progress</span>
-              <strong>
-                {state.mobileBodyPartName ||
-                  `Session ${(state.mobileSessionIndex ?? activeSession) + 1}`}
-                {state.start ? ` · ${formatElapsedTime(workoutElapsed)}` : ""}
-                {` · ${activeSetsCount} set${activeSetsCount === 1 ? "" : "s"}`}
-              </strong>
-            </div>
-            <button type="button" className="primary" onClick={onResumeWorkout}>
-              Resume
-            </button>
-          </section>
-        )}
-
-        <section className="mobile-week-card" aria-label="Weekly training summary">
-          <div className="mobile-week-stats">
-            <div>
-              <span>
-                Week {weekNumber} · {getPeriodizationPhase(weekNumber).name}
-              </span>
-              <strong>
-                {plannedWeekEntries.length}
-                <small> / {target} sessions</small>
-              </strong>
-            </div>
-            <div>
-              <span>Sets</span>
-              <strong>{weeklySets}</strong>
-            </div>
-            <div>
-              <span>Streak</span>
-              <strong>
-                {streakWeeks}
-                <small> wk{streakWeeks === 1 ? "" : "s"}</small>
-              </strong>
-            </div>
-          </div>
-          <div className="mobile-week-days" aria-label="Select a training day">
-            {days.map(({ date, key, index, completed, planned }) => (
-              <button
+    <main ref={rubberRef} className="app-shell ios-tab-enter rubber-section">
+      <SkeletonReveal revealKey="dashboard" skeleton={<DashboardSkeletonContent />}>
+        <TopBar
+          profile={state.profile}
+          onOpenProfile={onOpenProfile}
+          subtitle={getGreeting(state.profile?.name)}
+          rightSlot={
+            !hasActiveWorkout && scheduledToday !== undefined && !todayComplete ? (
+              <Button
                 type="button"
-                key={key}
-                className={`mobile-week-day ${selectedDay === index ? "selected" : ""} ${index === todayIndex ? "today" : ""} ${completed ? "completed" : ""} ${planned ? "planned" : ""}`}
-                aria-pressed={selectedDay === index}
-                aria-current={index === todayIndex ? "date" : undefined}
-                aria-label={`${date.toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" })}${planned ? ", scheduled session" : ""}${completed ? ", workout complete" : ""}`}
-                onClick={() => setSelectedDay(index)}
+                size="sm"
+                variant="outline"
+                className="h-9 px-3 rounded-xl text-xs font-medium"
+                onClick={() => onOpenSession(scheduledToday)}
               >
-                <span>{date.toLocaleDateString(undefined, { weekday: "narrow" })}</span>
-                <b>{date.getDate()}</b>
-                <i aria-hidden="true" />
-              </button>
-            ))}
-          </div>
-          <div className="mobile-muscle-mix">
-            <div className="mobile-section-heading">
-              <h2>Muscle mix</h2>
-              <span>{mixTotal ? "This week" : "No sessions yet"}</span>
-            </div>
-            {mixTotal > 0 ? (
-              <div
-                className="mobile-muscle-progress"
-                role="img"
-                aria-label={`This week's muscle mix: ${mix
-                  .filter((part) => part.count > 0)
-                  .map((part) => `${part.name} ${Math.round((part.count / mixTotal) * 100)}%`)
-                  .join(", ")}`}
-              >
-                <div className="mobile-muscle-track" aria-hidden="true">
-                  {mix.map((part) => {
-                    const percentage = Math.round((part.count / mixTotal) * 100);
-                    return (
-                      <i
-                        key={part.name}
-                        data-tone={part.name.toLowerCase()}
-                        style={{ width: `${percentage}%` }}
-                      />
-                    );
-                  })}
-                </div>
-                <div className="mobile-muscle-legend" aria-hidden="true">
-                  {mix.map((part) => {
-                    const percentage = Math.round((part.count / mixTotal) * 100);
-                    return (
-                      <span key={part.name}>
-                        <i data-tone={part.name.toLowerCase()} />
-                        {part.name} <b>{percentage}%</b>
-                      </span>
-                    );
-                  })}
-                </div>
-              </div>
-            ) : (
-              <div className="mobile-empty-mix">
-                <p>
-                  {yearEntries.length
-                    ? `${yearEntries.length} workout${yearEntries.length === 1 ? "" : "s"} completed this year.`
-                    : "Complete your first workout to unlock your weekly muscle mix."}
-                </p>
-                {yearEntries.length > 0 && (
-                  <>
-                    <button
-                      type="button"
-                      className="mobile-year-summary-toggle"
-                      aria-expanded={showYearSummary}
-                      onClick={() => setShowYearSummary((value) => !value)}
-                    >
-                      {showYearSummary ? "Hide yearly activity" : "View this year's activity"}{" "}
-                      <Icon name="right" size={14} />
-                    </button>
-                    {showYearSummary && (
-                      <div className="mobile-year-summary" aria-label="This year's workout summary">
-                        <strong>{yearEntries.length}</strong>
-                        <span>
-                          workout{yearEntries.length === 1 ? "" : "s"} completed in {currentYear}
-                        </span>
-                      </div>
-                    )}
-                  </>
-                )}
-              </div>
-            )}
-          </div>
-        </section>
+                Session {scheduledToday + 1} today
+              </Button>
+            ) : null
+          }
+        />
 
-        <section className="mobile-week-plan">
-          <div className="mobile-section-heading">
-            <h2>Weekly plan</h2>
-            <button type="button" className="mobile-manage-button" onClick={onManagePlan}>
-              Manage <Icon name="right" size={16} />
-            </button>
-          </div>
-          {dayEntries.length > 0 ? (
-            <div className="mobile-session-preview completed">
-              <span>
-                {dayEntries.map((entry) => formatLogEntryTitle(entry)).join(" · ")} ·{" "}
-                {selectedDate.toLocaleDateString(undefined, { weekday: "long" })}
-              </span>
-              <strong>
-                {dayEntries.length > 1
-                  ? `${dayEntries.length} workouts complete`
-                  : "Workout complete"}
-              </strong>
-            </div>
-          ) : scheduledSession === undefined ? (
-            <div className="mobile-rest-day">
-              <span>{selectedDate.toLocaleDateString(undefined, { weekday: "long" })}</span>
-              <strong>Rest day</strong>
-              <p>Choose a scheduled day to see its exercises.</p>
-            </div>
-          ) : scheduledLog ? (
-            <div className="mobile-session-preview completed">
-              <span>
-                Session {scheduledSession + 1} ·{" "}
-                {selectedDate.toLocaleDateString(undefined, { weekday: "long" })}
-              </span>
-              <strong>Workout complete</strong>
-            </div>
-          ) : hasActiveWorkout ? (
-            <button
-              type="button"
-              className="mobile-session-preview scheduled"
-              onClick={() =>
-                !state.mobileBodyPartName && activeSession === scheduledSession
-                  ? onResumeWorkout()
-                  : onOpenSession(scheduledSession)
-              }
+        <div className="mobile-dashboard">
+          {hasActiveWorkout && (
+            <Card
+              data-tone={activeResumeTone}
+              className="mobile-resume-card flex-row items-center justify-between gap-3 rounded-2xl border border-border p-4"
+              aria-label="Active workout"
             >
-              <span>
-                Session {scheduledSession + 1} ·{" "}
-                {selectedDate.toLocaleDateString(undefined, { weekday: "long" })}
-              </span>
-              <strong>
-                {!state.mobileBodyPartName && activeSession === scheduledSession
-                  ? "Resume workout"
-                  : "Switch session"}{" "}
-                <small>{planCount} exercises</small>
-              </strong>
-            </button>
-          ) : (
-            <button
-              type="button"
-              className="mobile-session-preview"
-              onClick={() => onOpenSession(scheduledSession)}
-            >
-              <span>
-                Session {scheduledSession + 1} ·{" "}
-                {selectedDate.toLocaleDateString(undefined, { weekday: "long" })}
-              </span>
-              <strong>
-                Choose exercises <Icon name="right" size={18} />
-              </strong>
-            </button>
+              <div className="min-w-0 flex-1">
+                <span className="inline-flex items-center gap-1.5">
+                  <span
+                    className="mobile-resume-dot inline-block h-1.5 w-1.5 rounded-full"
+                    aria-hidden="true"
+                  />
+                  Workout in progress
+                </span>
+                <strong>
+                  {state.mobileBodyPartName ||
+                    `Session ${(state.mobileSessionIndex ?? activeSession) + 1}`}
+                  {state.start ? ` · ${formatElapsedTime(workoutElapsed)}` : ""}
+                  {` · ${activeSetsCount} set${activeSetsCount === 1 ? "" : "s"}`}
+                </strong>
+              </div>
+              <Button
+                type="button"
+                className="h-10 shrink-0 px-5 rounded-xl font-medium"
+                onClick={onResumeWorkout}
+              >
+                Resume
+              </Button>
+            </Card>
           )}
-        </section>
 
-        <section className="mobile-body-parts">
-          <div className="mobile-section-heading">
-            <h2>Body parts</h2>
-          </div>
-          <div className="mobile-body-part-list">
-            {BODY_PARTS.map((part) => {
-              const exercises = exercisesForBodyPart(part);
-              const sessions = log.filter((entry) =>
-                (entry.muscles || []).some((muscle) => matchesBodyPart(part, muscle)),
-              ).length;
-              return (
+          <Card
+            className="mobile-week-card rounded-2xl border bg-card"
+            aria-label="Weekly training summary"
+          >
+            <div className="mobile-week-stats">
+              <div>
+                <span>
+                  Week {weekNumber} · {getPeriodizationPhase(weekNumber).name}
+                </span>
+                <strong>
+                  {plannedWeekEntries.length}
+                  <small> / {target} sessions</small>
+                </strong>
+              </div>
+              <div>
+                <span>Sets</span>
+                <strong>{weeklySets}</strong>
+              </div>
+              <div>
+                <span>Streak</span>
+                <strong>
+                  {streakWeeks}
+                  <small> wk{streakWeeks === 1 ? "" : "s"}</small>
+                </strong>
+              </div>
+            </div>
+            <div className="mobile-week-days" aria-label="Select a training day">
+              {days.map(({ date, key, index, completed, planned }) => (
                 <button
                   type="button"
-                  className="mobile-body-part"
-                  key={part.name}
-                  onClick={() => onOpenBodyPart(part)}
+                  key={key}
+                  className={`mobile-week-day ${selectedDay === index ? "selected" : ""} ${index === todayIndex ? "today" : ""} ${completed ? "completed" : ""} ${planned ? "planned" : ""}`}
+                  aria-pressed={selectedDay === index}
+                  aria-current={index === todayIndex ? "date" : undefined}
+                  aria-label={`${date.toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" })}${planned ? ", scheduled session" : ""}${completed ? ", workout complete" : ""}`}
+                  onClick={() => setSelectedDay(index)}
                 >
-                  <span>
-                    <strong>
-                      <i aria-hidden="true" data-tone={part.name.toLowerCase()} />
-                      {part.name}
-                    </strong>
-                    <small>
-                      {sessions} {sessions === 1 ? "session" : "sessions"} · {exercises.length}{" "}
-                      exercises
-                    </small>
-                  </span>
-                  <Icon name="right" size={16} />
+                  <span>{date.toLocaleDateString(undefined, { weekday: "narrow" })}</span>
+                  <b>{date.getDate()}</b>
+                  <i aria-hidden="true" />
                 </button>
-              );
-            })}
-          </div>
-        </section>
-      </div>
+              ))}
+            </div>
+            <div className="mobile-muscle-mix">
+              <div className="mobile-section-heading">
+                <h2>Muscle mix</h2>
+                <span>{mixTotal ? "This week" : "No sessions yet"}</span>
+              </div>
+              {mixTotal > 0 ? (
+                <div
+                  className="mobile-muscle-progress"
+                  role="img"
+                  aria-label={`This week's muscle mix: ${mix
+                    .filter((part) => part.count > 0)
+                    .map((part) => `${part.name} ${Math.round((part.count / mixTotal) * 100)}%`)
+                    .join(", ")}`}
+                >
+                  <div className="mobile-muscle-track" aria-hidden="true">
+                    {mix.map((part) => {
+                      const percentage = Math.round((part.count / mixTotal) * 100);
+                      return (
+                        <i
+                          key={part.name}
+                          data-tone={part.name.toLowerCase()}
+                          style={{ width: `${percentage}%` }}
+                        />
+                      );
+                    })}
+                  </div>
+                  <div className="mobile-muscle-legend" aria-hidden="true">
+                    {mix.map((part) => {
+                      const percentage = Math.round((part.count / mixTotal) * 100);
+                      return (
+                        <span key={part.name}>
+                          <i data-tone={part.name.toLowerCase()} />
+                          {part.name} <b>{percentage}%</b>
+                        </span>
+                      );
+                    })}
+                  </div>
+                </div>
+              ) : (
+                <div className="mobile-empty-mix">
+                  <p>
+                    {yearEntries.length
+                      ? `${yearEntries.length} workout${yearEntries.length === 1 ? "" : "s"} completed this year.`
+                      : "Complete your first workout to unlock your weekly muscle mix."}
+                  </p>
+                  {yearEntries.length > 0 && (
+                    <>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        className="h-9 px-3 rounded-xl text-xs font-medium"
+                        aria-expanded={showYearSummary}
+                        onClick={() => setShowYearSummary((value) => !value)}
+                      >
+                        {showYearSummary ? "Hide yearly activity" : "View this year's activity"}{" "}
+                        <Icon name="right" size={14} />
+                      </Button>
+                      {showYearSummary && (
+                        <div
+                          className="mobile-year-summary"
+                          aria-label="This year's workout summary"
+                        >
+                          <strong>{yearEntries.length}</strong>
+                          <span>
+                            workout{yearEntries.length === 1 ? "" : "s"} completed in {currentYear}
+                          </span>
+                        </div>
+                      )}
+                    </>
+                  )}
+                </div>
+              )}
+            </div>
+          </Card>
+
+          <section className="mobile-week-plan">
+            <div className="mobile-section-heading">
+              <h2>Weekly plan</h2>
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                className="h-9 px-3 rounded-xl text-xs font-medium"
+                onClick={onManagePlan}
+              >
+                Manage <Icon name="right" size={14} />
+              </Button>
+            </div>
+            {dayEntries.length > 0 ? (
+              <div className="mobile-session-preview completed">
+                <span>
+                  {dayEntries.map((entry) => formatLogEntryTitle(entry)).join(" · ")} ·{" "}
+                  {selectedDate.toLocaleDateString(undefined, { weekday: "long" })}
+                </span>
+                <strong>
+                  {dayEntries.length > 1
+                    ? `${dayEntries.length} workouts complete`
+                    : "Workout complete"}
+                </strong>
+              </div>
+            ) : scheduledSession === undefined ? (
+              <div className="mobile-rest-day">
+                <span>{selectedDate.toLocaleDateString(undefined, { weekday: "long" })}</span>
+                <strong>Rest day</strong>
+                <p>Choose a scheduled day to see its exercises.</p>
+              </div>
+            ) : scheduledLog ? (
+              <div className="mobile-session-preview completed">
+                <span>
+                  Session {scheduledSession + 1} ·{" "}
+                  {selectedDate.toLocaleDateString(undefined, { weekday: "long" })}
+                </span>
+                <strong>Workout complete</strong>
+              </div>
+            ) : hasActiveWorkout ? (
+              <button
+                type="button"
+                className="mobile-session-preview scheduled"
+                onClick={() =>
+                  !state.mobileBodyPartName && activeSession === scheduledSession
+                    ? onResumeWorkout()
+                    : onOpenSession(scheduledSession)
+                }
+              >
+                <span>
+                  Session {scheduledSession + 1} ·{" "}
+                  {selectedDate.toLocaleDateString(undefined, { weekday: "long" })}
+                </span>
+                <strong>
+                  {!state.mobileBodyPartName && activeSession === scheduledSession
+                    ? "Resume workout"
+                    : "Switch session"}{" "}
+                  <small>{planCount} exercises</small>
+                </strong>
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="mobile-session-preview"
+                onClick={() => onOpenSession(scheduledSession)}
+              >
+                <span>
+                  Session {scheduledSession + 1} ·{" "}
+                  {selectedDate.toLocaleDateString(undefined, { weekday: "long" })}
+                </span>
+                <strong>
+                  Choose exercises <Icon name="right" size={18} />
+                </strong>
+              </button>
+            )}
+          </section>
+
+          <section className="mobile-body-parts">
+            <div className="mobile-section-heading">
+              <h2>Body parts</h2>
+            </div>
+            <div className="mobile-body-part-list">
+              {BODY_PARTS.map((part) => {
+                const exercises = exercisesForBodyPart(part);
+                const sessions = log.filter((entry) =>
+                  (entry.muscles || []).some((muscle) => matchesBodyPart(part, muscle)),
+                ).length;
+                return (
+                  <button
+                    type="button"
+                    className="mobile-body-part"
+                    data-tone={part.name.toLowerCase()}
+                    key={part.name}
+                    onClick={() => onOpenBodyPart(part)}
+                  >
+                    <span>
+                      <strong>{part.name}</strong>
+                      <small>
+                        {sessions} {sessions === 1 ? "session" : "sessions"} · {exercises.length}{" "}
+                        exercises
+                      </small>
+                    </span>
+                    <Icon name="right" size={16} />
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+        </div>
+      </SkeletonReveal>
     </main>
   );
 }

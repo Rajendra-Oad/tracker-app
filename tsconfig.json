@@ -13,7 +13,10 @@
     "jsx": "react-jsx",
     "strict": true,
     "allowJs": false,
-    "types": ["vite/client"]
+    "types": ["vite/client"],
+    "paths": {
+      "@/*": ["./src/*"]
+    }
   },
   "include": ["src", "vite.config.ts"]
 }

@@ -1,0 +1,57 @@
+import { Button } from "./button";
+import type { CookieConsentChoice } from "../../lib/cookieConsent";
+
+export interface CookieConsentBannerProps {
+  onSelect: (choice: CookieConsentChoice) => void;
+}
+
+export function CookieConsentBanner({ onSelect }: CookieConsentBannerProps) {
+  return (
+    <aside
+      role="dialog"
+      aria-label="Cookies and local storage notice"
+      className="pointer-events-none fixed inset-x-0 bottom-[calc(84px+env(safe-area-inset-bottom))] z-[110] flex justify-center px-4"
+    >
+      <div className="pointer-events-auto w-full max-w-[400px] rounded-2xl border border-border bg-surface p-4 shadow-lg">
+        <div className="flex items-start justify-between gap-3">
+          <div className="grid gap-1">
+            <h2 className="text-[13px] font-semibold leading-tight text-text">
+              Cookies &amp; local storage
+            </h2>
+            <p className="text-xs leading-relaxed text-muted-foreground">
+              HTF uses essential browser storage to save your workouts offline and keep assets
+              cached. No tracking or ad cookies are used.{" "}
+              <a
+                href="/legal.html"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="underline underline-offset-2 text-text/85 hover:text-text"
+              >
+                Privacy &amp; terms
+              </a>
+            </p>
+          </div>
+        </div>
+        <div className="mt-3 flex items-center gap-2">
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            className="h-9 flex-1 rounded-xl text-xs font-medium"
+            onClick={() => onSelect("essential")}
+          >
+            Essential only
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            className="h-9 flex-1 rounded-xl text-xs font-semibold"
+            onClick={() => onSelect("accepted")}
+          >
+            Accept
+          </Button>
+        </div>
+      </div>
+    </aside>
+  );
+}

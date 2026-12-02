@@ -1,4 +1,4 @@
-import { ALL_EQUIPMENT, EXERCISES, getExerciseVariant } from "../../../data/training";
+import { EXERCISES, getExerciseVariant } from "../../../data/training";
 import { getMuscleTone, isTimedExercise } from "../../dashboard/utils/dashboardUtils";
 import type {
   AppState,
@@ -151,7 +151,8 @@ const SESSION_SPLITS: Record<number, string[][]> = {
 
 export function normalizeEquipmentSelection(equipment?: Equipment[] | null): Set<Equipment> {
   const allowed = new Set<Equipment>(["bodyweight"]);
-  const source = Array.isArray(equipment) && equipment.length ? equipment : ALL_EQUIPMENT;
+  const source =
+    Array.isArray(equipment) && equipment.length ? equipment : ["bodyweight" as Equipment];
   for (const item of source) allowed.add(item);
   return allowed;
 }

@@ -18,7 +18,21 @@ import {
   STORAGE_KEY,
   STORAGE_VERSION,
 } from "./app/appState";
+import { Button } from "./components/ui/button";
+import { Classic } from "./components/classic";
+import { AssetLoadingScreen } from "./components/loading/AssetLoadingScreen";
+import { CookieConsentBanner } from "./components/ui/CookieConsentBanner";
 import { Nav } from "./components/navigation/AppNavigation";
+import { Plan } from "./screens/Plan";
+import { ProgressView } from "./screens/ProgressCharts";
+import { TrainDashboard } from "./screens/TrainDashboard";
+import {
+  getCookieConsent,
+  hasWarmBootCache,
+  markWarmBootCache,
+  setCookieConsent,
+  type CookieConsentChoice,
+} from "./lib/cookieConsent";
 import { HealthDisclaimerScreen } from "./components/onboarding/HealthDisclaimerScreen";
 import {
   HistoryDetailDialog,
@@ -46,7 +60,7 @@ import {
   getSessionPlanIds,
   STALE_WORKOUT_MS,
 } from "./features/workout/utils/workoutSession";
-import { useAppHistory } from "./hooks/useAppHistory";
+import { useAppHistory, type AppOverlay } from "./hooks/useAppHistory";
 import { useSwipeDismiss } from "./hooks/useSwipeDismiss";
 import type {
   AppState,
@@ -78,22 +92,12 @@ const ProfileSetup = lazyNamed<{
   onComplete?: () => void;
   nameOnly?: boolean;
 }>(() => import("./components/onboarding/ProfileSetup"), "ProfileSetup");
-const TrainDashboard = lazyNamed<
-  Parameters<(typeof import("./screens/TrainDashboard"))["TrainDashboard"]>[0]
->(() => import("./screens/TrainDashboard"), "TrainDashboard");
-const Plan = lazyNamed<Parameters<(typeof import("./screens/Plan"))["Plan"]>[0]>(
-  () => import("./screens/Plan"),
-  "Plan",
-);
 const ProfileDialog = lazyNamed<
   Parameters<(typeof import("./screens/ProfileDialog"))["ProfileDialog"]>[0]
 >(() => import("./screens/ProfileDialog"), "ProfileDialog");
 const ProfileEdit = lazyNamed<
   Parameters<(typeof import("./screens/ProfileEdit"))["ProfileEdit"]>[0]
 >(() => import("./screens/ProfileEdit"), "ProfileEdit");
-const ProgressView = lazyNamed<
-  Parameters<(typeof import("./screens/ProgressCharts"))["ProgressView"]>[0]
->(() => import("./screens/ProgressCharts"), "ProgressView");
 const ExercisePlayer = lazyNamed<
   Parameters<(typeof import("./screens/ExercisePlayer"))["ExercisePlayer"]>[0]
 >(() => import("./screens/ExercisePlayer"), "ExercisePlayer");
@@ -107,6 +111,22 @@ const WorkoutSummary = lazyNamed<
 type PendingSwitchTarget =
   | { type: "session"; sessionIndex: number; label: string }
   | { type: "bodyPart"; part: BodyPartDefinition; label: string };
+
+const TAB_ORDER: Record<AppTab, number> = { today: 0, plan: 1, progress: 2 };
+
+function ScreenLoadingFallback({ fullScreen = false }: { fullScreen?: boolean }) {
+  return (
+    <div
+      className={
+        fullScreen
+          ? "flex min-h-dvh w-full items-center justify-center bg-page text-muted-foreground"
+          : "flex min-h-[calc(100dvh-5rem)] w-full items-center justify-center bg-page text-muted-foreground"
+      }
+    >
+      <Classic className="size-6" />
+    </div>
+  );
+}
 
 function StorageErrorBanner({ message, onDismiss }: { message: string; onDismiss: () => void }) {
   const { ref, swipeState, triggerDismiss, swipeProps } = useSwipeDismiss({
@@ -122,13 +142,16 @@ function StorageErrorBanner({ message, onDismiss }: { message: string; onDismiss
       {...swipeProps}
     >
       <span>{message}</span>
-      <button
+      <Button
         type="button"
+        size="icon"
+        variant="ghost"
+        className="h-8 w-8 rounded-lg"
         aria-label="Dismiss storage notice"
         onClick={() => triggerDismiss(0, -1)}
       >
         ×
-      </button>
+      </Button>
     </div>
   );
 }
@@ -160,8 +183,17 @@ function AppContent() {
   const [pendingSwitchTarget, setPendingSwitchTarget] = useState<PendingSwitchTarget | null>(null);
   const [storageError, setStorageError] = useState("");
   const [navDirection, setNavDirection] = useState<"forward" | "back">("forward");
+  const [tabDirection, setTabDirection] = useState<"forward" | "back">("forward");
   const [undoToast, setUndoToast] = useState<UndoSetSnapshot | null>(null);
+  const [cookieConsent, setCookieConsentState] = useState<CookieConsentChoice | null>(() =>
+    getCookieConsent(),
+  );
   const undoTimerRef = useRef<number | null>(null);
+
+  const handleCookieConsent = useCallback((choice: CookieConsentChoice) => {
+    setCookieConsent(choice);
+    setCookieConsentState(choice);
+  }, []);
 
   const tab = state.tab || "today";
   const mobileView = state.mobileView || "home";
@@ -178,18 +210,42 @@ function AppContent() {
     dispatch({ type: "APPLY_SETUP_UPDATE", updater });
   }, []);
 
-  const setTab = useCallback((nextTab: AppTab) => {
-    startTransition(() => {
-      dispatch({ type: "SET_TAB", tab: nextTab });
-    });
-  }, []);
+  const setTab = useCallback(
+    (nextTab: AppTab) => {
+      setTabDirection(TAB_ORDER[nextTab] < TAB_ORDER[tab] ? "back" : "forward");
+      startTransition(() => {
+        dispatch({ type: "SET_TAB", tab: nextTab });
+      });
+    },
+    [tab],
+  );
 
-  const handleHistoryNavigate = useCallback((nextTab: AppTab, nextView: MobileView) => {
-    startTransition(() => {
-      dispatch({ type: "HISTORY_NAVIGATE", tab: nextTab, mobileView: nextView });
-      setMobileProfileOpen(false);
-    });
-  }, []);
+  const activeOverlay: AppOverlay = setupOpen
+    ? "setup"
+    : mobileProfileEditOpen
+      ? "profile-edit"
+      : sessionSummary
+        ? "summary"
+        : mobileProfileOpen
+          ? "profile"
+          : selectedHistoryEntry
+            ? "history-detail"
+            : null;
+
+  const handleHistoryNavigate = useCallback(
+    (nextTab: AppTab, nextView: MobileView, nextOverlay: AppOverlay) => {
+      setTabDirection(TAB_ORDER[nextTab] < TAB_ORDER[tab] ? "back" : "forward");
+      startTransition(() => {
+        dispatch({ type: "HISTORY_NAVIGATE", tab: nextTab, mobileView: nextView });
+        setSetupOpen(nextOverlay === "setup");
+        setMobileProfileEditOpen(nextOverlay === "profile-edit");
+        setMobileProfileOpen(nextOverlay === "profile");
+        if (nextOverlay !== "summary") setSessionSummary(null);
+        if (nextOverlay !== "history-detail") setSelectedHistoryEntry(null);
+      });
+    },
+    [tab],
+  );
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: "auto" });
@@ -199,6 +255,7 @@ function AppContent() {
     enabled: Boolean(state.profile),
     tab,
     mobileView,
+    overlay: activeOverlay,
     onNavigate: handleHistoryNavigate,
   });
 
@@ -449,12 +506,21 @@ function AppContent() {
             is lost.
           </p>
           <div className="mobile-status-actions">
-            <button type="button" className="primary" onClick={() => window.location.reload()}>
+            <Button
+              type="button"
+              className="h-10 px-5 rounded-xl font-medium"
+              onClick={() => window.location.reload()}
+            >
               Reload app
-            </button>
-            <button type="button" className="secondary" onClick={downloadRawBackup}>
+            </Button>
+            <Button
+              type="button"
+              variant="secondary"
+              className="h-10 px-5 rounded-xl font-medium"
+              onClick={downloadRawBackup}
+            >
               Download raw backup
-            </button>
+            </Button>
           </div>
         </section>
       </main>
@@ -771,56 +837,58 @@ function AppContent() {
   return (
     <>
       {storageBanner}
-      <Suspense fallback={null}>
-        {tab === "today" ? (
-          <TrainDashboard
-            state={state}
-            log={state.log}
-            target={sessionTarget}
-            weekNumber={planWeek}
-            activeSession={displaySession}
-            planCount={planExercises.length}
-            onOpenProfile={() => setMobileProfileOpen(true)}
-            onOpenSession={openMobileSession}
-            onResumeWorkout={resumeMobileWorkout}
-            onOpenBodyPart={openMobileBodyPart}
-            onManagePlan={() => setTab("plan")}
-          />
-        ) : tab === "plan" ? (
-          <Plan
-            state={state}
-            target={sessionTarget}
-            currentWeekLogs={currentWeekLogs}
-            activeSession={displaySession}
-            hasActiveWorkout={hasActiveWorkout}
-            activeWorkoutLabel={activeWorkoutLabel}
-            onOpenProfile={() => setMobileProfileOpen(true)}
-            onStartSession={openMobileSession}
-            onResumeWorkout={resumeMobileWorkout}
-            onChangeSessionPlan={(sessionIndex, nextIds) =>
-              dispatch({ type: "CHANGE_SESSION_PLAN", sessionIndex, nextIds })
-            }
-            onUpdateOverride={(exerciseId, patch) =>
-              dispatch({ type: "UPDATE_PLAN_OVERRIDE", exerciseId, patch })
-            }
-            onChangeLevel={changeExerciseLevel}
-            onUpgradeTrack={(nextTrack) => dispatch({ type: "UPGRADE_TRACK", nextTrack })}
-          />
-        ) : (
-          <ProgressView
-            profile={state.profile}
-            log={state.log}
-            bodyWeightLog={state.bodyWeightLog}
-            plannedWeekLogs={plannedWeekLogs}
-            sessionTarget={sessionTarget}
-            historyEntries={historyEntries}
-            onOpenProfile={() => setMobileProfileOpen(true)}
-            onStartWorkout={() => setTab("today")}
-            onSelectHistoryEntry={setSelectedHistoryEntry}
-            onAddBodyWeight={(entry) => dispatch({ type: "ADD_BODY_WEIGHT", entry })}
-            onDeleteBodyWeight={(id) => dispatch({ type: "DELETE_BODY_WEIGHT", id })}
-          />
-        )}
+      <Suspense fallback={<ScreenLoadingFallback />}>
+        <div key={tab} className="app-tab-panel" data-tab-dir={tabDirection}>
+          {tab === "today" ? (
+            <TrainDashboard
+              state={state}
+              log={state.log}
+              target={sessionTarget}
+              weekNumber={planWeek}
+              activeSession={displaySession}
+              planCount={planExercises.length}
+              onOpenProfile={() => setMobileProfileOpen(true)}
+              onOpenSession={openMobileSession}
+              onResumeWorkout={resumeMobileWorkout}
+              onOpenBodyPart={openMobileBodyPart}
+              onManagePlan={() => setTab("plan")}
+            />
+          ) : tab === "plan" ? (
+            <Plan
+              state={state}
+              target={sessionTarget}
+              currentWeekLogs={currentWeekLogs}
+              activeSession={displaySession}
+              hasActiveWorkout={hasActiveWorkout}
+              activeWorkoutLabel={activeWorkoutLabel}
+              onOpenProfile={() => setMobileProfileOpen(true)}
+              onStartSession={openMobileSession}
+              onResumeWorkout={resumeMobileWorkout}
+              onChangeSessionPlan={(sessionIndex, nextIds) =>
+                dispatch({ type: "CHANGE_SESSION_PLAN", sessionIndex, nextIds })
+              }
+              onUpdateOverride={(exerciseId, patch) =>
+                dispatch({ type: "UPDATE_PLAN_OVERRIDE", exerciseId, patch })
+              }
+              onChangeLevel={changeExerciseLevel}
+              onUpgradeTrack={(nextTrack) => dispatch({ type: "UPGRADE_TRACK", nextTrack })}
+            />
+          ) : (
+            <ProgressView
+              profile={state.profile}
+              log={state.log}
+              bodyWeightLog={state.bodyWeightLog}
+              plannedWeekLogs={plannedWeekLogs}
+              sessionTarget={sessionTarget}
+              historyEntries={historyEntries}
+              onOpenProfile={() => setMobileProfileOpen(true)}
+              onStartWorkout={() => setTab("today")}
+              onSelectHistoryEntry={setSelectedHistoryEntry}
+              onAddBodyWeight={(entry) => dispatch({ type: "ADD_BODY_WEIGHT", entry })}
+              onDeleteBodyWeight={(id) => dispatch({ type: "DELETE_BODY_WEIGHT", id })}
+            />
+          )}
+        </div>
       </Suspense>
       <Nav
         tab={tab}
@@ -839,14 +907,36 @@ function AppContent() {
           onDelete={(targetEntry) => dispatch({ type: "DELETE_LOG_ENTRY", targetEntry })}
         />
       )}
+      {!cookieConsent && <CookieConsentBanner onSelect={handleCookieConsent} />}
     </>
   );
 }
 
 export default function App() {
+  const [bootDone, setBootDone] = useState(() => hasWarmBootCache());
+  const [bootMeta] = useState(() => {
+    const initial = loadState();
+    return {
+      hasProfile: Boolean(initial.profile),
+      initialTab: initial.tab || "today",
+    };
+  });
+
   return (
-    <Suspense fallback={null}>
-      <AppContent />
-    </Suspense>
+    <>
+      <Suspense fallback={<ScreenLoadingFallback fullScreen />}>
+        <AppContent />
+      </Suspense>
+      {!bootDone && (
+        <AssetLoadingScreen
+          hasProfile={bootMeta.hasProfile}
+          initialTab={bootMeta.initialTab}
+          onComplete={() => {
+            markWarmBootCache();
+            setBootDone(true);
+          }}
+        />
+      )}
+    </>
   );
 }

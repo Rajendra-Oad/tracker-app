@@ -7,7 +7,9 @@ import {
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from "react";
-import { ALL_EQUIPMENT, EQUIPMENT_OPTIONS } from "../../data/training";
+import { Button } from "../ui/button";
+import { SmoothCaretInput } from "../ui/input";
+import { ToggleGroup, ToggleGroupItem } from "../ui/toggle-group";
 import {
   formatPersonName,
   getMinimumSafeGoalWeightKg,
@@ -17,7 +19,6 @@ import { buildPersonalizedSessionPlans } from "../../features/workout/utils/work
 import { ProfileSchema } from "../../schemas/profile";
 import type {
   AppState,
-  Equipment,
   Gender,
   Goal,
   HeightUnit,
@@ -149,16 +150,10 @@ export function ProfileSetup({
         : state.profile?.name || "",
   });
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const [errorTick, setErrorTick] = useState(0);
   const [direction, setDirection] = useState<"forward" | "back">("forward");
   const [heightUnit, setHeightUnit] = useState<HeightUnit>(state.profileDraft?.heightUnit || "cm");
   const [weightUnit, setWeightUnit] = useState<WeightUnit>(state.profileDraft?.weightUnit || "kg");
-  const [equipment, setEquipment] = useState<Equipment[]>(
-    state.profileDraft?.equipment?.length
-      ? state.profileDraft.equipment
-      : state.profile?.equipment?.length
-        ? state.profile.equipment
-        : [...ALL_EQUIPMENT],
-  );
   const [rulerDirections, setRulerDirections] = useState<Record<string, "increase" | "decrease">>(
     {},
   );
@@ -218,6 +213,8 @@ export function ProfileSetup({
         setFieldErrors({
           name: nameCheck.error.issues[0]?.message || "Enter your name to continue.",
         });
+        setErrorTick((tick) => tick + 1);
+        navigator.vibrate?.([18, 30, 24]);
         nameInputRef.current?.focus();
         return;
       }
@@ -246,6 +243,8 @@ export function ProfileSetup({
           if (field && !nextErrors[field]) nextErrors[field] = issue.message;
         }
         setFieldErrors(nextErrors);
+        setErrorTick((tick) => tick + 1);
+        navigator.vibrate?.([18, 30, 24]);
         return;
       }
     }
@@ -279,6 +278,8 @@ export function ProfileSetup({
       }
       if (Object.keys(nextErrors).length) {
         setFieldErrors(nextErrors);
+        setErrorTick((tick) => tick + 1);
+        navigator.vibrate?.([18, 30, 24]);
         return;
       }
     }
@@ -316,7 +317,7 @@ export function ProfileSetup({
       height: +draft.height,
       heightUnit,
       weightUnit,
-      equipment,
+      equipment: ["bodyweight"],
       planStartedAt: state.profile?.planStartedAt || Date.now(),
     };
     const parsedProfile = ProfileSchema.safeParse(candidateProfile);
@@ -374,25 +375,25 @@ export function ProfileSetup({
     draftKey: "height" | "weight",
   ) {
     return (
-      <div
-        className="inline-flex rounded-xl border border-[var(--border)] bg-[var(--surface-raised)] p-1"
-        role="group"
+      <ToggleGroup
+        type="single"
         aria-label={`${draftKey} unit`}
+        value={value}
+        onValueChange={(option) => {
+          if (option)
+            updateUnit(draftKey === "height" ? "height" : "weight", setValue, option as U);
+        }}
       >
         {options.map((option) => (
-          <button
-            type="button"
+          <ToggleGroupItem
             key={option}
-            aria-pressed={value === option}
-            className={`min-h-9 rounded-lg px-3 text-xs font-extrabold transition-colors duration-200 ${value === option ? "bg-[var(--accent)] text-[var(--accent-ink)]" : "bg-transparent text-[var(--muted)]"}`}
-            onClick={() =>
-              updateUnit(draftKey === "height" ? "height" : "weight", setValue, option)
-            }
+            value={option}
+            className="h-8 rounded-lg px-3 text-xs font-medium"
           >
-            {option}
-          </button>
+            {option === "ft / in" ? "ft/in" : option}
+          </ToggleGroupItem>
         ))}
-      </div>
+      </ToggleGroup>
     );
   }
   const roundStep = (val: number, stepSize: number) => {
@@ -567,9 +568,11 @@ export function ProfileSetup({
           {switcher}
         </div>
         <div className="col-span-full flex items-center justify-center gap-4">
-          <button
+          <Button
             type="button"
-            className="ruler-step-btn"
+            size="icon"
+            variant="outline"
+            className="h-9 w-9 rounded-xl"
             aria-label={`Decrease ${label}`}
             disabled={numValue <= min}
             onClick={() => {
@@ -583,7 +586,7 @@ export function ProfileSetup({
             }}
           >
             −
-          </button>
+          </Button>
           <b className="ruler-readout flex items-baseline justify-center gap-2">
             <span
               className={`ruler-value ruler-value-${rulerDirections[key] || "idle"}`}
@@ -593,9 +596,11 @@ export function ProfileSetup({
             </span>
             <small>{unit}</small>
           </b>
-          <button
+          <Button
             type="button"
-            className="ruler-step-btn"
+            size="icon"
+            variant="outline"
+            className="h-9 w-9 rounded-xl"
             aria-label={`Increase ${label}`}
             disabled={numValue >= max}
             onClick={() => {
@@ -609,12 +614,13 @@ export function ProfileSetup({
             }}
           >
             +
-          </button>
+          </Button>
         </div>
         <div
           className="ruler-control"
           data-dragging={activeRulerKey === key ? "true" : "false"}
           data-invalid={error ? "true" : "false"}
+          data-shake={errorTick % 2 === 0 ? "a" : "b"}
           style={{ "--ruler-offset": `${offsetPx}px` } as CSSProperties}
           onPointerDown={(event) => {
             clearFieldError(key);
@@ -670,7 +676,12 @@ export function ProfileSetup({
           </div>
         </div>
         {error && (
-          <p id={errorId} className="setup-field-error" role="alert">
+          <p
+            key={`${errorId}-${errorTick}`}
+            id={errorId}
+            className="setup-field-error"
+            role="alert"
+          >
             {error}
           </p>
         )}
@@ -725,7 +736,8 @@ export function ProfileSetup({
           {step === 1 && (
             <label className="setup-name-field">
               <span>Your name</span>
-              <input
+              <SmoothCaretInput
+                unstyled
                 type="text"
                 ref={nameInputRef}
                 name="name"
@@ -735,6 +747,7 @@ export function ProfileSetup({
                 value={draft.name}
                 aria-invalid={Boolean(fieldErrors.name) || undefined}
                 aria-describedby={fieldErrors.name ? "setup-name-error" : "setup-name-hint"}
+                data-shake={errorTick % 2 === 0 ? "a" : "b"}
                 onFocus={keepNameInputVisible}
                 onChange={(event) => {
                   if (fieldErrors.name && event.target.value.trim()) clearFieldError("name");
@@ -742,7 +755,12 @@ export function ProfileSetup({
                 }}
               />
               {fieldErrors.name ? (
-                <p id="setup-name-error" className="setup-field-error" role="alert">
+                <p
+                  key={`setup-name-error-${errorTick}`}
+                  id="setup-name-error"
+                  className="setup-field-error"
+                  role="alert"
+                >
                   {fieldErrors.name}
                 </p>
               ) : (
@@ -819,32 +837,6 @@ export function ProfileSetup({
                   }
                 />
               ))}
-              <div className="setup-equipment-group" role="group" aria-label="Available equipment">
-                <span className="setup-equipment-label">Available equipment</span>
-                <div className="setup-equipment-chips">
-                  {EQUIPMENT_OPTIONS.map((item) => {
-                    const selected = item.id === "bodyweight" || equipment.includes(item.id);
-                    return (
-                      <button
-                        type="button"
-                        key={item.id}
-                        aria-pressed={selected}
-                        disabled={item.id === "bodyweight"}
-                        className={`setup-equipment-chip ${selected ? "on" : ""}`}
-                        onClick={() => {
-                          setEquipment((prev) =>
-                            prev.includes(item.id)
-                              ? prev.filter((eq) => eq !== item.id)
-                              : [...prev, item.id],
-                          );
-                        }}
-                      >
-                        {item.label}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
             </div>
           )}
           {step === 4 && (
@@ -1010,18 +1002,19 @@ export function ProfileSetup({
                 {weightNotice}
               </p>
             )}
-            <button className="primary setup-next" type="submit">
+            <Button className="h-12 w-full rounded-xl font-semibold" type="submit">
               {nameOnly ? "Save name" : step === 6 ? "Create my plan" : "Continue"}
               <span aria-hidden="true">→</span>
-            </button>
+            </Button>
             {step > 1 || state.profile ? (
-              <button
+              <Button
                 type="button"
-                className="!min-h-11 !self-center !bg-transparent !text-[var(--muted)] text-sm font-bold transition-colors duration-200 hover:!text-[var(--text)] focus-visible:outline-2 focus-visible:outline-[var(--accent)] focus-visible:outline-offset-2"
+                variant="ghost"
+                className="h-10 self-center rounded-xl px-5 font-medium text-muted-foreground hover:text-foreground"
                 onClick={goBack}
               >
                 Go back
-              </button>
+              </Button>
             ) : null}
           </div>
         </form>

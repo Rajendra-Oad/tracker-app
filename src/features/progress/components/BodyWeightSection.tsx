@@ -1,5 +1,9 @@
 import { useEffect, useRef, useState } from "react";
+import NumberFlow from "@number-flow/react";
+import { Button } from "../../../components/ui/button";
+import { Card } from "../../../components/ui/card";
 import { Icon } from "../../../components/ui/Icon";
+import { Input } from "../../../components/ui/input";
 import { formatWeight, KG_TO_LBS } from "../../dashboard/utils/dashboardUtils";
 import { buildSmoothPath } from "../utils/chartUtils";
 import type { BodyWeightEntry, Profile, WeightUnit } from "../../../types";
@@ -211,7 +215,10 @@ export function BodyWeightSection({
 
   return (
     <>
-      <section className="progress-chart body-weight-section" aria-label="Body weight log">
+      <Card
+        className="progress-chart body-weight-section rounded-2xl border bg-card"
+        aria-label="Body weight log"
+      >
         {/* ── Card Header ─────────────────────────────────────────────────── */}
         <div className="progress-chart-head">
           <div>
@@ -225,20 +232,28 @@ export function BodyWeightSection({
 
           {/* Top-right action: Cancel while logging, + Log weight when entries exist */}
           {isLogging ? (
-            <button type="button" className="bw-cancel-btn" onClick={closeLogger}>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              className="h-9 px-3 rounded-xl text-xs font-medium"
+              onClick={closeLogger}
+            >
               Cancel
-            </button>
+            </Button>
           ) : (
             hasEntries && (
-              <button
+              <Button
                 type="button"
-                className="bw-log-toggle"
+                size="sm"
+                variant="outline"
+                className="h-9 px-3 rounded-xl text-xs font-medium"
                 onClick={openLogger}
                 aria-label="Log weight"
               >
                 <Icon name="plus" size={14} />
                 <span>Log weight</span>
-              </button>
+              </Button>
             )
           )}
         </div>
@@ -248,28 +263,37 @@ export function BodyWeightSection({
           <div className="bw-logger" role="region" aria-label="Log body weight">
             {/* Live Weight Readout + Fine-Tune Steppers */}
             <div className="bw-logger-readout-row">
-              <button
+              <Button
                 type="button"
-                className="bw-step-btn"
+                size="icon"
+                variant="outline"
+                className="h-9 w-9 rounded-xl"
                 aria-label="Decrease weight by 0.1 kg"
                 disabled={weightKg <= RULER_MIN_KG || loggedSuccess}
                 onClick={() => stepWeight(-0.1)}
               >
                 −
-              </button>
+              </Button>
               <div className="bw-logger-readout" aria-live="polite">
-                <strong>{weightKg.toFixed(1)}</strong>
+                <strong>
+                  <NumberFlow
+                    value={weightKg}
+                    format={{ minimumFractionDigits: 1, maximumFractionDigits: 1 }}
+                  />
+                </strong>
                 <span>kg</span>
               </div>
-              <button
+              <Button
                 type="button"
-                className="bw-step-btn"
+                size="icon"
+                variant="outline"
+                className="h-9 w-9 rounded-xl"
                 aria-label="Increase weight by 0.1 kg"
                 disabled={weightKg >= RULER_MAX_KG || loggedSuccess}
                 onClick={() => stepWeight(0.1)}
               >
                 +
-              </button>
+              </Button>
             </div>
 
             {/* Touch-Scrollable Scale Ruler Dial */}
@@ -311,14 +335,16 @@ export function BodyWeightSection({
             {/* Auto Date/Time & Expandable + Note Row */}
             <div className="bw-logger-meta-row">
               <div className="bw-date-pill-wrap">
-                <button
+                <Button
                   type="button"
-                  className="bw-meta-pill"
+                  size="sm"
+                  variant="outline"
+                  className="h-9 px-3 rounded-xl text-xs font-medium"
                   onClick={handleDatePillClick}
                   aria-label="Select date for weight entry"
                 >
                   {formatDatePill(dateInput)}
-                </button>
+                </Button>
                 <input
                   ref={dateInputRef}
                   type="date"
@@ -333,21 +359,23 @@ export function BodyWeightSection({
                 />
               </div>
 
-              <button
+              <Button
                 type="button"
-                className={`bw-meta-pill ${showNote ? "on" : ""}`}
+                size="sm"
+                variant={showNote ? "default" : "outline"}
+                className="h-9 px-3 rounded-xl text-xs font-medium"
                 onClick={() => setShowNote((prev) => !prev)}
                 aria-expanded={showNote}
               >
                 + Note
-              </button>
+              </Button>
             </div>
 
             {showNote && (
               <div className="bw-note-wrap">
-                <input
+                <Input
                   type="text"
-                  className="bw-note-input"
+                  className="h-11 rounded-xl"
                   maxLength={120}
                   placeholder="e.g. Morning fasted"
                   value={noteInput}
@@ -359,13 +387,13 @@ export function BodyWeightSection({
             )}
 
             {/* Primary Save Button & Micro-Feedback */}
-            <button
+            <Button
               type="button"
-              className={`bw-save-btn ${loggedSuccess ? "is-logged" : ""}`}
+              className={`w-full h-12 rounded-xl font-semibold ${loggedSuccess ? "is-logged" : ""}`}
               onClick={handleSave}
             >
               {loggedSuccess ? "✓ Logged" : `Save ${weightKg.toFixed(1)} kg`}
-            </button>
+            </Button>
           </div>
         ) : (
           <>
@@ -414,9 +442,13 @@ export function BodyWeightSection({
                 <strong>No weight entries yet</strong>
                 <p>Log your body weight over time to see trends next to your workouts.</p>
                 {/* Single clear CTA when no entries */}
-                <button type="button" className="chart-start-button" onClick={openLogger}>
-                  Log first weigh-in
-                </button>
+                <Button
+                  type="button"
+                  className="h-10 px-5 rounded-xl font-medium"
+                  onClick={openLogger}
+                >
+                  Log first weigh-in →
+                </Button>
               </div>
             ) : (
               <>
@@ -530,24 +562,27 @@ export function BodyWeightSection({
                             {entry.note ? ` · ${entry.note}` : ""}
                           </span>
                         </div>
-                        <button
+                        <Button
                           type="button"
-                          className="bw-delete-btn"
+                          size="icon"
+                          variant="ghost"
+                          className="h-9 w-9 rounded-xl text-muted-foreground hover:text-destructive"
                           aria-label={`Delete weight entry ${formatWeight(entry.weight, weightUnit)}`}
                           onClick={() => onDeleteEntry(entry.id)}
                         >
                           <Icon name="trash" size={15} />
-                        </button>
+                        </Button>
                       </div>
                     ))}
                     {newestFirst.length > 5 && (
-                      <button
+                      <Button
                         type="button"
-                        className="secondary full mobile-history-more"
+                        variant="secondary"
+                        className="h-10 px-5 rounded-xl font-medium w-full"
                         onClick={() => setShowAll((v) => !v)}
                       >
                         {showAll ? "Show recent" : `Show all (${newestFirst.length})`}
-                      </button>
+                      </Button>
                     )}
                   </div>
                 </div>
@@ -555,7 +590,7 @@ export function BodyWeightSection({
             )}
           </>
         )}
-      </section>
+      </Card>
     </>
   );
 }

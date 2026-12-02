@@ -8,22 +8,149 @@
       content="Guided bodyweight strength tracker with 3D form cues and offline rest timers."
     />
     <meta name="theme-color" content="#000000" />
+    <link
+      rel="preload"
+      href="/fonts/geist-variable.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
     <script src="/theme-init.js"></script>
     <style>
+      @font-face {
+        font-family: "Geist Variable";
+        src: url("/fonts/geist-variable.woff2") format("woff2-variations");
+        font-weight: 100 900;
+        font-style: normal;
+        font-display: swap;
+      }
       html,
       body {
         margin: 0;
         background: #000000;
         color: #f5f5f5;
-        font-family: "Geist", "Plus Jakarta Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        font-family:
+          "Geist Variable",
+          "Geist",
+          system-ui,
+          -apple-system,
+          BlinkMacSystemFont,
+          "Segoe UI",
+          sans-serif;
       }
       html[data-theme="light"],
       html[data-theme="light"] body {
         background: #ffffff;
         color: #171717;
       }
+      #htf-boot-splash {
+        position: fixed;
+        inset: 0;
+        z-index: 120;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: space-between;
+        padding: max(20px, env(safe-area-inset-top)) 24px max(20px, env(safe-area-inset-bottom));
+        background: #000000;
+        color: #f5f5f5;
+        user-select: none;
+        -webkit-user-select: none;
+        box-sizing: border-box;
+      }
+      html[data-theme="light"] #htf-boot-splash {
+        background: #ffffff;
+        color: #171717;
+      }
+      #htf-boot-splash .htf-boot-top {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        width: 100%;
+        max-width: 390px;
+        padding: 8px 0 12px;
+        border-bottom: 1px solid rgba(55, 55, 55, 0.5);
+      }
+      html[data-theme="light"] #htf-boot-splash .htf-boot-top {
+        border-bottom-color: rgba(208, 213, 221, 0.7);
+      }
+      #htf-boot-splash .htf-boot-brand {
+        font-size: 24px;
+        font-weight: 800;
+        letter-spacing: -0.06em;
+        line-height: 1;
+      }
+      #htf-boot-splash .htf-boot-meta {
+        font-size: 10px;
+        font-weight: 500;
+        letter-spacing: 0.18em;
+        text-transform: uppercase;
+        color: rgba(245, 245, 245, 0.5);
+        font-variant-numeric: tabular-nums;
+      }
+      html[data-theme="light"] #htf-boot-splash .htf-boot-meta,
+      html[data-theme="light"] #htf-boot-splash .htf-boot-foot {
+        color: rgba(23, 23, 23, 0.5);
+      }
+      #htf-boot-splash .htf-boot-center {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        width: 100%;
+        max-width: 340px;
+      }
+      #htf-boot-splash svg {
+        width: min(54vw, 216px);
+        height: auto;
+        overflow: visible;
+      }
+      #htf-boot-splash .htf-boot-silhouette {
+        fill: rgba(163, 163, 163, 0.18);
+        stroke: #373737;
+        stroke-width: 1.5;
+      }
+      html[data-theme="light"] #htf-boot-splash .htf-boot-silhouette {
+        fill: rgba(82, 82, 82, 0.14);
+        stroke: #d0d5dd;
+      }
+      #htf-boot-splash .htf-boot-pct {
+        margin-top: 28px;
+        min-height: 52px;
+        font-size: 52px;
+        font-weight: 600;
+        line-height: 1;
+        letter-spacing: -0.04em;
+        font-variant-numeric: tabular-nums;
+      }
+      #htf-boot-splash .htf-boot-stage {
+        margin: 12px 0 0;
+        min-height: 22px;
+        font-size: 15px;
+        font-weight: 500;
+        color: rgba(245, 245, 245, 0.75);
+      }
+      html[data-theme="light"] #htf-boot-splash .htf-boot-stage {
+        color: rgba(23, 23, 23, 0.75);
+      }
+      #htf-boot-splash .htf-boot-foot {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        width: 100%;
+        max-width: 390px;
+        padding: 12px 0 4px;
+        border-top: 1px solid rgba(55, 55, 55, 0.5);
+        font-size: 10px;
+        font-weight: 500;
+        letter-spacing: 0.16em;
+        text-transform: uppercase;
+        color: rgba(245, 245, 245, 0.45);
+      }
+      html[data-theme="light"] #htf-boot-splash .htf-boot-foot {
+        border-top-color: rgba(208, 213, 221, 0.7);
+      }
     </style>
-    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="icon" href="/icon-192.png" sizes="192x192" type="image/png" />
@@ -33,7 +160,84 @@
     <title>HTF | Bodyweight tracker</title>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <div id="htf-boot-splash" aria-hidden="true">
+        <div class="htf-boot-top">
+          <span class="htf-boot-brand">HTF</span>
+          <span class="htf-boot-meta">BOOT // 01</span>
+        </div>
+        <div class="htf-boot-center">
+          <svg viewBox="0 0 120 120">
+            <defs>
+              <g id="htf-boot-shape">
+                <rect x="30" y="54" width="60" height="12" />
+                <rect x="18" y="34" width="14" height="52" rx="5" />
+                <rect x="88" y="34" width="14" height="52" rx="5" />
+                <rect x="6" y="44" width="12" height="32" rx="4" />
+                <rect x="102" y="44" width="12" height="32" rx="4" />
+              </g>
+              <clipPath id="htf-boot-clip">
+                <path id="htf-boot-wave" d="M-8,88 L128,88 L128,130 L-8,130 Z" />
+              </clipPath>
+            </defs>
+            <use href="#htf-boot-shape" class="htf-boot-silhouette" />
+            <g clip-path="url(#htf-boot-clip)">
+              <use href="#htf-boot-shape" fill="currentColor" />
+            </g>
+          </svg>
+          <div class="htf-boot-pct" id="htf-boot-pct">0%</div>
+          <p class="htf-boot-stage">Preparing your experience</p>
+        </div>
+        <div class="htf-boot-foot">
+          <span>Strength</span>
+          <span>Offline Engine</span>
+        </div>
+      </div>
+      <script>
+        (() => {
+          const splash = document.getElementById("htf-boot-splash");
+          if (!splash) return;
+          try {
+            if (
+              window.localStorage.getItem("htf-assets-warm") === "1" ||
+              window.sessionStorage.getItem("htf-assets-warm") === "1"
+            ) {
+              splash.style.display = "none";
+              return;
+            }
+          } catch {}
+          const wave = document.getElementById("htf-boot-wave");
+          const pctEl = document.getElementById("htf-boot-pct");
+          if (!wave || !pctEl) return;
+          const calm =
+            window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+          const start = performance.now();
+          let t = 0;
+          let last = start;
+          function step(now) {
+            if (!document.body.contains(splash)) return;
+            const dt = Math.min((now - last) / 1000, 0.05);
+            last = now;
+            t += dt;
+            const elapsed = (now - start) / 1000;
+            const p = Math.min(0.28, 0.28 * (1 - Math.exp(-elapsed * 0.45)));
+            window.__htfBootProgress = p;
+            window.__htfBootTime = t;
+            pctEl.textContent = Math.round(p * 100) + "%";
+            const yBase = 88 - p * 56;
+            const amp = calm ? 0 : 2.2 * Math.min(1, p / 0.04);
+            let d = "";
+            for (let x = -8; x <= 128; x += 4) {
+              const y = yBase + Math.sin(x * 0.08 + t * 2.8) * amp;
+              d += (x === -8 ? "M" : " L") + x + "," + y.toFixed(2);
+            }
+            wave.setAttribute("d", d + " L128,130 L-8,130 Z");
+            requestAnimationFrame(step);
+          }
+          requestAnimationFrame(step);
+        })();
+      </script>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

@@ -1,8 +1,8 @@
-import { Suspense, useEffect, useMemo, useRef, type ComponentRef } from "react";
+import { Suspense, useEffect, useMemo, useRef, useState, type ComponentRef } from "react";
 import { Canvas } from "@react-three/fiber";
 import { ContactShadows, OrbitControls } from "@react-three/drei";
 import CameraRig, { type CameraView } from "./CameraRig";
-import ExerciseModel, { type ScenePalette } from "./ExerciseModel";
+import ExerciseModel, { type ModelBoundsInfo, type ScenePalette } from "./ExerciseModel";
 import { getMuscleTone } from "../../dashboard/utils/dashboardUtils";
 
 export default function ExerciseScene({
@@ -47,34 +47,38 @@ export default function ExerciseScene({
   autoTrack?: boolean;
 }) {
   const controls = useRef<ComponentRef<typeof OrbitControls> | null>(null);
+  const [modelBounds, setModelBounds] = useState<ModelBoundsInfo | null>(null);
 
   const palette: ScenePalette = useMemo(
-    () => (theme === "light"
-      ? {
-          chest: "#dc2626",
-          shoulders: "#d97706",
-          arms: "#7c3aed",
-          core: "#0891b2",
-          back: "#2563eb",
-          legs: "#16a34a",
-          neutral: "#c4c7ce",
-          gridSection: "#737373",
-        }
-      : {
-          chest: "#ef4444",
-          shoulders: "#f59e0b",
-          arms: "#8b5cf6",
-          core: "#06b6d4",
-          back: "#3b82f6",
-          legs: "#22c55e",
-          neutral: "#52525b",
-          gridSection: "#737373",
-        }),
+    () =>
+      theme === "light"
+        ? {
+            chest: "#dc2626",
+            shoulders: "#d97706",
+            arms: "#7c3aed",
+            core: "#0891b2",
+            back: "#2563eb",
+            legs: "#16a34a",
+            neutral: "#c4c7ce",
+            gridSection: "#737373",
+          }
+        : {
+            chest: "#ef4444",
+            shoulders: "#f59e0b",
+            arms: "#8b5cf6",
+            core: "#06b6d4",
+            back: "#3b82f6",
+            legs: "#22c55e",
+            neutral: "#52525b",
+            gridSection: "#737373",
+          },
     [theme],
   );
 
   const activeTones = useMemo(() => {
-    const list = (muscles || []).map((muscle) => getMuscleTone(muscle)).filter((tone) => tone !== "neutral");
+    const list = (muscles || [])
+      .map((muscle) => getMuscleTone(muscle))
+      .filter((tone) => tone !== "neutral");
     return list.length ? [...new Set(list)] : ["chest", "shoulders", "arms", "core"];
   }, [muscles]);
 
@@ -97,7 +101,12 @@ export default function ExerciseScene({
       dpr={[1, 2]}
       aria-label={`${exercise} 3D demonstration`}
     >
-      <CameraRig cameraView={cameraView} selectedMuscle={selectedMuscle} autoTrack={autoTrack} />
+      <CameraRig
+        cameraView={cameraView}
+        selectedMuscle={selectedMuscle}
+        autoTrack={autoTrack}
+        modelBounds={modelBounds}
+      />
       <hemisphereLight intensity={1.35} groundColor={palette.gridSection} />
       <directionalLight position={[3, 5, 4]} intensity={1.35} />
       <directionalLight position={[-4, 2, -3]} intensity={0.55} color="#ffffff" />
@@ -119,17 +128,25 @@ export default function ExerciseScene({
           selectedMuscle={selectedMuscle}
           isolationMode={isolationMode}
           palette={palette}
+          onBounds={setModelBounds}
         />
       </Suspense>
-      <ContactShadows position={[0, -0.74, 0]} opacity={theme === "light" ? 0.36 : 0.62} scale={3.6} blur={2.4} far={1.6} color="#000000" />
+      <ContactShadows
+        position={[0, -0.74, 0]}
+        opacity={theme === "light" ? 0.36 : 0.62}
+        scale={3.6}
+        blur={2.4}
+        far={1.6}
+        color="#000000"
+      />
       <OrbitControls
         ref={controls}
-        target={[0, -0.52, 0]}
+        target={[0, modelBounds && modelBounds.height > 0.9 ? modelBounds.centerY : -0.52, 0]}
         makeDefault
         enablePan={false}
         enableRotate
         minDistance={2.0}
-        maxDistance={5.2}
+        maxDistance={modelBounds && modelBounds.height > 0.9 ? 6.8 : 5.2}
         autoRotate={autoRotate && !isolationMode}
         autoRotateSpeed={0.85}
       />

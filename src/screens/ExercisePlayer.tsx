@@ -1,7 +1,19 @@
-import { lazy, Suspense, useEffect, useRef, useState, type CSSProperties } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { RotateCcw } from "lucide-react";
+import NumberFlow from "@number-flow/react";
+import { Button } from "../components/ui/button";
+import { Card } from "../components/ui/card";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "../components/ui/dropdown-menu";
 import { ErrorBoundary } from "../components/ui/ErrorBoundary";
 import { Icon } from "../components/ui/Icon";
+import { ToggleGroup, ToggleGroupItem } from "../components/ui/toggle-group";
 import { FullCueDialog } from "../components/workout/WorkoutDialogs";
+import { useDialogBackHistory } from "../hooks/useAppHistory";
 import { getExerciseMedia } from "../data/exerciseMedia";
 import {
   formatElapsedTime,
@@ -12,6 +24,7 @@ import {
 import { ExerciseIllustration } from "../features/exercise/components/ExerciseIllustration";
 import { playTimerTone } from "../features/workout/utils/workoutSession";
 import { useLiveNow } from "../hooks/useLiveNow";
+import { useRubberBand } from "../hooks/useRubberBand";
 import { useSwipeDismiss } from "../hooks/useSwipeDismiss";
 import type { EffortRating, ResolvedExercise, UndoSetSnapshot } from "../types";
 
@@ -95,16 +108,22 @@ function UndoThumbToast({
   return (
     <div
       ref={ref}
-      className={`mobile-thumb-toast swipe-dismissible ${swipeState ? `swipe-${swipeState}` : ""}`}
+      className={`swipe-dismissible flex items-center justify-between gap-2 rounded-xl border border-border bg-card/95 px-3 py-1.5 text-xs text-muted-foreground shadow-sm ${swipeState ? `swipe-${swipeState}` : ""}`}
       role="status"
       aria-live="polite"
       {...swipeProps}
     >
-      <Icon name="check" size={16} weight="Bold" />
-      <span>{toast.label}</span>
-      <button type="button" onClick={onUndo}>
-        Undo
-      </button>
+      <span className="min-w-0 truncate font-medium text-foreground">{toast.label}</span>
+      <Button
+        type="button"
+        size="sm"
+        variant="secondary"
+        className="h-7 shrink-0 gap-1 rounded-lg px-2.5 text-xs font-medium"
+        onClick={onUndo}
+      >
+        <RotateCcw className="size-3" aria-hidden="true" />
+        <span>Undo</span>
+      </Button>
     </div>
   );
 }
@@ -176,6 +195,7 @@ export function ExercisePlayer({
   onAdjustRest: (delta: number) => void;
   onSkipRest: () => void;
 }) {
+  const stageSlotRef = useRubberBand<HTMLDivElement>();
   const running = Boolean(timerStartedAt);
   const nowMs = useLiveNow(Boolean(timerStartedAt || restEndsAt), 500);
   const elapsed =
@@ -201,6 +221,7 @@ export function ExercisePlayer({
     muscle: null,
   });
   const [fullCueOpen, setFullCueOpen] = useState(false);
+  useDialogBackHistory(fullCueOpen, () => setFullCueOpen(false));
   const [restAnnouncement, setRestAnnouncement] = useState("");
   const toggleTimerRef = useRef(onToggleTimer);
   useEffect(() => {
@@ -305,11 +326,17 @@ export function ExercisePlayer({
     return { muscle, tone: getMuscleTone(muscle), raw };
   });
   const totalRaw = rawShares.reduce((sum, item) => sum + item.raw, 0) || 100;
-  const muscleShares = rawShares.map((item, index) => ({
-    ...item,
-    pct: Math.max(4, Math.round((item.raw / totalRaw) * 100)),
-    index,
-  }));
+  const toneCounts: Record<string, number> = {};
+  const muscleShares = rawShares.map((item, index) => {
+    const seen = toneCounts[item.tone] || 0;
+    toneCounts[item.tone] = seen + 1;
+    return {
+      ...item,
+      toneVariant: seen % 4,
+      pct: Math.max(4, Math.round((item.raw / totalRaw) * 100)),
+      index,
+    };
+  });
   if (muscleShares.length > 0) {
     const sumPct = muscleShares.reduce((sum, item) => sum + item.pct, 0);
     muscleShares[0].pct = Math.max(4, muscleShares[0].pct + (100 - sumPct));
@@ -319,21 +346,23 @@ export function ExercisePlayer({
     : null;
 
   const workingMusclesPanel = (
-    <div className="mobile-muscle-live-card">
+    <Card className="rounded-2xl border bg-card p-3.5 gap-2.5">
       <div className="mobile-muscle-live-head">
         <div>
           <strong>Working muscles</strong>
           {exercise.variation && <span>{exercise.variation}</span>}
         </div>
-        <button
+        <Button
           type="button"
-          className="mobile-full-cue-btn"
+          size="sm"
+          variant="outline"
+          className="h-9 px-3 rounded-xl text-xs font-medium"
           aria-label={`Open form guide for ${exercise.name}`}
           onClick={() => setFullCueOpen(true)}
         >
-          <Icon name="info" size={15} />
+          <Icon name="info" size={14} />
           <span>Form guide</span>
-        </button>
+        </Button>
       </div>
       {muscleShares.length > 0 && (
         <>
@@ -346,6 +375,7 @@ export function ExercisePlayer({
               <i
                 key={item.muscle}
                 data-tone={item.tone}
+                data-tone-variant={item.toneVariant > 0 ? String(item.toneVariant) : undefined}
                 style={{ width: `${item.pct}%` }}
                 aria-hidden="true"
               />
@@ -354,10 +384,11 @@ export function ExercisePlayer({
           <div className="mobile-muscle-tags">
             {muscleShares.map((item) => {
               const isSelected = show3DStage && selectedMuscle === item.muscle;
+              const toneVariant = item.toneVariant > 0 ? String(item.toneVariant) : undefined;
               if (!show3DStage) {
                 return (
                   <span key={item.muscle} className="mobile-muscle-tag">
-                    <i aria-hidden="true" data-tone={item.tone} />
+                    <i aria-hidden="true" data-tone={item.tone} data-tone-variant={toneVariant} />
                     <span>{item.muscle}</span>
                     <b>{item.pct}%</b>
                   </span>
@@ -371,7 +402,7 @@ export function ExercisePlayer({
                   className={`mobile-muscle-tag interactive ${isSelected ? "on" : ""}`}
                   onClick={() => toggleSelectedMuscle(item.muscle)}
                 >
-                  <i aria-hidden="true" data-tone={item.tone} />
+                  <i aria-hidden="true" data-tone={item.tone} data-tone-variant={toneVariant} />
                   <span>{item.muscle}</span>
                   <b>{item.pct}%</b>
                 </button>
@@ -380,7 +411,7 @@ export function ExercisePlayer({
           </div>
         </>
       )}
-    </div>
+    </Card>
   );
 
   const headerSubtitle =
@@ -397,26 +428,45 @@ export function ExercisePlayer({
   return (
     <main className="mobile-player-shell">
       <header className="mobile-player-topbar">
-        <button
+        <Button
           type="button"
-          className="mobile-back-button"
+          size="icon"
+          variant="outline"
+          className="h-9 w-9 rounded-xl"
           aria-label={backLabel || "Back"}
           onClick={onBack}
         >
-          <Icon name="left" size={20} />
-        </button>
+          <Icon name="left" size={18} />
+        </Button>
         <div className="mobile-player-title-wrap">
           <h1>{exercise.name}</h1>
           <span>{headerSubtitle}</span>
         </div>
-        <button
-          type="button"
-          className="mobile-exit-btn"
-          aria-label="Workout options"
-          onClick={onExitSession}
-        >
-          <Icon name="more" size={20} />
-        </button>
+        <DropdownMenu>
+          <DropdownMenuTrigger
+            render={
+              <Button
+                type="button"
+                size="icon"
+                variant="outline"
+                className="h-9 w-9 rounded-xl"
+                aria-label="Workout options"
+              />
+            }
+          >
+            <Icon name="more" size={18} />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            <DropdownMenuItem onClick={() => setFullCueOpen(true)}>
+              <Icon name="info" size={15} />
+              <span>Form guide</span>
+            </DropdownMenuItem>
+            <DropdownMenuItem variant="destructive" onClick={onExitSession}>
+              <Icon name="close" size={15} />
+              <span>Cancel workout</span>
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
       </header>
 
       <div className="mobile-session-progress-row">
@@ -435,34 +485,37 @@ export function ExercisePlayer({
         </small>
       </div>
 
-      <div
-        className="mobile-set-pills"
-        style={{ "--set-cols": Math.min(totalSets, 6) } as CSSProperties}
-        role="list"
+      <ToggleGroup
+        type="single"
+        value={String(setIndex)}
+        className="w-full"
         aria-label="Exercise sets"
       >
         {setSlots.map((index) => {
           const logged = sets[`${exercise.id}-${index}`];
-          const isNextDuringRest = mode === "rest" && !isComplete && index === setIndex;
-          const isActive = mode === "active" && index === setIndex;
           return (
-            <div
+            <ToggleGroupItem
               key={index}
-              role="listitem"
-              aria-current={isActive ? "step" : undefined}
-              className={`mobile-set-pill ${logged ? "done" : isActive ? "current" : isNextDuringRest ? "upnext" : ""}`}
+              value={String(index)}
+              className="pointer-events-none h-9 flex-1 gap-1.5 rounded-lg text-xs font-medium"
             >
-              {logged ? `✓ ${logged}` : `Set ${index + 1}`}
-            </div>
+              {logged ? (
+                <span className="tabular-nums font-semibold">
+                  {logged} {timed ? "sec" : "reps"}
+                </span>
+              ) : (
+                `Set ${index + 1}`
+              )}
+            </ToggleGroupItem>
           );
         })}
-      </div>
+      </ToggleGroup>
 
       <div
         className={`mobile-player-workspace ios-step-${navDirection || "forward"}`}
         key={exercise.id}
       >
-        <div className="mobile-player-stage-slot">
+        <div ref={stageSlotRef} className="mobile-player-stage-slot rubber-section">
           {mode === "rest" ? (
             <section className="mobile-rest-open" aria-label="Rest timer">
               <span className="sr-only" aria-live="polite">
@@ -475,13 +528,25 @@ export function ExercisePlayer({
                 clockLarge
                 label={restFinished ? "READY" : "REST"}
                 actions={
-                  <div className="mobile-rest-text-actions">
-                    <button type="button" onClick={() => onAdjustRest(-15)}>
+                  <div className="flex items-center justify-center gap-2">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      className="h-9 px-3 rounded-xl text-xs font-medium"
+                      onClick={() => onAdjustRest(-15)}
+                    >
                       −15s
-                    </button>
-                    <button type="button" onClick={() => onAdjustRest(15)}>
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      className="h-9 px-3 rounded-xl text-xs font-medium"
+                      onClick={() => onAdjustRest(15)}
+                    >
                       +15s
-                    </button>
+                    </Button>
                   </div>
                 }
               />
@@ -515,19 +580,24 @@ export function ExercisePlayer({
                 <span>
                   Effort rating <small>(optional)</small>
                 </span>
-                <div className="mobile-effort-pills">
+                <ToggleGroup
+                  type="single"
+                  value={effortRating ?? ""}
+                  onValueChange={(value) => {
+                    if (value) onRateEffort(exercise.id, value as EffortRating);
+                  }}
+                  className="w-full"
+                >
                   {(["Easy", "Good", "Hard"] as EffortRating[]).map((rating) => (
-                    <button
-                      type="button"
+                    <ToggleGroupItem
                       key={rating}
-                      aria-pressed={effortRating === rating}
-                      className={effortRating === rating ? "on" : undefined}
-                      onClick={() => onRateEffort(exercise.id, rating)}
+                      value={rating}
+                      className="h-9 flex-1 rounded-lg text-xs font-medium"
                     >
                       {rating}
-                    </button>
+                    </ToggleGroupItem>
                   ))}
-                </div>
+                </ToggleGroup>
               </div>
               {nextExercise ? (
                 <div className="mobile-upnext-card">
@@ -554,14 +624,26 @@ export function ExercisePlayer({
                 clockLarge
                 label={holdRemaining === 0 ? "DONE" : running ? "HOLDING" : "HOLD"}
                 actions={
-                  <>
-                    <button type="button" onClick={onToggleTimer}>
+                  <div className="flex items-center justify-center gap-2">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      className="h-9 px-3 rounded-xl text-xs font-medium"
+                      onClick={onToggleTimer}
+                    >
                       {running ? "Pause" : "Start"}
-                    </button>
-                    <button type="button" onClick={onResetTimer}>
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      className="h-9 px-3 rounded-xl text-xs font-medium"
+                      onClick={onResetTimer}
+                    >
                       Reset
-                    </button>
-                  </>
+                    </Button>
+                  </div>
                 }
               />
               {workingMusclesPanel}
@@ -654,6 +736,11 @@ export function ExercisePlayer({
                     <i
                       aria-hidden="true"
                       data-tone={selectedMuscleShare?.tone || getMuscleTone(selectedMuscle)}
+                      data-tone-variant={
+                        selectedMuscleShare && selectedMuscleShare.toneVariant > 0
+                          ? String(selectedMuscleShare.toneVariant)
+                          : undefined
+                      }
                     />
                     <span>{selectedMuscle}</span>
                     {selectedMuscleShare ? <b>{selectedMuscleShare.pct}%</b> : null}
@@ -661,29 +748,43 @@ export function ExercisePlayer({
                   </button>
                 )}
                 {has3DModel && (
-                  <button
-                    type="button"
-                    className="mobile-stage-mode-pill"
-                    aria-label={show3DStage ? "Switch to 2D form guide" : "Switch to 3D animation"}
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      setPrefer2D((value) => !value);
+                  <ToggleGroup
+                    type="single"
+                    value={show3DStage ? "3d" : "2d"}
+                    onValueChange={(value) => {
+                      if (value) setPrefer2D(value === "2d");
                     }}
+                    aria-label="View mode"
+                    className="mobile-stage-mode-pill w-auto gap-0.5 rounded-xl border border-border bg-background/85 p-0.5"
+                    onClick={(event) => event.stopPropagation()}
                   >
-                    {show3DStage ? "2D guide" : "3D view"}
-                  </button>
+                    <ToggleGroupItem
+                      value="3d"
+                      className="h-7 min-w-0 rounded-lg px-2.5 text-xs font-medium"
+                    >
+                      3D
+                    </ToggleGroupItem>
+                    <ToggleGroupItem
+                      value="2d"
+                      className="h-7 min-w-0 rounded-lg px-2.5 text-xs font-medium"
+                    >
+                      2D
+                    </ToggleGroupItem>
+                  </ToggleGroup>
                 )}
-                <button
+                <Button
                   type="button"
-                  className="mobile-stage-demo-pill"
+                  size="icon"
+                  variant="outline"
+                  className="mobile-stage-demo-pill h-9 w-9 rounded-xl"
                   aria-label={isModelPlaying ? "Pause animation" : "Play animation"}
                   onClick={(event) => {
                     event.stopPropagation();
                     setDemoPlaying((value) => !value);
                   }}
                 >
-                  <Icon name={isModelPlaying ? "pause" : "play"} size={18} weight="Bold" />
-                </button>
+                  <Icon name={isModelPlaying ? "pause" : "play"} size={16} weight="Bold" />
+                </Button>
               </div>
               {workingMusclesPanel}
             </div>
@@ -715,53 +816,59 @@ export function ExercisePlayer({
                 role="group"
                 aria-label={timed ? "Seconds held" : "Repetitions completed"}
               >
-                <button
+                <Button
                   type="button"
+                  size="icon"
+                  variant="outline"
+                  className="h-9 w-9 rounded-xl"
                   aria-label={`Decrease ${timed ? "seconds" : "reps"}`}
                   onClick={() => setSetReps((value) => Math.max(1, value - stepAmount))}
                 >
                   −
-                </button>
+                </Button>
                 <strong>
-                  {setReps} <small>{timed ? "sec" : "reps"}</small>
+                  <NumberFlow value={setReps} /> <small>{timed ? "sec" : "reps"}</small>
                 </strong>
-                <button
+                <Button
                   type="button"
+                  size="icon"
+                  variant="outline"
+                  className="h-9 w-9 rounded-xl"
                   aria-label={`Increase ${timed ? "seconds" : "reps"}`}
                   onClick={() => setSetReps((value) => Math.min(300, value + stepAmount))}
                 >
                   +
-                </button>
+                </Button>
               </div>
-              <button
+              <Button
                 type="button"
-                className="primary mobile-dock-cta"
+                className="h-14 flex-1 rounded-xl font-semibold"
                 onClick={() => {
                   navigator.vibrate?.(20);
                   onCompleteSet(setReps);
                 }}
               >
                 Log set
-              </button>
+              </Button>
             </div>
           ) : (
             <div className="mobile-dock-row">
               {isComplete ? (
-                <button
+                <Button
                   type="button"
-                  className={`primary full mobile-dock-cta ${restFinished ? "flash" : ""}`}
+                  className={`h-14 w-full rounded-xl font-semibold ${restFinished ? "flash" : ""}`}
                   onClick={nextExercise ? () => onNextExercise(nextExercise.id) : onFinishWorkout}
                 >
                   {nextExercise ? `Next: ${nextExercise.name} →` : "Finish workout"}
-                </button>
+                </Button>
               ) : (
-                <button
+                <Button
                   type="button"
-                  className={`primary full mobile-dock-cta ${restFinished ? "flash" : ""}`}
+                  className={`h-14 w-full rounded-xl font-semibold ${restFinished ? "flash" : ""}`}
                   onClick={onSkipRest}
                 >
                   {restFinished ? `Start set ${setIndex + 1}` : "Skip rest"}
-                </button>
+                </Button>
               )}
             </div>
           )}

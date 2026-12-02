@@ -5,6 +5,11 @@ import mkcert from "vite-plugin-mkcert";
 import { VitePWA } from "vite-plugin-pwa";
 
 export default defineConfig(({ command, mode }) => ({
+  resolve: {
+    alias: {
+      "@": new URL("./src", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1"),
+    },
+  },
   plugins: [
     react(),
     tailwindcss(),
@@ -75,6 +80,6 @@ export default defineConfig(({ command, mode }) => ({
     https: command === "serve" && mode !== "test" ? {} : undefined,
   },
   test: {
-    exclude: ["node_modules/**", "dist/**", "e2e/**"],
+    exclude: ["node_modules/**", "dist/**", "e2e/**", ".agents/**"],
   },
 }));

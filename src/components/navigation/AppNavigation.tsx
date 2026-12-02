@@ -1,5 +1,6 @@
-import type { ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
 import type { AppTab, Profile } from "../../types";
+import { Button } from "../ui/button";
 import { Icon, type IconName } from "../ui/Icon";
 
 export function ProfileTrigger({
@@ -17,14 +18,16 @@ export function ProfileTrigger({
     .join("")
     .toUpperCase();
   return (
-    <button
+    <Button
       type="button"
-      className="profile-trigger"
+      size="icon"
+      variant="outline"
+      className="h-9 w-9 rounded-xl font-bold"
       aria-label={`Open ${profile?.name ? `${profile.name}'s profile` : "profile"}`}
       onClick={onOpen}
     >
-      <span aria-hidden="true">{initials || <Icon name="user" size={20} />}</span>
-    </button>
+      <span aria-hidden="true">{initials || <Icon name="user" size={18} />}</span>
+    </Button>
   );
 }
 
@@ -70,15 +73,59 @@ export function Nav({
     ["progress", "trend", "Progress"],
   ];
 
+  const pillRef = useRef<HTMLSpanElement | null>(null);
+  const tabRefs = useRef<Record<AppTab, HTMLButtonElement | null>>({
+    today: null,
+    plan: null,
+    progress: null,
+  });
+  const hasMountedRef = useRef(false);
+
+  const moveTo = useCallback((targetTab: AppTab, animate: boolean) => {
+    const pill = pillRef.current;
+    const button = tabRefs.current[targetTab];
+    if (!pill || !button) return;
+
+    if (!animate) {
+      const prev = pill.style.transition;
+      pill.style.transition = "none";
+      pill.style.transform = `translateX(${button.offsetLeft}px)`;
+      pill.style.width = `${button.offsetWidth}px`;
+      void pill.offsetWidth;
+      pill.style.transition = prev;
+    } else {
+      pill.style.transform = `translateX(${button.offsetLeft}px)`;
+      pill.style.width = `${button.offsetWidth}px`;
+    }
+  }, []);
+
+  useLayoutEffect(() => {
+    const animate = hasMountedRef.current;
+    hasMountedRef.current = true;
+    moveTo(tab, animate);
+  }, [tab, moveTo]);
+
+  useEffect(() => {
+    const handleResize = () => moveTo(tab, false);
+    window.addEventListener("resize", handleResize);
+    return () => window.removeEventListener("resize", handleResize);
+  }, [tab, moveTo]);
+
   return (
-    <nav className="bottom-nav" aria-label="Primary navigation">
+    <nav className="bottom-nav t-tabs" role="tablist" aria-label="Primary navigation">
+      <span ref={pillRef} className="t-tabs-pill" aria-hidden="true" />
       {items.map(([value, icon, label]) => {
         const active = tab === value;
         return (
           <button
             key={value}
+            ref={(el) => {
+              tabRefs.current[value] = el;
+            }}
             type="button"
-            className={active ? "on" : ""}
+            role="tab"
+            aria-selected={active}
+            className={`t-tab${active ? " on" : ""}`}
             aria-label={label}
             aria-current={active ? "page" : undefined}
             onClick={() => setTab(value)}

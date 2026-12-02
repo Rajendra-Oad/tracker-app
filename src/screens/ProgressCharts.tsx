@@ -1,9 +1,13 @@
 import { useEffect, useState } from "react";
 import { formatLogEntryTitle } from "../app/appState";
 import { TopBar } from "../components/navigation/AppNavigation";
+import { Button } from "../components/ui/button";
+import { Card } from "../components/ui/card";
 import { Icon } from "../components/ui/Icon";
+import { ToggleGroup, ToggleGroupItem } from "../components/ui/toggle-group";
 import { formatElapsedTime, startOfWeek } from "../features/dashboard/utils/dashboardUtils";
 import { BodyWeightSection } from "../features/progress/components/BodyWeightSection";
+import { useRubberBand } from "../hooks/useRubberBand";
 import { buildSmoothPath } from "../features/progress/utils/chartUtils";
 import type { BodyWeightEntry, LogEntry, Profile } from "../types";
 
@@ -82,7 +86,9 @@ export function ProgressCharts({
 
   return (
     <>
-      <section className={`progress-chart ${!hasHistory ? "progress-chart-empty" : ""}`}>
+      <Card
+        className={`progress-chart rounded-2xl border bg-card ${!hasHistory ? "progress-chart-empty" : ""}`}
+      >
         <div className="progress-chart-head">
           <div>
             <h2>
@@ -93,22 +99,21 @@ export function ProgressCharts({
             </span>
           </div>
           {hasHistory && (
-            <div className="chart-metric-toggle" role="group" aria-label="Chart metric">
-              <button
-                type="button"
-                className={chartMetric === "sessions" ? "on" : ""}
-                onClick={() => setChartMetric("sessions")}
-              >
+            <ToggleGroup
+              type="single"
+              value={chartMetric}
+              onValueChange={(value) => {
+                if (value) setChartMetric(value as "sessions" | "reps");
+              }}
+              aria-label="Chart metric"
+            >
+              <ToggleGroupItem value="sessions" className="h-8 rounded-lg px-3 text-xs font-medium">
                 Sessions
-              </button>
-              <button
-                type="button"
-                className={chartMetric === "reps" ? "on" : ""}
-                onClick={() => setChartMetric("reps")}
-              >
+              </ToggleGroupItem>
+              <ToggleGroupItem value="reps" className="h-8 rounded-lg px-3 text-xs font-medium">
                 Reps
-              </button>
-            </div>
+              </ToggleGroupItem>
+            </ToggleGroup>
           )}
         </div>
         {!hasHistory ? (
@@ -120,9 +125,13 @@ export function ProgressCharts({
             </div>
             <strong>Your fitness journey starts here</strong>
             <p>Complete your first workout to see your progress.</p>
-            <button type="button" className="chart-start-button" onClick={onStartWorkout}>
-              Start workout
-            </button>
+            <Button
+              type="button"
+              className="h-10 px-5 rounded-xl font-medium"
+              onClick={onStartWorkout}
+            >
+              Start workout →
+            </Button>
           </div>
         ) : (
           <svg
@@ -196,21 +205,23 @@ export function ProgressCharts({
             </div>
           </>
         )}
-      </section>
-      <section className="muscle-progress">
+      </Card>
+      <Card className="muscle-progress rounded-2xl border bg-card">
         <div className="progress-chart-head">
           <div className="progress-chart-title">
             <h2>Training focus</h2>
-            <button
+            <Button
               type="button"
-              className="chart-info-button"
+              size="icon"
+              variant="ghost"
+              className="h-7 w-7 rounded-lg"
               aria-label="About training focus"
               aria-expanded={showFocusInfo}
               aria-controls="training-focus-tooltip"
               onClick={() => setShowFocusInfo((value) => !value)}
             >
               <Icon name="info" size={14} />
-            </button>
+            </Button>
           </div>
           <span>By completed exercises</span>
         </div>
@@ -255,7 +266,7 @@ export function ProgressCharts({
             ))}
           </div>
         )}
-      </section>
+      </Card>
     </>
   );
 }
@@ -288,11 +299,13 @@ export function ProgressView({
   const [showAllHistory, setShowAllHistory] = useState(false);
   const visibleHistory = showAllHistory ? historyEntries : historyEntries.slice(0, 8);
 
+  const rubberRef = useRubberBand<HTMLElement>();
+
   return (
-    <main className="app-shell ios-tab-enter">
+    <main ref={rubberRef} className="app-shell ios-tab-enter rubber-section">
       <TopBar profile={profile} onOpenProfile={onOpenProfile} subtitle="Training overview" />
       <section className="progress-stats" aria-label="Progress summary">
-        <article className="progress-stat-card">
+        <Card className="progress-stat-card rounded-2xl border bg-card">
           <span>This week</span>
           <b>
             {plannedWeekLogs.length}/{sessionTarget}
@@ -309,15 +322,15 @@ export function ProgressView({
               <span key={index} className={index < plannedWeekLogs.length ? "done" : undefined} />
             ))}
           </div>
-        </article>
-        <article className="progress-stat-card">
+        </Card>
+        <Card className="progress-stat-card rounded-2xl border bg-card">
           <span>Workouts</span>
           <b>{log.length}</b>
-        </article>
-        <article className="progress-stat-card">
+        </Card>
+        <Card className="progress-stat-card rounded-2xl border bg-card">
           <span>Sets logged</span>
           <b>{log.reduce((total, entry) => total + (entry.sets || 0), 0)}</b>
-        </article>
+        </Card>
       </section>
       <ProgressCharts
         log={log}
@@ -331,7 +344,7 @@ export function ProgressView({
         onDeleteEntry={onDeleteBodyWeight}
       />
       {historyEntries.length > 0 && (
-        <section className="card">
+        <Card className="rounded-2xl border bg-card p-4 gap-3">
           <h2>Training history</h2>
           {visibleHistory.map((entry, index) => (
             <button
@@ -360,15 +373,16 @@ export function ProgressView({
             </button>
           ))}
           {historyEntries.length > 8 && (
-            <button
+            <Button
               type="button"
-              className="secondary full mobile-history-more"
+              variant="secondary"
+              className="h-10 px-5 rounded-xl font-medium w-full"
               onClick={() => setShowAllHistory((value) => !value)}
             >
               {showAllHistory ? "Show recent" : `Show all (${historyEntries.length})`}
-            </button>
+            </Button>
           )}
-        </section>
+        </Card>
       )}
     </main>
   );

@@ -1,12 +1,16 @@
 import { useEffect, useRef, useState } from "react";
+import { Button } from "../components/ui/button";
+import { Drawer, DrawerContent, DrawerHeader, DrawerTitle } from "../components/ui/drawer";
 import { Icon } from "../components/ui/Icon";
+import { Input } from "../components/ui/input";
+import { ToggleGroup, ToggleGroupItem } from "../components/ui/toggle-group";
 import { EXERCISES } from "../data/training";
 import {
   BODY_PARTS,
   isTimedExercise,
   matchesBodyPart,
 } from "../features/dashboard/utils/dashboardUtils";
-import { useBottomSheetDrag } from "../hooks/useBottomSheetDrag";
+import { useDialogBackHistory } from "../hooks/useAppHistory";
 import type { Exercise } from "../types";
 
 const PICKER_FILTERS = ["All", ...BODY_PARTS.map((part) => part.name)];
@@ -24,40 +28,20 @@ export function ExercisePickerDialog({
   onClose: () => void;
   onAddExercise: (exercise: Exercise) => void;
 }) {
-  const dialogRef = useRef<HTMLDialogElement | null>(null);
   const [query, setQuery] = useState("");
   const [muscleFilter, setMuscleFilter] = useState("All");
   const handleCloseRef = useRef<(() => void) | null>(null);
-  const sheet = useBottomSheetDrag(dialogRef, () => handleCloseRef.current?.());
 
   const handleClose = () => {
     setQuery("");
     setMuscleFilter("All");
-    sheet.resetSheet();
     onClose();
   };
   useEffect(() => {
     handleCloseRef.current = handleClose;
   });
 
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    if (open && dialog && !dialog.open) dialog.showModal();
-    return () => {
-      if (dialog?.open) dialog.close();
-    };
-  }, [open]);
-
-  useEffect(() => {
-    if (!open) return undefined;
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => {
-      document.body.style.overflow = previousOverflow;
-    };
-  }, [open]);
-
-  if (!open) return null;
+  useDialogBackHistory(open, () => handleCloseRef.current?.());
 
   const selectedSet = new Set(planIds);
   const activePart =
@@ -76,126 +60,128 @@ export function ExercisePickerDialog({
   });
 
   return (
-    <dialog
-      className={`mobile-profile-dialog mobile-picker-dialog ${sheet.expanded ? "expanded" : ""}`}
-      ref={dialogRef}
-      style={sheet.dragStyle || undefined}
-      aria-labelledby="exercise-picker-title"
-      onCancel={(event) => {
-        event.preventDefault();
-        handleClose();
+    <Drawer
+      open={open}
+      onOpenChange={(nextOpen) => {
+        if (!nextOpen) handleClose();
       }}
-      onClick={(event) => {
-        if (event.target === event.currentTarget) handleClose();
-      }}
+      showSwipeHandle
     >
-      <div
-        className="mobile-profile-sheet-top mobile-picker-top"
-        onPointerDown={sheet.handleDragStart}
-        onPointerMove={sheet.handleDragMove}
-        onPointerUp={sheet.handleDragEnd}
-        onPointerCancel={sheet.handleDragCancel}
-      >
-        <button
-          type="button"
-          className="mobile-sheet-handle-button"
-          aria-label={
-            sheet.expanded ? "Collapse exercise picker" : "Expand exercise picker to full screen"
-          }
-          onClick={sheet.toggleExpand}
-        >
-          <span className="mobile-sheet-handle" aria-hidden="true" />
-        </button>
-        <div className="mobile-picker-heading">
-          <div>
-            <h2 id="exercise-picker-title">Add exercise</h2>
-            <span>
+      <DrawerContent className="max-h-[88dvh] rounded-t-3xl">
+        <DrawerHeader className="flex-row items-center justify-between gap-3 px-5 pt-2 pb-2 text-left">
+          <div className="min-w-0 flex-1">
+            <DrawerTitle className="text-base font-semibold text-foreground">
+              Add exercise
+            </DrawerTitle>
+            <p className="text-xs text-muted-foreground">
               Session {sessionNumber} · {planIds.length} in plan
-            </span>
+            </p>
           </div>
-          <button
+          <Button
             type="button"
-            className="mobile-dialog-close"
+            size="icon"
+            variant="outline"
+            className="h-9 w-9 rounded-xl"
             aria-label="Close exercise picker"
             onClick={handleClose}
           >
-            <Icon name="close" size={20} />
-          </button>
+            <Icon name="close" size={16} />
+          </Button>
+        </DrawerHeader>
+
+        <div className="flex flex-col gap-3 px-5 pb-3">
+          <div className="relative flex items-center" aria-label="Search exercises">
+            <span className="pointer-events-none absolute left-3.5 flex items-center text-muted-foreground">
+              <Icon name="search" size={16} />
+            </span>
+            <Input
+              type="search"
+              className="h-11 rounded-xl pl-10 pr-9"
+              value={query}
+              placeholder="Search exercises or muscles..."
+              onChange={(event) => setQuery(event.target.value)}
+            />
+            {query && (
+              <Button
+                type="button"
+                size="icon"
+                variant="ghost"
+                className="absolute right-1.5 h-8 w-8 rounded-lg"
+                aria-label="Clear search"
+                onClick={() => setQuery("")}
+              >
+                <Icon name="close" size={14} />
+              </Button>
+            )}
+          </div>
+
+          <ToggleGroup
+            type="single"
+            variant="outline"
+            value={muscleFilter}
+            onValueChange={(value) => {
+              if (value) setMuscleFilter(value);
+            }}
+            aria-label="Filter by muscle group"
+            className="flex flex-wrap gap-1.5 bg-transparent p-0"
+          >
+            {PICKER_FILTERS.map((filter) => (
+              <ToggleGroupItem
+                key={filter}
+                value={filter}
+                variant="outline"
+                className="h-8 rounded-xl px-3 text-xs font-medium"
+              >
+                {filter}
+              </ToggleGroupItem>
+            ))}
+          </ToggleGroup>
         </div>
-        <label className="mobile-picker-search" aria-label="Search exercises">
-          <Icon name="search" size={16} />
-          <input
-            type="search"
-            value={query}
-            placeholder="Search exercises or muscles..."
-            onChange={(event) => setQuery(event.target.value)}
-          />
-          {query && (
-            <button
-              type="button"
-              className="mobile-picker-clear"
-              aria-label="Clear search"
-              onClick={() => setQuery("")}
-            >
-              <Icon name="close" size={14} />
-            </button>
-          )}
-        </label>
-        <div className="mobile-picker-filters" role="group" aria-label="Filter by muscle group">
-          {PICKER_FILTERS.map((filter) => (
-            <button
-              type="button"
-              key={filter}
-              aria-pressed={muscleFilter === filter}
-              className={`mobile-picker-filter-pill ${muscleFilter === filter ? "on" : ""}`}
-              onClick={() => setMuscleFilter(filter)}
-            >
-              {filter}
-            </button>
-          ))}
-        </div>
-      </div>
-      <div className="mobile-profile-sheet-body mobile-picker-list">
-        {filteredExercises.length ? (
-          filteredExercises.map((exercise) => {
-            const added = selectedSet.has(exercise.id);
-            return (
-              <div className={`mobile-picker-row ${added ? "added" : ""}`} key={exercise.id}>
-                <div>
-                  <strong>{exercise.name}</strong>
-                  <small>
-                    {exercise.variation} ·{" "}
-                    {isTimedExercise(exercise) ? exercise.target : `${exercise.target} reps`}
-                  </small>
-                  <span>{exercise.muscles.slice(0, 3).join(" · ")}</span>
+
+        <div className="flex flex-col gap-2 overflow-y-auto px-5 pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))]">
+          {filteredExercises.length ? (
+            filteredExercises.map((exercise) => {
+              const added = selectedSet.has(exercise.id);
+              return (
+                <div className={`mobile-picker-row ${added ? "added" : ""}`} key={exercise.id}>
+                  <div>
+                    <strong>{exercise.name}</strong>
+                    <small>
+                      {exercise.variation} ·{" "}
+                      {isTimedExercise(exercise) ? exercise.target : `${exercise.target} reps`}
+                    </small>
+                    <span>{exercise.muscles.slice(0, 3).join(" · ")}</span>
+                  </div>
+                  <Button
+                    type="button"
+                    size="icon"
+                    variant={added ? "secondary" : "outline"}
+                    className="h-9 w-9 shrink-0 rounded-xl"
+                    aria-label={
+                      added
+                        ? `${exercise.name} already in Session ${sessionNumber}`
+                        : `Add ${exercise.name} to Session ${sessionNumber}`
+                    }
+                    disabled={added}
+                    onClick={() => {
+                      onAddExercise(exercise);
+                      handleClose();
+                    }}
+                  >
+                    <Icon
+                      name={added ? "check" : "plus"}
+                      size={16}
+                      weight={added ? "Bold" : "Linear"}
+                    />
+                  </Button>
                 </div>
-                <button
-                  type="button"
-                  className={`mobile-picker-add-btn ${added ? "added" : ""}`}
-                  aria-label={
-                    added
-                      ? `${exercise.name} already in Session ${sessionNumber}`
-                      : `Add ${exercise.name} to Session ${sessionNumber}`
-                  }
-                  disabled={added}
-                  onClick={() => {
-                    onAddExercise(exercise);
-                    handleClose();
-                  }}
-                >
-                  <Icon
-                    name={added ? "check" : "plus"}
-                    size={16}
-                    weight={added ? "Bold" : "Linear"}
-                  />
-                </button>
-              </div>
-            );
-          })
-        ) : (
-          <p className="mobile-picker-empty">No exercises match &ldquo;{query.trim()}&rdquo;.</p>
-        )}
-      </div>
-    </dialog>
+              );
+            })
+          ) : (
+            <p className="mobile-picker-empty">No exercises match &ldquo;{query.trim()}&rdquo;.</p>
+          )}
+        </div>
+      </DrawerContent>
+    </Drawer>
   );
 }

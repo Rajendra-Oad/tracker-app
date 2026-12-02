@@ -84,9 +84,9 @@ export const EXERCISE_MEDIA: Record<string, ExerciseMediaEntry> = {
     cueSummary: "Keep a soft elbow bend, lead with the elbows, and pause at shoulder height.",
   },
   squats: {
-    modelUrl: null,
+    modelUrl: "/models/squats.glb?v=2",
     imageUrl: null,
-    groundContact: false,
+    groundContact: true,
     cueSummary: "Sit between your hips with whole feet planted and knees tracking over toes.",
   },
   lunges: {
@@ -134,10 +134,12 @@ export const EXERCISE_MEDIA: Record<string, ExerciseMediaEntry> = {
 };
 
 export function getExerciseMedia(exerciseId: string): ExerciseMediaEntry {
-  return EXERCISE_MEDIA[exerciseId] || {
-    modelUrl: null,
-    imageUrl: null,
-    groundContact: false,
-    cueSummary: "",
-  };
+  return (
+    EXERCISE_MEDIA[exerciseId] || {
+      modelUrl: null,
+      imageUrl: null,
+      groundContact: false,
+      cueSummary: "",
+    }
+  );
 }

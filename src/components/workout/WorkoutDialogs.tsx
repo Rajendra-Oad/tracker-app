@@ -1,9 +1,23 @@
-import { useEffect, useRef, useState } from "react";
-import { Icon } from "../ui/Icon";
-import { EXERCISES } from "../../data/training";
+import { Fragment, useEffect, useState } from "react";
 import { formatLogEntryTitle } from "../../app/appState";
+import { EXERCISES } from "../../data/training";
 import { formatElapsedTime, isTimedExercise } from "../../features/dashboard/utils/dashboardUtils";
 import type { ExerciseVariantInfo, LogEntry, ResolvedExercise } from "../../types";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "../ui/alert-dialog";
+import { Button } from "../ui/button";
+import { Card } from "../ui/card";
+import { Drawer, DrawerContent, DrawerHeader, DrawerTitle } from "../ui/drawer";
+import { Icon } from "../ui/Icon";
+import { Separator } from "../ui/separator";
 
 export function FullCueDialog({
   open,
@@ -18,107 +32,98 @@ export function FullCueDialog({
   onClose: () => void;
   onChangeLevel?: (nextLevel: number) => void;
 }) {
-  const dialogRef = useRef<HTMLDialogElement | null>(null);
-
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    if (open && dialog && !dialog.open) dialog.showModal();
-    return () => {
-      if (dialog?.open) dialog.close();
-    };
-  }, [open]);
-
-  useEffect(() => {
-    if (!open) return undefined;
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => {
-      document.body.style.overflow = prevOverflow;
-    };
-  }, [open]);
-
-  if (!open || !exercise) return null;
+  if (!exercise) return null;
 
   return (
-    <dialog
-      className="mobile-profile-dialog mobile-cue-dialog"
-      ref={dialogRef}
-      aria-labelledby="full-cue-title"
-      onCancel={(event) => {
-        event.preventDefault();
-        onClose();
+    <Drawer
+      open={open}
+      onOpenChange={(nextOpen) => {
+        if (!nextOpen) onClose();
       }}
-      onClick={(event) => {
-        if (event.target === event.currentTarget) onClose();
-      }}
+      showSwipeHandle
     >
-      <div className="mobile-profile-sheet-top">
-        <div className="mobile-profile-heading">
-          <span className="mobile-dialog-mark" aria-hidden="true">
+      <DrawerContent className="max-h-[88dvh] rounded-t-3xl">
+        <DrawerHeader className="flex-row items-center gap-3 px-5 pt-2 pb-3 text-left">
+          <span
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-border bg-secondary text-foreground"
+            aria-hidden="true"
+          >
             <Icon name="info" size={18} />
           </span>
-          <div className="mobile-profile-title-group">
-            <h2 id="full-cue-title">{exercise.name}</h2>
-            <span>
+          <div className="min-w-0 flex-1">
+            <DrawerTitle className="truncate text-base font-semibold text-foreground">
+              {exercise.name}
+            </DrawerTitle>
+            <p className="truncate text-xs text-muted-foreground">
               {exercise.variation} · Target {exercise.target}
-            </span>
+            </p>
           </div>
-          <button
+          <Button
             type="button"
-            className="mobile-dialog-close"
+            size="icon"
+            variant="outline"
+            className="h-9 w-9 rounded-xl"
             aria-label="Close form guide"
             onClick={onClose}
           >
-            <Icon name="close" size={20} />
-          </button>
-        </div>
-      </div>
-      <div className="mobile-profile-sheet-body">
-        <p className="mobile-cue-description">{exercise.description}</p>
-        {Array.isArray(exercise.technique) && exercise.technique.length > 0 && (
-          <div className="mobile-cue-section">
-            <h3>How to do it</h3>
-            <ol className="mobile-cue-steps">
-              {exercise.technique.map((step, index) => (
-                <li key={step}>
-                  <span>{index + 1}</span>
-                  <p>{step}</p>
-                </li>
-              ))}
-            </ol>
-          </div>
-        )}
-        {Array.isArray(exercise.muscles) && exercise.muscles.length > 0 && (
-          <div className="mobile-cue-section">
-            <h3>Muscles worked</h3>
-            <p className="mobile-plan-muscles-line">{exercise.muscles.join(" · ")}</p>
-          </div>
-        )}
-        {variant && (variant.hasEasier || variant.hasHarder) && (
-          <div className="mobile-cue-section">
-            <h3>Change difficulty</h3>
-            <div className="mobile-level-swap">
-              <button
-                type="button"
-                className="secondary"
-                disabled={!variant.hasEasier}
-                onClick={() => onChangeLevel?.(variant.level - 1)}
-              >
-                Easier{variant.nextEasier ? ` (${variant.nextEasier.variation})` : ""}
-              </button>
-              <button
-                type="button"
-                className="secondary"
-                disabled={!variant.hasHarder}
-                onClick={() => onChangeLevel?.(variant.level + 1)}
-              >
-                Harder{variant.nextHarder ? ` (${variant.nextHarder.variation})` : ""}
-              </button>
+            <Icon name="close" size={16} />
+          </Button>
+        </DrawerHeader>
+        <div className="flex flex-col gap-4 overflow-y-auto px-5 pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))]">
+          <p className="text-sm leading-relaxed text-muted-foreground">{exercise.description}</p>
+          {Array.isArray(exercise.technique) && exercise.technique.length > 0 && (
+            <div className="flex flex-col gap-2">
+              <h3 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+                How to do it
+              </h3>
+              <ol className="mobile-cue-steps">
+                {exercise.technique.map((step, index) => (
+                  <li key={step}>
+                    <span>{index + 1}</span>
+                    <p>{step}</p>
+                  </li>
+                ))}
+              </ol>
             </div>
-          </div>
-        )}
-      </div>
-    </dialog>
+          )}
+          {Array.isArray(exercise.muscles) && exercise.muscles.length > 0 && (
+            <div className="flex flex-col gap-1.5">
+              <h3 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+                Muscles worked
+              </h3>
+              <p className="text-sm text-foreground">{exercise.muscles.join(" · ")}</p>
+            </div>
+          )}
+          {variant && (variant.hasEasier || variant.hasHarder) && (
+            <div className="flex flex-col gap-2">
+              <h3 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+                Change difficulty
+              </h3>
+              <div className="grid grid-cols-2 gap-2">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  className="h-10 rounded-xl font-medium"
+                  disabled={!variant.hasEasier}
+                  onClick={() => onChangeLevel?.(variant.level - 1)}
+                >
+                  Easier{variant.nextEasier ? ` (${variant.nextEasier.variation})` : ""}
+                </Button>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  className="h-10 rounded-xl font-medium"
+                  disabled={!variant.hasHarder}
+                  onClick={() => onChangeLevel?.(variant.level + 1)}
+                >
+                  Harder{variant.nextHarder ? ` (${variant.nextHarder.variation})` : ""}
+                </Button>
+              </div>
+            </div>
+          )}
+        </div>
+      </DrawerContent>
+    </Drawer>
   );
 }
 
@@ -135,60 +140,51 @@ export function LeaveSessionDialog({
   onSaveAndPause: () => void;
   onDiscard: () => void;
 }) {
-  const dialogRef = useRef<HTMLDialogElement | null>(null);
-
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    if (open && dialog && !dialog.open) dialog.showModal();
-    return () => {
-      if (dialog?.open) dialog.close();
-    };
-  }, [open]);
-
-  if (!open) return null;
-
   return (
-    <dialog
-      className="mobile-profile-dialog mobile-logout-dialog"
-      ref={dialogRef}
-      aria-labelledby="leave-session-title"
-      onCancel={(event) => {
-        event.preventDefault();
-        onKeepTraining();
-      }}
-      onClick={(event) => {
-        if (event.target === event.currentTarget) onKeepTraining();
+    <AlertDialog
+      open={open}
+      onOpenChange={(nextOpen) => {
+        if (!nextOpen) onKeepTraining();
       }}
     >
-      <div className="mobile-profile-card mobile-logout-confirm">
-        <span className="mobile-dialog-mark mobile-dialog-mark-danger" aria-hidden="true">
-          !
-        </span>
-        <h2 id="leave-session-title">
-          {loggedSetsCount > 0 ? "Leave session in progress?" : "Workout options"}
-        </h2>
-        <p>
-          {loggedSetsCount > 0
-            ? `You have ${loggedSetsCount} logged set${loggedSetsCount === 1 ? "" : "s"}. Pause to resume later, or discard this session.`
-            : "No sets logged yet. Keep training or exit back to Train."}
-        </p>
-        <button type="button" className="primary full" onClick={onKeepTraining}>
-          Keep training
-        </button>
-        {loggedSetsCount > 0 && (
-          <button type="button" className="secondary full" onClick={onSaveAndPause}>
-            Save &amp; pause
-          </button>
-        )}
-        <button
-          type="button"
-          className={loggedSetsCount > 0 ? "mobile-logout-text" : "secondary full"}
-          onClick={onDiscard}
-        >
-          {loggedSetsCount > 0 ? "Discard session" : "Exit to Train"}
-        </button>
-      </div>
-    </dialog>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>
+            {loggedSetsCount > 0 ? "Cancel workout?" : "Exit workout?"}
+          </AlertDialogTitle>
+          <AlertDialogDescription>
+            {loggedSetsCount > 0
+              ? `You have ${loggedSetsCount} logged set${loggedSetsCount === 1 ? "" : "s"}. Save & pause to resume later, or discard this session.`
+              : "No sets logged yet. Keep training or exit back to Train."}
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter className="flex-col gap-2 sm:flex-col">
+          <AlertDialogAction
+            className="h-11 w-full rounded-xl font-semibold"
+            onClick={onKeepTraining}
+          >
+            Keep training
+          </AlertDialogAction>
+          {loggedSetsCount > 0 && (
+            <Button
+              type="button"
+              variant="secondary"
+              className="h-10 w-full rounded-xl font-medium"
+              onClick={onSaveAndPause}
+            >
+              Save &amp; pause
+            </Button>
+          )}
+          <AlertDialogCancel
+            variant={loggedSetsCount > 0 ? "destructive" : "outline"}
+            className="h-10 w-full rounded-xl font-medium"
+            onClick={onDiscard}
+          >
+            {loggedSetsCount > 0 ? "Discard session" : "Exit to Train"}
+          </AlertDialogCancel>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   );
 }
 
@@ -207,49 +203,36 @@ export function SwitchSessionDialog({
   onKeepCurrent: () => void;
   onConfirmSwitch: () => void;
 }) {
-  const dialogRef = useRef<HTMLDialogElement | null>(null);
-
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    if (open && dialog && !dialog.open) dialog.showModal();
-    return () => {
-      if (dialog?.open) dialog.close();
-    };
-  }, [open]);
-
-  if (!open) return null;
-
   return (
-    <dialog
-      className="mobile-profile-dialog mobile-logout-dialog"
-      ref={dialogRef}
-      aria-labelledby="switch-session-title"
-      onCancel={(event) => {
-        event.preventDefault();
-        onKeepCurrent();
-      }}
-      onClick={(event) => {
-        if (event.target === event.currentTarget) onKeepCurrent();
+    <AlertDialog
+      open={open}
+      onOpenChange={(nextOpen) => {
+        if (!nextOpen) onKeepCurrent();
       }}
     >
-      <div className="mobile-profile-card mobile-logout-confirm">
-        <span className="mobile-dialog-mark mobile-dialog-mark-danger" aria-hidden="true">
-          !
-        </span>
-        <h2 id="switch-session-title">Switch to {nextLabel}?</h2>
-        <p>
-          {loggedSetsCount > 0
-            ? `${currentLabel} is active with ${loggedSetsCount} logged set${loggedSetsCount === 1 ? "" : "s"}. Starting ${nextLabel} will discard your unsaved sets.`
-            : `${currentLabel} is already in progress. Starting ${nextLabel} will reset the current workout timer.`}
-        </p>
-        <button type="button" className="primary full" onClick={onKeepCurrent}>
-          Resume {currentLabel}
-        </button>
-        <button type="button" className="mobile-danger-button full" onClick={onConfirmSwitch}>
-          Discard &amp; start {nextLabel}
-        </button>
-      </div>
-    </dialog>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>Switch to {nextLabel}?</AlertDialogTitle>
+          <AlertDialogDescription>
+            {loggedSetsCount > 0
+              ? `${currentLabel} is active with ${loggedSetsCount} logged set${loggedSetsCount === 1 ? "" : "s"}. Starting ${nextLabel} will discard your unsaved sets.`
+              : `${currentLabel} is already in progress. Starting ${nextLabel} will reset the current workout timer.`}
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel className="h-10 rounded-xl font-medium" onClick={onKeepCurrent}>
+            Resume {currentLabel}
+          </AlertDialogCancel>
+          <AlertDialogAction
+            variant="destructive"
+            className="h-10 rounded-xl font-medium"
+            onClick={onConfirmSwitch}
+          >
+            Discard &amp; start {nextLabel}
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   );
 }
 
@@ -268,43 +251,31 @@ export function StaleSessionDialog({
   onResume: () => void;
   onDiscard: () => void;
 }) {
-  const dialogRef = useRef<HTMLDialogElement | null>(null);
-
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    if (open && dialog && !dialog.open) dialog.showModal();
-    return () => {
-      if (dialog?.open) dialog.close();
-    };
-  }, [open]);
-
-  if (!open) return null;
-
   return (
-    <dialog
-      className="mobile-profile-dialog mobile-logout-dialog"
-      ref={dialogRef}
-      aria-labelledby="stale-session-title"
-      onCancel={(event) => event.preventDefault()}
-    >
-      <div className="mobile-profile-card mobile-logout-confirm">
-        <span className="mobile-dialog-mark mobile-dialog-mark-danger" aria-hidden="true">
-          !
-        </span>
-        <h2 id="stale-session-title">Resume unfinished workout?</h2>
-        <p>
-          Your last logged set in {workoutLabel} ({loggedSetsCount} set
-          {loggedSetsCount === 1 ? "" : "s"}) was about {hoursAgo} hour{hoursAgo === 1 ? "" : "s"}{" "}
-          ago. Resume where you left off or discard it.
-        </p>
-        <button type="button" className="primary full" onClick={onResume}>
-          Resume workout
-        </button>
-        <button type="button" className="mobile-danger-button full" onClick={onDiscard}>
-          Discard session
-        </button>
-      </div>
-    </dialog>
+    <AlertDialog open={open}>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>Resume unfinished workout?</AlertDialogTitle>
+          <AlertDialogDescription>
+            Your last logged set in {workoutLabel} ({loggedSetsCount} set
+            {loggedSetsCount === 1 ? "" : "s"}) was about {hoursAgo} hour{hoursAgo === 1 ? "" : "s"}{" "}
+            ago. Resume where you left off or discard it.
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel
+            variant="destructive"
+            className="h-10 rounded-xl font-medium"
+            onClick={onDiscard}
+          >
+            Discard session
+          </AlertDialogCancel>
+          <AlertDialogAction className="h-10 rounded-xl font-medium" onClick={onResume}>
+            Resume workout
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   );
 }
 
@@ -319,22 +290,13 @@ export function HistoryDetailDialog({
   onClose: () => void;
   onDelete?: (entry: LogEntry) => void;
 }) {
-  const dialogRef = useRef<HTMLDialogElement | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
   useEffect(() => {
     setConfirmDelete(false);
   }, [entry?.id, open]);
 
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    if (open && dialog && !dialog.open) dialog.showModal();
-    return () => {
-      if (dialog?.open) dialog.close();
-    };
-  }, [open]);
-
-  if (!open || !entry) return null;
+  if (!entry) return null;
 
   const dateLabel = new Date(entry.d).toLocaleDateString(undefined, {
     weekday: "short",
@@ -343,110 +305,138 @@ export function HistoryDetailDialog({
     year: "numeric",
   });
 
+  const metrics = [
+    {
+      label: "Duration",
+      value: entry.dur ? formatElapsedTime(Math.round(entry.dur / 1000)) : "—",
+    },
+    { label: "Sets", value: String(entry.sets || 0) },
+    { label: "Reps / sec", value: String(entry.reps || 0) },
+  ];
+
   return (
-    <dialog
-      className="mobile-profile-dialog mobile-cue-dialog"
-      ref={dialogRef}
-      aria-labelledby="history-detail-title"
-      onCancel={(event) => {
-        event.preventDefault();
-        onClose();
+    <Drawer
+      open={open}
+      onOpenChange={(nextOpen) => {
+        if (!nextOpen) onClose();
       }}
-      onClick={(event) => {
-        if (event.target === event.currentTarget) onClose();
-      }}
+      showSwipeHandle
     >
-      <div className="mobile-profile-sheet-top">
-        <div className="mobile-picker-heading">
-          <div>
-            <h2 id="history-detail-title">{formatLogEntryTitle(entry)}</h2>
-            <span>{dateLabel}</span>
+      <DrawerContent className="max-h-[88dvh] rounded-t-3xl">
+        <DrawerHeader className="flex-row items-center justify-between gap-3 px-5 pt-2 pb-3 text-left">
+          <div className="min-w-0 flex-1">
+            <DrawerTitle className="truncate text-base font-semibold text-foreground">
+              {formatLogEntryTitle(entry)}
+            </DrawerTitle>
+            <p className="truncate text-xs text-muted-foreground">{dateLabel}</p>
           </div>
-          <button
+          <Button
             type="button"
-            className="mobile-dialog-close"
+            size="icon"
+            variant="outline"
+            className="h-9 w-9 rounded-xl"
             aria-label="Close workout details"
             onClick={onClose}
           >
-            <Icon name="close" size={20} />
-          </button>
-        </div>
-      </div>
-      <div className="mobile-profile-sheet-body">
-        <div className="mobile-profile-stats" aria-label="Workout metrics">
-          <article className="mobile-profile-stat">
-            <span>Duration</span>
-            <b>{entry.dur ? formatElapsedTime(Math.round(entry.dur / 1000)) : "—"}</b>
-          </article>
-          <article className="mobile-profile-stat">
-            <span>Sets</span>
-            <b>{entry.sets || 0}</b>
-          </article>
-          <article className="mobile-profile-stat">
-            <span>Reps / sec</span>
-            <b>{entry.reps || 0}</b>
-          </article>
-        </div>
-        <div className="mobile-cue-section">
-          <h3>Exercises performed</h3>
-          <div className="mobile-history-exercise-list">
-            {(entry.exercises || []).map((id) => {
-              const ex = EXERCISES.find((item) => item.id === id);
-              const logged = entry.exerciseSets?.[id] || [];
-              const timed = isTimedExercise(ex);
-              const effort = entry.effort?.[id];
-              return (
-                <div className="mobile-history-exercise-item" key={id}>
-                  <div>
-                    <strong>{ex?.name || id}</strong>
-                    <small>
-                      {logged.length
-                        ? logged.map((v) => `${v}${timed ? "s" : ""}`).join(" · ")
-                        : "Logged"}
-                    </small>
+            <Icon name="close" size={16} />
+          </Button>
+        </DrawerHeader>
+        <div className="flex flex-col gap-4 overflow-y-auto px-5 pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))]">
+          <Card className="rounded-2xl border bg-card py-0 gap-0">
+            <div
+              className="grid grid-cols-[1fr_auto_1fr_auto_1fr] items-stretch"
+              aria-label="Workout metrics"
+            >
+              {metrics.map((item, index) => (
+                <Fragment key={item.label}>
+                  {index > 0 && <Separator orientation="vertical" />}
+                  <div className="flex flex-col gap-0.5 px-3.5 py-3">
+                    <span className="text-[11px] font-medium text-muted-foreground">
+                      {item.label}
+                    </span>
+                    <strong className="text-sm font-semibold text-foreground tabular-nums">
+                      {item.value}
+                    </strong>
                   </div>
-                  {effort && <span className="chip">{effort}</span>}
+                </Fragment>
+              ))}
+            </div>
+          </Card>
+
+          <div className="flex flex-col gap-2">
+            <h3 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+              Exercises performed
+            </h3>
+            <div className="mobile-history-exercise-list">
+              {(entry.exercises || []).map((id) => {
+                const ex = EXERCISES.find((item) => item.id === id);
+                const logged = entry.exerciseSets?.[id] || [];
+                const timed = isTimedExercise(ex);
+                const effort = entry.effort?.[id];
+                return (
+                  <div className="mobile-history-exercise-item" key={id}>
+                    <div>
+                      <strong>{ex?.name || id}</strong>
+                      <small>
+                        {logged.length
+                          ? logged.map((v) => `${v}${timed ? "s" : ""}`).join(" · ")
+                          : "Logged"}
+                      </small>
+                    </div>
+                    {effort && <span className="chip">{effort}</span>}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {Array.isArray(entry.muscles) && entry.muscles.length > 0 && (
+            <div className="flex flex-col gap-1.5">
+              <h3 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+                Muscles trained
+              </h3>
+              <p className="text-sm text-foreground">{entry.muscles.join(" · ")}</p>
+            </div>
+          )}
+
+          {onDelete && (
+            <div className="pt-1">
+              {confirmDelete ? (
+                <div className="grid grid-cols-2 gap-2">
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    className="h-10 rounded-xl font-medium"
+                    onClick={() => setConfirmDelete(false)}
+                  >
+                    Cancel
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="destructive"
+                    className="h-10 rounded-xl font-medium"
+                    onClick={() => {
+                      onDelete(entry);
+                      onClose();
+                    }}
+                  >
+                    Delete entry
+                  </Button>
                 </div>
-              );
-            })}
-          </div>
-        </div>
-        {Array.isArray(entry.muscles) && entry.muscles.length > 0 && (
-          <div className="mobile-cue-section">
-            <h3>Muscles trained</h3>
-            <p className="mobile-plan-muscles-line">{entry.muscles.join(" · ")}</p>
-          </div>
-        )}
-        {onDelete && (
-          <div className="mobile-cue-section">
-            {confirmDelete ? (
-              <div className="mobile-level-swap">
-                <button type="button" className="secondary" onClick={() => setConfirmDelete(false)}>
-                  Cancel
-                </button>
-                <button
+              ) : (
+                <Button
                   type="button"
-                  className="mobile-danger-button"
-                  onClick={() => {
-                    onDelete(entry);
-                    onClose();
-                  }}
+                  variant="ghost"
+                  className="h-10 w-full rounded-xl font-medium text-destructive hover:text-destructive"
+                  onClick={() => setConfirmDelete(true)}
                 >
-                  Delete entry
-                </button>
-              </div>
-            ) : (
-              <button
-                type="button"
-                className="mobile-logout-text"
-                onClick={() => setConfirmDelete(true)}
-              >
-                Delete workout entry
-              </button>
-            )}
-          </div>
-        )}
-      </div>
-    </dialog>
+                  Delete workout entry
+                </Button>
+              )}
+            </div>
+          )}
+        </div>
+      </DrawerContent>
+    </Drawer>
   );
 }

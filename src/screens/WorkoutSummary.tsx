@@ -1,5 +1,9 @@
 import { useState } from "react";
+import NumberFlow from "@number-flow/react";
+import { Button } from "../components/ui/button";
+import { Card } from "../components/ui/card";
 import { Icon } from "../components/ui/Icon";
+import { Separator } from "../components/ui/separator";
 import {
   formatElapsedTime,
   LEVEL_NAMES,
@@ -51,26 +55,33 @@ export function WorkoutSummary({
           </span>
         </header>
 
-        <section className="mobile-summary-stats-strip" aria-label="Session summary">
-          <div>
-            <span>Sets</span>
-            <b>{summary.sets}</b>
+        <Card className="rounded-2xl border bg-card py-0 gap-0" aria-label="Session summary">
+          <div className="grid grid-cols-[1fr_auto_1fr_auto_1fr] items-stretch">
+            <div className="flex flex-col items-center gap-0.5 px-3 py-3.5 text-center">
+              <span className="text-xs text-muted-foreground">Sets</span>
+              <b className="text-lg font-bold tabular-nums text-foreground">
+                <NumberFlow value={summary.sets} />
+              </b>
+            </div>
+            <Separator orientation="vertical" />
+            <div className="flex flex-col items-center gap-0.5 px-3 py-3.5 text-center">
+              <span className="text-xs text-muted-foreground">Reps</span>
+              <b className="text-lg font-bold tabular-nums text-foreground">
+                <NumberFlow value={summary.reps} />
+              </b>
+            </div>
+            <Separator orientation="vertical" />
+            <div className="flex flex-col items-center gap-0.5 px-3 py-3.5 text-center">
+              <span className="text-xs text-muted-foreground">Time</span>
+              <b className="text-lg font-bold tabular-nums text-foreground">
+                {summary.durationSeconds ? formatElapsedTime(summary.durationSeconds) : "00:00"}
+              </b>
+            </div>
           </div>
-          <div>
-            <span>Reps</span>
-            <b>{summary.reps}</b>
-          </div>
-          <div>
-            <span>Time</span>
-            <b>{summary.durationSeconds ? formatElapsedTime(summary.durationSeconds) : "00:00"}</b>
-          </div>
-        </section>
+        </Card>
 
         {summary.progressionSuggestions?.length > 0 && (
-          <section
-            className="card mobile-summary-card mobile-summary-level-card"
-            aria-label="Ready to level up"
-          >
+          <Card className="rounded-2xl border bg-card p-4 gap-3" aria-label="Ready to level up">
             {summary.progressionSuggestions.map((item) => {
               const applied = acceptedSuggestions[item.exerciseId];
               return (
@@ -81,9 +92,10 @@ export function WorkoutSummary({
                       {item.name} · {item.nextVariation} ({item.nextTarget})
                     </strong>
                   </div>
-                  <button
+                  <Button
                     type="button"
-                    className={`mobile-summary-accept-pill ${applied ? "applied" : ""}`}
+                    variant={applied ? "secondary" : "default"}
+                    className="h-10 px-5 rounded-xl font-medium"
                     disabled={applied}
                     onClick={() => {
                       onApplyExerciseProgression(item.exerciseId, item.nextLevel);
@@ -91,18 +103,15 @@ export function WorkoutSummary({
                     }}
                   >
                     {applied ? "Updated" : "Accept"}
-                  </button>
+                  </Button>
                 </div>
               );
             })}
-          </section>
+          </Card>
         )}
 
         {(upgradedTrack || (summary.canAdvance && nextTrack)) && (
-          <section
-            className="card mobile-summary-card mobile-summary-level-card"
-            aria-label="Track upgrade"
-          >
+          <Card className="rounded-2xl border bg-card p-4 gap-3" aria-label="Track upgrade">
             <div className="mobile-summary-level-row">
               <div>
                 <span>Track upgrade ready</span>
@@ -113,27 +122,35 @@ export function WorkoutSummary({
                 </strong>
               </div>
               {upgradedTrack ? (
-                <span className="mobile-summary-accept-pill applied">Updated</span>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  className="h-10 px-5 rounded-xl font-medium"
+                  disabled
+                >
+                  Updated
+                </Button>
               ) : (
                 nextTrack && (
-                  <button
+                  <Button
                     type="button"
-                    className="mobile-summary-accept-pill"
+                    variant="default"
+                    className="h-10 px-5 rounded-xl font-medium"
                     onClick={() => {
                       onUpgradeTrack(nextTrack);
                       setUpgradedTrack(nextTrack);
                     }}
                   >
                     Accept
-                  </button>
+                  </Button>
                 )
               )}
             </div>
-          </section>
+          </Card>
         )}
 
         {summary.prs?.length > 0 && (
-          <section className="card mobile-summary-card">
+          <Card className="rounded-2xl border bg-card p-4 gap-3">
             <div className="mobile-section-heading">
               <h2>New PRs</h2>
             </div>
@@ -150,11 +167,11 @@ export function WorkoutSummary({
                 );
               })}
             </div>
-          </section>
+          </Card>
         )}
 
         {summary.muscles.length > 0 && (
-          <section className="card mobile-summary-card">
+          <Card className="rounded-2xl border bg-card p-4 gap-3">
             <div className="mobile-section-heading">
               <h2>Muscles trained</h2>
             </div>
@@ -163,17 +180,22 @@ export function WorkoutSummary({
                 <span key={muscle}>{muscle}</span>
               ))}
             </div>
-          </section>
+          </Card>
         )}
       </div>
 
-      <footer className="mobile-summary-dock">
-        <button type="button" className="primary full mobile-summary-done" onClick={onDone}>
+      <footer className="mobile-summary-dock flex flex-col gap-2">
+        <Button type="button" className="w-full h-12 rounded-xl font-semibold" onClick={onDone}>
           Done
-        </button>
-        <button type="button" className="mobile-summary-progress-link" onClick={onViewProgress}>
+        </Button>
+        <Button
+          type="button"
+          variant="secondary"
+          className="h-10 px-5 rounded-xl font-medium w-full"
+          onClick={onViewProgress}
+        >
           View progress
-        </button>
+        </Button>
       </footer>
     </main>
   );

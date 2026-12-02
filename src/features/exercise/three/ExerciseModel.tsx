@@ -24,6 +24,12 @@ export interface ScenePalette {
   gridSection: string;
 }
 
+export interface ModelBoundsInfo {
+  centerY: number;
+  height: number;
+  maxSpan: number;
+}
+
 type TaggedMaterial = THREE.MeshPhysicalMaterial & { _htfVertexMaterial?: boolean };
 
 const FLOOR_Y = -0.74;
@@ -67,7 +73,15 @@ function ensureGeometryRegionWeights(child: THREE.Mesh): Float32Array | null {
       boneIndices[lane] = skinIndex.getComponent(v, lane);
       boneWeights[lane] = skinWeight.getComponent(v, lane);
     }
-    computeVertexRegionWeights(boneNames, boneIndices, boneWeights, pos, normal, frame, scratchWeights);
+    computeVertexRegionWeights(
+      boneNames,
+      boneIndices,
+      boneWeights,
+      pos,
+      normal,
+      frame,
+      scratchWeights,
+    );
     const baseOffset = v * stride;
     for (let rIdx = 0; rIdx < stride; rIdx += 1) {
       packedWeights[baseOffset + rIdx] = scratchWeights[ALL_REGIONS[rIdx]] || 0;
@@ -95,6 +109,7 @@ export default function ExerciseModel({
   selectedMuscle,
   isolationMode,
   palette,
+  onBounds,
 }: {
   exercise: string;
   modelUrl?: string;
@@ -112,6 +127,7 @@ export default function ExerciseModel({
   selectedMuscle: string | null;
   isolationMode: boolean;
   palette: ScenePalette;
+  onBounds?: (bounds: ModelBoundsInfo) => void;
 }) {
   const group = useRef<THREE.Group | null>(null);
   const { scene, animations } = useGLTF(modelUrl);
@@ -214,7 +230,9 @@ export default function ExerciseModel({
       const rate = speed * (slow ? 0.45 : 1);
       if (playing) {
         const next = syntheticPhase.current + (delta * rate) / cycleDuration;
-        syntheticPhase.current = loop ? THREE.MathUtils.euclideanModulo(next, 1) : Math.min(1, next);
+        syntheticPhase.current = loop
+          ? THREE.MathUtils.euclideanModulo(next, 1)
+          : Math.min(1, next);
       }
       progress = syntheticPhase.current;
     }
@@ -267,6 +285,7 @@ export default function ExerciseModel({
     scene.updateMatrixWorld(true);
 
     let minY = Infinity;
+    let maxY = -Infinity;
     const sources = contactBones.length ? contactBones : allBones;
     for (const bone of sources) {
       bone.getWorldPosition(tempVec.current);
@@ -274,8 +293,22 @@ export default function ExerciseModel({
     }
     if (Number.isFinite(minY)) {
       scene.position.y = FLOOR_Y + PALM_SOLE_OFFSET - minY;
+      scene.updateMatrixWorld(true);
     }
-  }, [scene, mixer, animations, exercise, allBones, contactBones]);
+
+    minY = Infinity;
+    for (const bone of allBones) {
+      bone.getWorldPosition(tempVec.current);
+      if (tempVec.current.y < minY) minY = tempVec.current.y;
+      if (tempVec.current.y > maxY) maxY = tempVec.current.y;
+    }
+    if (onBounds && Number.isFinite(minY) && Number.isFinite(maxY)) {
+      const height = Math.max(0.4, maxY - minY + 0.16);
+      const centerY = (minY + maxY) * 0.5 + 0.04;
+      const maxSpan = Math.max(posedSize.x, posedSize.y, posedSize.z) * scaleFactor;
+      onBounds({ centerY, height, maxSpan });
+    }
+  }, [scene, mixer, animations, exercise, allBones, contactBones, onBounds]);
 
   // Vertex & named-mesh muscle highlighting (fast recolor before paint without resetting playback).
   useLayoutEffect(() => {
@@ -296,9 +329,7 @@ export default function ExerciseModel({
 
       // Support segmented `.glb` models with explicit muscle mesh or material names.
       const matName = !Array.isArray(child.material) ? child.material?.name : undefined;
-      const namedRegion =
-        resolveNamedMuscleRegion(child.name) ||
-        resolveNamedMuscleRegion(matName);
+      const namedRegion = resolveNamedMuscleRegion(child.name) || resolveNamedMuscleRegion(matName);
 
       if (namedRegion) {
         const { tone, dimmed } = resolveRegionDisplayTone({
@@ -317,7 +348,10 @@ export default function ExerciseModel({
           metalness: 0.04,
           clearcoat: 0.12,
           clearcoatRoughness: 0.6,
-          emissive: tone !== "neutral" && isolationMode ? color.clone().multiplyScalar(0.18) : new THREE.Color("#000000"),
+          emissive:
+            tone !== "neutral" && isolationMode
+              ? color.clone().multiplyScalar(0.18)
+              : new THREE.Color("#000000"),
           emissiveIntensity: tone !== "neutral" && isolationMode ? 0.35 : 0,
         });
         child.castShadow = true;
@@ -335,9 +369,10 @@ export default function ExerciseModel({
           child.geometry.setAttribute("color", colorAttr);
         }
         const vertexColors = colorAttr.array as Float32Array;
-        const baseNeutralColor = isolationMode && selectedRegions.size > 0
-          ? toneColors.neutral.clone().multiplyScalar(0.58)
-          : toneColors.neutral;
+        const baseNeutralColor =
+          isolationMode && selectedRegions.size > 0
+            ? toneColors.neutral.clone().multiplyScalar(0.58)
+            : toneColors.neutral;
         const scratchWeights: Partial<Record<MuscleRegion, number>> = {};
 
         for (let vertex = 0; vertex < vertexCount; vertex += 1) {
@@ -363,7 +398,9 @@ export default function ExerciseModel({
         colorAttr.needsUpdate = true;
       }
 
-      const existingMat = !Array.isArray(child.material) ? (child.material as TaggedMaterial | undefined) : undefined;
+      const existingMat = !Array.isArray(child.material)
+        ? (child.material as TaggedMaterial | undefined)
+        : undefined;
       if (!existingMat || !existingMat._htfVertexMaterial) {
         const nextMat: TaggedMaterial = new THREE.MeshPhysicalMaterial({
           map: null,
@@ -381,7 +418,15 @@ export default function ExerciseModel({
       child.castShadow = true;
       child.receiveShadow = true;
     });
-  }, [scene, musclesVisible, activeRegions, selectedRegions, isolationMode, fallbackActiveTones, palette]);
+  }, [
+    scene,
+    musclesVisible,
+    activeRegions,
+    selectedRegions,
+    isolationMode,
+    fallbackActiveTones,
+    palette,
+  ]);
 
   return <primitive ref={group} object={scene} position={[0, 0, 0]} />;
 }
