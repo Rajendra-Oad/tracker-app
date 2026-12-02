@@ -14,6 +14,7 @@ export const LogEntrySchema = z.object({
   reps: z.number().finite().catch(0),
   exercises: z.array(z.string()).catch([]),
   exerciseSets: z.record(z.string(), z.array(z.number())).optional(),
+  exerciseSetWeights: z.record(z.string(), z.array(z.number().min(0))).optional(),
   effort: z.record(z.string(), EffortRatingSchema).optional(),
   muscles: z.array(z.string()).catch([]),
 });

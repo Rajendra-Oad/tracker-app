@@ -6,7 +6,10 @@ test("completes 3 sets of Push-ups and finishes workout", async ({ page }) => {
   await page.goto("/");
 
   // Open Session 1 via Plan tab so it works on any day of the week
-  await page.getByRole("tab", { name: "Plan" }).click();
+  await page
+    .getByRole("navigation", { name: "Primary navigation" })
+    .getByRole("button", { name: "Plan" })
+    .click();
   await page.getByRole("button", { name: "Start workout" }).click();
 
   await page.getByRole("button", { name: /Push-ups/i }).click();
@@ -35,6 +38,9 @@ test("completes 3 sets of Push-ups and finishes workout", async ({ page }) => {
   await expect(page.getByText(/1\s*\/\s*3 sessions/i)).toBeVisible();
 
   // Progress tab shows 1 workout
-  await page.getByRole("tab", { name: "Progress" }).click();
+  await page
+    .getByRole("navigation", { name: "Primary navigation" })
+    .getByRole("button", { name: "Progress" })
+    .click();
   await expect(page.getByText("1 completed workout recorded")).toBeVisible();
 });

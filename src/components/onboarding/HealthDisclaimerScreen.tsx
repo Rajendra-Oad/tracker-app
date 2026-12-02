@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { Button } from "../ui/button";
+import { Checkbox } from "../ui/checkbox";
 
 export function HealthDisclaimerScreen({ onAccept }: { onAccept: () => void }) {
   const [checked, setChecked] = useState(false);
@@ -18,7 +19,7 @@ export function HealthDisclaimerScreen({ onAccept }: { onAccept: () => void }) {
   };
 
   return (
-    <main className="setup-shell">
+    <main className="setup-shell bg-background">
       <section className="setup-card setup-step-1" aria-labelledby="disclaimer-title">
         <div className="setup-topbar">
           <span aria-hidden="true" />
@@ -32,7 +33,7 @@ export function HealthDisclaimerScreen({ onAccept }: { onAccept: () => void }) {
             <h1 id="disclaimer-title">Health &amp; local data notice</h1>
           </div>
 
-          <div className="setup-disclaimer-list">
+          <div className="flex flex-col gap-4 text-[14.5px] leading-[1.65] text-foreground/85">
             <p>
               HTF offers general bodyweight workout guidance for users aged 13 and older. It is not
               medical advice.
@@ -45,35 +46,47 @@ export function HealthDisclaimerScreen({ onAccept }: { onAccept: () => void }) {
             <p>
               All profile details and workout logs stay on this device in your browser (with JSON
               export/import in Profile). Read{" "}
-              <a href="/legal.html" target="_blank" rel="noopener noreferrer">
+              <a
+                href="/legal.html"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-medium text-foreground underline underline-offset-4"
+              >
                 Privacy &amp; terms
               </a>
               .
             </p>
           </div>
 
-          <div className="setup-disclaimer-confirm">
-            <label
-              className="setup-checkbox-row"
-              htmlFor="disclaimer-accept-checkbox"
-              data-shake={errorTick % 2 === 0 ? "a" : "b"}
-            >
-              <input
-                id="disclaimer-accept-checkbox"
-                type="checkbox"
+          <div className="space-y-2 pt-2">
+            <div className="flex items-start gap-3">
+              <Checkbox
                 checked={checked}
+                className="mt-0.5"
+                aria-labelledby="accept-notice-label"
                 aria-invalid={Boolean(error) || undefined}
                 aria-describedby={error ? "disclaimer-accept-error" : undefined}
-                onChange={(event) => {
-                  setChecked(event.target.checked);
-                  if (event.target.checked && error) setError("");
+                onCheckedChange={(nextChecked) => {
+                  const isChecked = Boolean(nextChecked);
+                  setChecked(isChecked);
+                  if (isChecked && error) setError("");
                 }}
               />
-              <span>
+              <label
+                id="accept-notice-label"
+                onClick={() => {
+                  setChecked((prev) => {
+                    const next = !prev;
+                    if (next && error) setError("");
+                    return next;
+                  });
+                }}
+                className="cursor-pointer text-[13.5px] leading-snug text-foreground/90 select-none"
+              >
                 I understand that HTF is a fitness tracker, not medical advice, and that I train at
                 my own risk.
-              </span>
-            </label>
+              </label>
+            </div>
             {error && (
               <p
                 key={`disclaimer-error-${errorTick}`}
@@ -87,8 +100,8 @@ export function HealthDisclaimerScreen({ onAccept }: { onAccept: () => void }) {
           </div>
 
           <div className="row !flex-col !items-stretch !justify-end !gap-3 setup-actions">
-            <Button className="h-12 w-full rounded-xl font-semibold" type="submit">
-              Accept &amp; continue<span aria-hidden="true">→</span>
+            <Button className="w-full h-12 rounded-xl font-semibold" type="submit">
+              Accept &amp; continue
             </Button>
           </div>
         </form>

@@ -16,7 +16,7 @@ export default defineConfig(({ command, mode }) => ({
     command === "serve" && mode !== "test" ? mkcert() : null,
     mode !== "test"
       ? VitePWA({
-          registerType: "autoUpdate",
+          registerType: "prompt",
           injectRegister: "script-defer",
           manifest: false,
           includeAssets: [
@@ -46,7 +46,7 @@ export default defineConfig(({ command, mode }) => ({
             ],
             runtimeCaching: [
               {
-                urlPattern: /\/models\/.*\.glb$/i,
+                urlPattern: /\/models\/.*\.glb(\?.*)?$/i,
                 handler: "CacheFirst",
                 options: {
                   cacheName: "htf-3d-models",

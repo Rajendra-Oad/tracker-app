@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
-import { RotateCcw } from "lucide-react";
+import { RotateCcw, Volume2, VolumeX } from "lucide-react";
 import NumberFlow from "@number-flow/react";
 import { Button } from "../components/ui/button";
 import { Card } from "../components/ui/card";
@@ -22,11 +22,15 @@ import {
   parseTargetReps,
 } from "../features/dashboard/utils/dashboardUtils";
 import { ExerciseIllustration } from "../features/exercise/components/ExerciseIllustration";
-import { playTimerTone } from "../features/workout/utils/workoutSession";
+import {
+  computeMuscleShares,
+  playTimerTone,
+  unlockTimerAudio,
+} from "../features/workout/utils/workoutSession";
 import { useLiveNow } from "../hooks/useLiveNow";
 import { useRubberBand } from "../hooks/useRubberBand";
 import { useSwipeDismiss } from "../hooks/useSwipeDismiss";
-import type { EffortRating, ResolvedExercise, UndoSetSnapshot } from "../types";
+import type { EffortRating, ResolvedExercise, UndoSetSnapshot, WeightUnit } from "../types";
 
 const ExerciseScene = lazy(() => import("../features/exercise/three/ExerciseScene"));
 
@@ -118,7 +122,7 @@ function UndoThumbToast({
         type="button"
         size="sm"
         variant="secondary"
-        className="h-7 shrink-0 gap-1 rounded-lg px-2.5 text-xs font-medium"
+        className="h-11 shrink-0 gap-1 rounded-lg px-2.5 text-xs font-medium"
         onClick={onUndo}
       >
         <RotateCcw className="size-3" aria-hidden="true" />
@@ -135,6 +139,8 @@ export function ExercisePlayer({
   sessionLoggedSets,
   sessionTotalSets,
   lastTimeSets,
+  lastTimeSetWeights = [],
+  weightUnit = "kg",
   theme,
   timerBase,
   timerStartedAt,
@@ -143,6 +149,7 @@ export function ExercisePlayer({
   restActiveForThis,
   setIndex,
   sets,
+  setWeights = {},
   effortRating,
   nextExercise,
   backLabel,
@@ -168,6 +175,8 @@ export function ExercisePlayer({
   sessionLoggedSets: number;
   sessionTotalSets: number;
   lastTimeSets: number[];
+  lastTimeSetWeights?: number[];
+  weightUnit?: WeightUnit;
   theme: "light" | "dark";
   timerBase: number;
   timerStartedAt: number | null;
@@ -176,6 +185,7 @@ export function ExercisePlayer({
   restActiveForThis: boolean;
   setIndex: number;
   sets: Record<string, number>;
+  setWeights?: Record<string, number>;
   effortRating: EffortRating | null;
   nextExercise: ResolvedExercise | null;
   backLabel: string;
@@ -187,7 +197,7 @@ export function ExercisePlayer({
   onFinishWorkout: () => void;
   onToggleTimer: () => void;
   onResetTimer: () => void;
-  onCompleteSet: (repsValue: number) => void;
+  onCompleteSet: (repsValue: number, weightValue?: number) => void;
   onUndoLastSet: () => void;
   onDismissUndoToast: () => void;
   onRateEffort: (exerciseId: string, rating: EffortRating) => void;
@@ -209,8 +219,17 @@ export function ExercisePlayer({
   const completedSets = setSlots.map((index) => sets[`${exercise.id}-${index}`]).filter(Boolean);
   const isComplete = completedSets.length >= totalSets;
   const timed = isTimedExercise(exercise);
+  const supportsLoad = exercise.equipment === "weights" || exercise.equipment === "machine";
+  const weightStep = weightUnit === "lbs" ? 5 : 2.5;
   const defaultReps = parseTargetReps(exercise.target);
+  const getInitialWeight = () => {
+    const prevSetWeight = setIndex > 0 ? setWeights[`${exercise.id}-${setIndex - 1}`] : undefined;
+    if (prevSetWeight && prevSetWeight > 0) return prevSetWeight;
+    const lastSetWeight = lastTimeSetWeights[setIndex] ?? lastTimeSetWeights[0];
+    return lastSetWeight && lastSetWeight > 0 ? lastSetWeight : 0;
+  };
   const [setReps, setSetReps] = useState(defaultReps);
+  const [setWeight, setSetWeight] = useState<number>(getInitialWeight);
   const [demoPlaying, setDemoPlaying] = useState(true);
   const [prefer2D, setPrefer2D] = useState(false);
   const [selectedMuscleState, setSelectedMuscleState] = useState<{
@@ -223,6 +242,25 @@ export function ExercisePlayer({
   const [fullCueOpen, setFullCueOpen] = useState(false);
   useDialogBackHistory(fullCueOpen, () => setFullCueOpen(false));
   const [restAnnouncement, setRestAnnouncement] = useState("");
+  const [soundEnabled, setSoundEnabled] = useState(() => {
+    try {
+      return window.localStorage.getItem("htf-timer-sound") !== "0";
+    } catch {
+      return true;
+    }
+  });
+  const toggleSound = () => {
+    setSoundEnabled((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem("htf-timer-sound", next ? "1" : "0");
+      } catch {
+        // Ignore storage errors.
+      }
+      if (next) unlockTimerAudio();
+      return next;
+    });
+  };
   const toggleTimerRef = useRef(onToggleTimer);
   useEffect(() => {
     toggleTimerRef.current = onToggleTimer;
@@ -234,7 +272,13 @@ export function ExercisePlayer({
 
   useEffect(() => {
     setSetReps(defaultReps);
-  }, [exercise.id, setIndex, defaultReps]);
+    const prevSetWeight = setIndex > 0 ? setWeights[`${exercise.id}-${setIndex - 1}`] : undefined;
+    const fallbackWeight =
+      prevSetWeight && prevSetWeight > 0
+        ? prevSetWeight
+        : (lastTimeSetWeights[setIndex] ?? lastTimeSetWeights[0] ?? 0);
+    setSetWeight(fallbackWeight > 0 ? fallbackWeight : 0);
+  }, [exercise.id, setIndex, defaultReps, setWeights, lastTimeSetWeights]);
 
   useEffect(() => {
     setDemoPlaying(true);
@@ -292,13 +336,13 @@ export function ExercisePlayer({
     } else if (restSeconds === 3 || restSeconds === 2 || restSeconds === 1) {
       if (restSeconds === 3) setRestAnnouncement("3 seconds");
       navigator.vibrate?.(35);
-      playTimerTone(660, 0.08);
+      if (soundEnabled) playTimerTone(660, 0.08);
     } else if (restSeconds === 0) {
       setRestAnnouncement("Rest complete. Ready for next set.");
       navigator.vibrate?.([140, 60, 140]);
-      playTimerTone(880, 0.18);
+      if (soundEnabled) playTimerTone(880, 0.18);
     }
-  }, [mode, restSeconds, restDuration]);
+  }, [mode, restSeconds, restDuration, soundEnabled]);
 
   const isModelPlaying = mode === "active" && !timed && demoPlaying;
   const media = getExerciseMedia(exercise.id);
@@ -313,34 +357,7 @@ export function ExercisePlayer({
     }));
   };
   const lastLoggedSetReps = completedSets[completedSets.length - 1];
-  const muscleList = Array.isArray(exercise.muscles) ? exercise.muscles : [];
-  const allActivationStats = [
-    ...(Array.isArray(exercise.primary) ? exercise.primary : []),
-    ...(Array.isArray(exercise.secondary) ? exercise.secondary : []),
-    ...(Array.isArray(exercise.stabilizers) ? exercise.stabilizers : []),
-  ];
-  const fallbackWeights = [45, 28, 17, 10];
-  const rawShares = muscleList.map((muscle, index) => {
-    const stat = allActivationStats[index];
-    const raw = Number(stat?.activation) || fallbackWeights[index] || 10;
-    return { muscle, tone: getMuscleTone(muscle), raw };
-  });
-  const totalRaw = rawShares.reduce((sum, item) => sum + item.raw, 0) || 100;
-  const toneCounts: Record<string, number> = {};
-  const muscleShares = rawShares.map((item, index) => {
-    const seen = toneCounts[item.tone] || 0;
-    toneCounts[item.tone] = seen + 1;
-    return {
-      ...item,
-      toneVariant: seen % 4,
-      pct: Math.max(4, Math.round((item.raw / totalRaw) * 100)),
-      index,
-    };
-  });
-  if (muscleShares.length > 0) {
-    const sumPct = muscleShares.reduce((sum, item) => sum + item.pct, 0);
-    muscleShares[0].pct = Math.max(4, muscleShares[0].pct + (100 - sumPct));
-  }
+  const muscleShares = computeMuscleShares(exercise);
   const selectedMuscleShare = selectedMuscle
     ? muscleShares.find((item) => item.muscle === selectedMuscle) || null
     : null;
@@ -356,7 +373,7 @@ export function ExercisePlayer({
           type="button"
           size="sm"
           variant="outline"
-          className="h-9 px-3 rounded-xl text-xs font-medium"
+          className="h-11 px-3 rounded-xl text-xs font-medium"
           aria-label={`Open form guide for ${exercise.name}`}
           onClick={() => setFullCueOpen(true)}
         >
@@ -432,7 +449,7 @@ export function ExercisePlayer({
           type="button"
           size="icon"
           variant="outline"
-          className="h-9 w-9 rounded-xl"
+          className="h-11 w-11 rounded-xl"
           aria-label={backLabel || "Back"}
           onClick={onBack}
         >
@@ -449,7 +466,7 @@ export function ExercisePlayer({
                 type="button"
                 size="icon"
                 variant="outline"
-                className="h-9 w-9 rounded-xl"
+                className="h-11 w-11 rounded-xl"
                 aria-label="Workout options"
               />
             }
@@ -493,15 +510,18 @@ export function ExercisePlayer({
       >
         {setSlots.map((index) => {
           const logged = sets[`${exercise.id}-${index}`];
+          const loggedWeight = setWeights[`${exercise.id}-${index}`];
           return (
             <ToggleGroupItem
               key={index}
               value={String(index)}
-              className="pointer-events-none h-9 flex-1 gap-1.5 rounded-lg text-xs font-medium"
+              className="pointer-events-none h-11 flex-1 gap-1.5 rounded-lg text-xs font-medium"
             >
               {logged ? (
                 <span className="tabular-nums font-semibold">
-                  {logged} {timed ? "sec" : "reps"}
+                  {loggedWeight && loggedWeight > 0
+                    ? `${logged} × ${loggedWeight}${weightUnit}`
+                    : `${logged} ${timed ? "sec" : "reps"}`}
                 </span>
               ) : (
                 `Set ${index + 1}`
@@ -517,7 +537,10 @@ export function ExercisePlayer({
       >
         <div ref={stageSlotRef} className="mobile-player-stage-slot rubber-section">
           {mode === "rest" ? (
-            <section className="mobile-rest-open" aria-label="Rest timer">
+            <section
+              className={`mobile-rest-open ${restFinished ? "is-rest-done" : restSeconds <= 3 && restSeconds > 0 ? "is-rest-countdown" : ""}`}
+              aria-label="Rest timer"
+            >
               <span className="sr-only" aria-live="polite">
                 {restAnnouncement}
               </span>
@@ -533,7 +556,7 @@ export function ExercisePlayer({
                       type="button"
                       size="sm"
                       variant="outline"
-                      className="h-9 px-3 rounded-xl text-xs font-medium"
+                      className="h-11 px-3 rounded-xl text-xs font-medium"
                       onClick={() => onAdjustRest(-15)}
                     >
                       −15s
@@ -542,14 +565,32 @@ export function ExercisePlayer({
                       type="button"
                       size="sm"
                       variant="outline"
-                      className="h-9 px-3 rounded-xl text-xs font-medium"
+                      className="h-11 px-3 rounded-xl text-xs font-medium"
                       onClick={() => onAdjustRest(15)}
                     >
                       +15s
                     </Button>
+                    <Button
+                      type="button"
+                      size="icon"
+                      variant="outline"
+                      className="h-11 w-11 rounded-xl"
+                      aria-label={
+                        soundEnabled ? "Mute rest timer sound" : "Enable rest timer sound"
+                      }
+                      aria-pressed={soundEnabled}
+                      onClick={toggleSound}
+                    >
+                      {soundEnabled ? <Volume2 size={15} /> : <VolumeX size={15} />}
+                    </Button>
                   </div>
                 }
               />
+              {restFinished && (
+                <p className="mobile-rest-ready-cue" role="status">
+                  Rest complete — ready for next set
+                </p>
+              )}
               <div className="mobile-rest-next-meta">
                 <strong>
                   {isComplete && nextExercise
@@ -592,7 +633,7 @@ export function ExercisePlayer({
                     <ToggleGroupItem
                       key={rating}
                       value={rating}
-                      className="h-9 flex-1 rounded-lg text-xs font-medium"
+                      className="h-11 flex-1 rounded-lg text-xs font-medium"
                     >
                       {rating}
                     </ToggleGroupItem>
@@ -629,7 +670,7 @@ export function ExercisePlayer({
                       type="button"
                       size="sm"
                       variant="outline"
-                      className="h-9 px-3 rounded-xl text-xs font-medium"
+                      className="h-11 px-3 rounded-xl text-xs font-medium"
                       onClick={onToggleTimer}
                     >
                       {running ? "Pause" : "Start"}
@@ -638,7 +679,7 @@ export function ExercisePlayer({
                       type="button"
                       size="sm"
                       variant="outline"
-                      className="h-9 px-3 rounded-xl text-xs font-medium"
+                      className="h-11 px-3 rounded-xl text-xs font-medium"
                       onClick={onResetTimer}
                     >
                       Reset
@@ -760,13 +801,13 @@ export function ExercisePlayer({
                   >
                     <ToggleGroupItem
                       value="3d"
-                      className="h-7 min-w-0 rounded-lg px-2.5 text-xs font-medium"
+                      className="h-11 min-w-0 rounded-lg px-2.5 text-xs font-medium"
                     >
                       3D
                     </ToggleGroupItem>
                     <ToggleGroupItem
                       value="2d"
-                      className="h-7 min-w-0 rounded-lg px-2.5 text-xs font-medium"
+                      className="h-11 min-w-0 rounded-lg px-2.5 text-xs font-medium"
                     >
                       2D
                     </ToggleGroupItem>
@@ -776,7 +817,7 @@ export function ExercisePlayer({
                   type="button"
                   size="icon"
                   variant="outline"
-                  className="mobile-stage-demo-pill h-9 w-9 rounded-xl"
+                  className="mobile-stage-demo-pill h-11 w-11 rounded-xl"
                   aria-label={isModelPlaying ? "Pause animation" : "Play animation"}
                   onClick={(event) => {
                     event.stopPropagation();
@@ -803,9 +844,56 @@ export function ExercisePlayer({
           {mode === "active" && (
             <div className="mobile-active-context-line">
               <span>
-                {lastTimeSets?.length ? `Last time: ${lastTimeSets.join(" · ")}` : "First session"}
+                {lastTimeSets?.length
+                  ? `Last time: ${lastTimeSets
+                      .map((r, idx) => {
+                        const w = lastTimeSetWeights[idx];
+                        return w && w > 0 ? `${r}×${w}${weightUnit}` : String(r);
+                      })
+                      .join(" · ")}`
+                  : "First session"}
               </span>
               <strong>Target: {exercise.target}</strong>
+            </div>
+          )}
+
+          {mode === "active" && supportsLoad && (
+            <div className="mobile-dock-row">
+              <div
+                className="mobile-rep-stepper w-full justify-between"
+                role="group"
+                aria-label={`Load in ${weightUnit}`}
+              >
+                <Button
+                  type="button"
+                  size="icon"
+                  variant="outline"
+                  className="h-11 w-11 rounded-xl"
+                  aria-label={`Decrease load (${weightUnit})`}
+                  onClick={() =>
+                    setSetWeight((value) => Math.max(0, Math.round((value - weightStep) * 10) / 10))
+                  }
+                >
+                  −
+                </Button>
+                <strong>
+                  <NumberFlow value={setWeight} /> <small>{weightUnit}</small>
+                </strong>
+                <Button
+                  type="button"
+                  size="icon"
+                  variant="outline"
+                  className="h-11 w-11 rounded-xl"
+                  aria-label={`Increase load (${weightUnit})`}
+                  onClick={() =>
+                    setSetWeight((value) =>
+                      Math.min(500, Math.round((value + weightStep) * 10) / 10),
+                    )
+                  }
+                >
+                  +
+                </Button>
+              </div>
             </div>
           )}
 
@@ -820,7 +908,7 @@ export function ExercisePlayer({
                   type="button"
                   size="icon"
                   variant="outline"
-                  className="h-9 w-9 rounded-xl"
+                  className="h-11 w-11 rounded-xl"
                   aria-label={`Decrease ${timed ? "seconds" : "reps"}`}
                   onClick={() => setSetReps((value) => Math.max(1, value - stepAmount))}
                 >
@@ -833,7 +921,7 @@ export function ExercisePlayer({
                   type="button"
                   size="icon"
                   variant="outline"
-                  className="h-9 w-9 rounded-xl"
+                  className="h-11 w-11 rounded-xl"
                   aria-label={`Increase ${timed ? "seconds" : "reps"}`}
                   onClick={() => setSetReps((value) => Math.min(300, value + stepAmount))}
                 >
@@ -844,8 +932,9 @@ export function ExercisePlayer({
                 type="button"
                 className="h-14 flex-1 rounded-xl font-semibold"
                 onClick={() => {
+                  unlockTimerAudio();
                   navigator.vibrate?.(20);
-                  onCompleteSet(setReps);
+                  onCompleteSet(setReps, supportsLoad && setWeight > 0 ? setWeight : undefined);
                 }}
               >
                 Log set

@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import gsap from "gsap";
 import { CircleCheckIcon, CircleDotIcon, CircleIcon, RouteIcon } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import {
   Trace,
   TraceCollapsible,
@@ -27,6 +28,13 @@ export function PlanGenerationScreen({ onFinished }: { onFinished: () => void })
   const heroRef = useRef<HTMLDivElement | null>(null);
   const contentRef = useRef<HTMLDivElement | null>(null);
   const stepsRef = useRef<HTMLDivElement | null>(null);
+  const finishedRef = useRef(false);
+
+  const finishNow = useCallback(() => {
+    if (finishedRef.current) return;
+    finishedRef.current = true;
+    onFinished();
+  }, [onFinished]);
 
   useEffect(() => {
     const timer = window.setInterval(() => {
@@ -71,11 +79,11 @@ export function PlanGenerationScreen({ onFinished }: { onFinished: () => void })
     if (phase !== "reveal") return undefined;
     const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     if (reducedMotion) {
-      const doneTimer = window.setTimeout(onFinished, 180);
+      const doneTimer = window.setTimeout(finishNow, 180);
       return () => window.clearTimeout(doneTimer);
     }
 
-    const tl = gsap.timeline({ onComplete: onFinished });
+    const tl = gsap.timeline({ onComplete: finishNow });
 
     tl.to(contentRef.current, {
       opacity: 0,
@@ -96,7 +104,7 @@ export function PlanGenerationScreen({ onFinished }: { onFinished: () => void })
     return () => {
       tl.kill();
     };
-  }, [phase, onFinished]);
+  }, [phase, finishNow]);
 
   const isStreaming = completed < STEPS.length;
 
@@ -156,6 +164,16 @@ export function PlanGenerationScreen({ onFinished }: { onFinished: () => void })
               </TraceCollapsibleContent>
             </TraceCollapsible>
           </Trace>
+        </div>
+        <div className="mt-5 flex justify-center">
+          <Button
+            type="button"
+            variant="ghost"
+            className="h-11 rounded-xl px-5 text-xs font-medium text-muted-foreground"
+            onClick={finishNow}
+          >
+            Skip
+          </Button>
         </div>
       </div>
       <div ref={heroRef} className="plan-generation-hero" aria-hidden={phase !== "reveal"}>

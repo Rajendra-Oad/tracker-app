@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import { useGLTF } from "@react-three/drei";
 import * as THREE from "three";
+import { EXERCISE_MEDIA } from "../../../data/exerciseMedia";
 import {
   ALL_REGIONS,
   blendVertexRegionColor,
@@ -35,7 +36,11 @@ type TaggedMaterial = THREE.MeshPhysicalMaterial & { _htfVertexMaterial?: boolea
 const FLOOR_Y = -0.74;
 const PALM_SOLE_OFFSET = 0.032;
 
-useGLTF.preload("/models/push-up.glb");
+for (const entry of Object.values(EXERCISE_MEDIA)) {
+  if (entry.modelUrl) {
+    useGLTF.preload(entry.modelUrl);
+  }
+}
 
 function ensureGeometryRegionWeights(child: THREE.Mesh): Float32Array | null {
   const skinIndex = child.geometry.attributes.skinIndex;

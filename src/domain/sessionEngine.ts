@@ -13,8 +13,10 @@ import {
   buildExercisesForIds,
   buildPersonalizedSessionPlans,
   computeActiveDurationMs,
+  getPlanWeek,
   getSessionPlanIds,
   MAX_SET_GAP_MS,
+  seedExerciseLevelsForTrack,
 } from "../features/workout/utils/workoutSession";
 import type {
   AppAction,
@@ -41,7 +43,7 @@ function resolveSessionExercises(
   state: AppState,
   providedExercises?: Exercise[],
 ): ResolvedExercise[] {
-  const weekNumber = getWeekNumber(state.profile?.planStartedAt || state.log?.[0]?.d || Date.now());
+  const weekNumber = getPlanWeek(state);
   if (Array.isArray(providedExercises)) {
     return providedExercises
       .map((item) => applyPlanOverride(item, state.planOverrides, state.exerciseLevels, weekNumber))
@@ -72,6 +74,7 @@ export function startWorkoutState(state: AppState, patch: Partial<AppState> = {}
     done: state.done || 0,
     tab: "today",
     sets: {},
+    setWeights: {},
     effort: {},
     mobileExerciseId: null,
     workoutHistory: [{ mobileView: "home", mobileExerciseId: null }],
@@ -92,6 +95,7 @@ export function discardWorkoutState(state: AppState): AppState {
     activeDurationMs: 0,
     lastSetAt: null,
     sets: {},
+    setWeights: {},
     effort: {},
     mobileView: "home",
     mobileBodyPartName: null,
@@ -109,18 +113,32 @@ export interface CompleteMobileSetOptions {
   exerciseId: string;
   setIndex?: number;
   repsValue: number;
+  weightValue?: number;
   sessionExercises?: Exercise[];
   now?: number;
 }
 
 export function completeMobileSet(
   state: AppState,
-  { exerciseId, setIndex, repsValue, sessionExercises, now = Date.now() }: CompleteMobileSetOptions,
+  {
+    exerciseId,
+    setIndex,
+    repsValue,
+    weightValue,
+    sessionExercises,
+    now = Date.now(),
+  }: CompleteMobileSetOptions,
 ): { state: AppState; loggedSet: UndoSetSnapshot | null } {
   const rawExercise = exerciseId ? EXERCISES.find((item) => item.id === exerciseId) : null;
   if (!rawExercise) return { state, loggedSet: null };
 
-  const activeExercise = applyPlanOverride(rawExercise, state.planOverrides, state.exerciseLevels);
+  const weekNumber = getPlanWeek(state, now);
+  const activeExercise = applyPlanOverride(
+    rawExercise,
+    state.planOverrides,
+    state.exerciseLevels,
+    weekNumber,
+  );
   const totalSets = activeExercise?.setsCount || 3;
   const currentSetIndex =
     typeof setIndex === "number" && Number.isInteger(setIndex)
@@ -140,6 +158,16 @@ export function completeMobileSet(
   const exercisesInSession = resolveSessionExercises(state, sessionExercises);
   const gapMs = state.lastSetAt ? Math.min(MAX_SET_GAP_MS, Math.max(0, now - state.lastSetAt)) : 0;
   const nextSets = { ...(state.sets || {}), [key]: repsValue };
+  const normalizedWeight =
+    typeof weightValue === "number" && Number.isFinite(weightValue) && weightValue > 0
+      ? Math.round(weightValue * 10) / 10
+      : 0;
+  const nextSetWeights = { ...(state.setWeights || {}) };
+  if (normalizedWeight > 0) {
+    nextSetWeights[key] = normalizedWeight;
+  } else {
+    delete nextSetWeights[key];
+  }
   const isExerciseDone = (item: ResolvedExercise) => {
     const count = item.setsCount || 3;
     return Array.from({ length: count }, (_, idx) => idx).every(
@@ -151,9 +179,13 @@ export function completeMobileSet(
   );
   const shouldStartRest = nextSet < totalSets || hasNextExercise;
 
+  const weightUnitLabel = state.profile?.weightUnit === "lbs" ? "lbs" : "kg";
   const undoSnapshot: UndoSetSnapshot = {
     key,
-    label: `Logged Set ${currentSetIndex + 1} (${repsValue})`,
+    label:
+      normalizedWeight > 0
+        ? `Logged Set ${currentSetIndex + 1} (${repsValue} × ${normalizedWeight} ${weightUnitLabel})`
+        : `Logged Set ${currentSetIndex + 1} (${repsValue})`,
     prevStart: state.start || null,
     prevActiveDurationMs: state.activeDurationMs || 0,
     prevLastSetAt: state.lastSetAt || null,
@@ -166,6 +198,7 @@ export function completeMobileSet(
       activeDurationMs: (state.activeDurationMs || 0) + gapMs,
       lastSetAt: now,
       sets: nextSets,
+      setWeights: nextSetWeights,
       timerBase: 0,
       timerStartedAt: null,
       restTotalSeconds: restSec,
@@ -183,6 +216,8 @@ export function undoLoggedSet(
   if (!undoSnapshot?.key) return state;
   const nextSets = { ...(state.sets || {}) };
   delete nextSets[undoSnapshot.key];
+  const nextSetWeights = { ...(state.setWeights || {}) };
+  delete nextSetWeights[undoSnapshot.key];
   const hasRemaining = Object.keys(nextSets).length > 0;
   return {
     ...state,
@@ -190,6 +225,7 @@ export function undoLoggedSet(
     activeDurationMs: hasRemaining ? undoSnapshot.prevActiveDurationMs || 0 : 0,
     lastSetAt: hasRemaining ? undoSnapshot.prevLastSetAt : null,
     sets: nextSets,
+    setWeights: nextSetWeights,
     restEndsAt: null,
     restPendingFor: null,
   };
@@ -216,18 +252,32 @@ export function finishSession(
       ),
     ),
   ];
+  const weekNumber = getPlanWeek(state, completedAt);
+  const setWeightsMap = state.setWeights || {};
   const exerciseSets: Record<string, number[]> = {};
+  const exerciseSetWeights: Record<string, number[]> = {};
   const prs: string[] = [];
   const progressionSuggestions: ProgressionSuggestion[] = [];
 
   exerciseIds.forEach((exId) => {
     const rawExercise = EXERCISES.find((item) => item.id === exId);
-    const exercise = applyPlanOverride(rawExercise, state.planOverrides, state.exerciseLevels);
+    const exercise = applyPlanOverride(
+      rawExercise,
+      state.planOverrides,
+      state.exerciseLevels,
+      weekNumber,
+    );
     const count = exercise?.setsCount || 3;
     const loggedVals = Array.from({ length: count }, (_, idx) =>
       Number(setsMap[`${exId}-${idx}`]),
     ).filter((val) => val > 0);
     exerciseSets[exId] = loggedVals;
+    const loggedWeights = Array.from({ length: count }, (_, idx) =>
+      Number(setsMap[`${exId}-${idx}`]) > 0 ? Number(setWeightsMap[`${exId}-${idx}`]) || 0 : -1,
+    ).filter((val) => val >= 0);
+    if (loggedWeights.some((val) => val > 0)) {
+      exerciseSetWeights[exId] = loggedWeights;
+    }
 
     if (loggedVals.length > 0 && rawExercise && exercise) {
       const bestToday = Math.max(...loggedVals);
@@ -262,7 +312,12 @@ export function finishSession(
     exerciseIds.length > 0 &&
     exerciseIds.every((exId) => {
       const rawExercise = EXERCISES.find((item) => item.id === exId);
-      const exercise = applyPlanOverride(rawExercise, state.planOverrides, state.exerciseLevels);
+      const exercise = applyPlanOverride(
+        rawExercise,
+        state.planOverrides,
+        state.exerciseLevels,
+        weekNumber,
+      );
       const upperTarget = parseUpperTargetReps(exercise?.target);
       const count = exercise?.setsCount || 3;
       return Array.from({ length: count }, (_, idx) => idx).every(
@@ -290,6 +345,7 @@ export function finishSession(
     reps: totalReps,
     exercises: exerciseIds,
     exerciseSets,
+    ...(Object.keys(exerciseSetWeights).length > 0 ? { exerciseSetWeights } : {}),
     effort: { ...(state.effort || {}) },
     muscles,
   };
@@ -571,7 +627,12 @@ export function appReducer(state: AppState, action: AppAction): AppState {
       };
 
     case "UPGRADE_TRACK":
-      return { ...state, track: action.nextTrack, progressionReady: false };
+      return {
+        ...state,
+        track: action.nextTrack,
+        exerciseLevels: seedExerciseLevelsForTrack(action.nextTrack, state.exerciseLevels),
+        progressionReady: false,
+      };
 
     case "DELETE_LOG_ENTRY": {
       const target = action.targetEntry;

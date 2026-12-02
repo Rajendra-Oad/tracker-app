@@ -27,6 +27,30 @@ export function markWarmBootCache(): void {
   }
 }
 
+export function clearWarmBootCache(): void {
+  try {
+    if (typeof window === "undefined") return;
+    window.localStorage.removeItem(WARM_BOOT_KEY);
+    window.sessionStorage.removeItem(WARM_BOOT_KEY);
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export function clearCookieConsent(): void {
+  clearWarmBootCache();
+  try {
+    if (typeof document !== "undefined") {
+      document.cookie = `${CONSENT_COOKIE_NAME}=; Max-Age=0; Path=/; SameSite=Lax`;
+    }
+    if (typeof window !== "undefined") {
+      window.localStorage.removeItem(CONSENT_STORAGE_KEY);
+    }
+  } catch {
+    // Ignore storage errors
+  }
+}
+
 export function getCookieConsent(): CookieConsentChoice | null {
   try {
     if (typeof document !== "undefined" && document.cookie) {
@@ -59,6 +83,9 @@ export function setCookieConsent(choice: CookieConsentChoice): void {
     }
     if (typeof window !== "undefined") {
       window.localStorage.setItem(CONSENT_STORAGE_KEY, choice);
+    }
+    if (choice === "essential") {
+      clearWarmBootCache();
     }
   } catch {
     // Ignore storage errors

@@ -12,7 +12,6 @@ import { Icon } from "../components/ui/Icon";
 import { EXERCISES } from "../data/training";
 import {
   estimateSessionMinutes,
-  getWeekNumber,
   isTimedExercise,
   LEVEL_NAMES,
   parseTargetReps,
@@ -23,6 +22,7 @@ import {
   findSmartSwapExercise,
   formatRestShort,
   getPeriodizationPhase,
+  getPlanWeek,
   getSessionPlanIds,
 } from "../features/workout/utils/workoutSession";
 import { useRubberBand } from "../hooks/useRubberBand";
@@ -56,7 +56,7 @@ function PlanFeedbackToast({ toast, onDismiss }: { toast: PlanToast; onDismiss: 
           type="button"
           size="sm"
           variant="outline"
-          className="h-8 px-2.5 rounded-lg text-xs font-medium"
+          className="h-11 px-2.5 rounded-lg text-xs font-medium"
           onClick={toast.onUndo}
         >
           Undo
@@ -109,7 +109,7 @@ export function Plan({
     if (selectedSession >= target) setSelectedSession(0);
   }, [selectedSession, target]);
 
-  const weekNumber = getWeekNumber(state.profile?.planStartedAt || state.log?.[0]?.d || Date.now());
+  const weekNumber = getPlanWeek(state);
   const periodizationPhase = getPeriodizationPhase(weekNumber);
   const planIds = getSessionPlanIds(state, selectedSession);
   const planExercises = buildExercisesForIds(
@@ -238,7 +238,7 @@ export function Plan({
                       type="button"
                       size="sm"
                       variant="outline"
-                      className="h-9 px-3 rounded-xl text-xs font-medium"
+                      className="h-11 px-3 rounded-xl text-xs font-medium"
                     />
                   }
                 >
@@ -369,7 +369,7 @@ export function Plan({
               type="button"
               size="sm"
               variant="outline"
-              className="h-9 px-3 rounded-xl text-xs font-medium"
+              className="h-11 px-3 rounded-xl text-xs font-medium"
               onClick={() => setPickerOpen(true)}
             >
               <Icon name="plus" size={14} />
@@ -392,12 +392,23 @@ export function Plan({
               const repsValue = parseTargetReps(exercise.target);
               const restSeconds = exercise.restSeconds || 90;
               const repStep = timed ? 5 : 1;
+              const existingOverride = state.planOverrides?.[exercise.id];
+              const baseSets = existingOverride?.sets ?? 3;
+              const baseRest = existingOverride?.rest ?? 90;
               const updateVolume = (patch: Partial<PlanOverride>) =>
                 onUpdateOverride(exercise.id, {
-                  sets: setsCount,
-                  reps: repsValue,
-                  rest: restSeconds,
-                  ...patch,
+                  sets:
+                    patch.sets !== undefined
+                      ? Math.min(6, Math.max(1, patch.sets - periodizationPhase.setsDelta))
+                      : baseSets,
+                  reps: patch.reps !== undefined ? patch.reps : repsValue,
+                  rest:
+                    patch.rest !== undefined
+                      ? Math.min(
+                          300,
+                          Math.max(30, patch.rest - periodizationPhase.restDeltaSeconds),
+                        )
+                      : baseRest,
                 });
               return (
                 <article
@@ -447,7 +458,7 @@ export function Plan({
                                 type="button"
                                 size="icon"
                                 variant="outline"
-                                className="h-9 w-9 rounded-xl"
+                                className="h-11 w-11 rounded-xl"
                                 aria-label="Decrease sets"
                                 disabled={setsCount <= 1}
                                 onClick={() => updateVolume({ sets: Math.max(1, setsCount - 1) })}
@@ -459,7 +470,7 @@ export function Plan({
                                 type="button"
                                 size="icon"
                                 variant="outline"
-                                className="h-9 w-9 rounded-xl"
+                                className="h-11 w-11 rounded-xl"
                                 aria-label="Increase sets"
                                 disabled={setsCount >= 6}
                                 onClick={() => updateVolume({ sets: Math.min(6, setsCount + 1) })}
@@ -475,7 +486,7 @@ export function Plan({
                                 type="button"
                                 size="icon"
                                 variant="outline"
-                                className="h-9 w-9 rounded-xl"
+                                className="h-11 w-11 rounded-xl"
                                 aria-label={`Decrease ${timed ? "hold seconds" : "reps"}`}
                                 disabled={repsValue <= repStep}
                                 onClick={() =>
@@ -489,7 +500,7 @@ export function Plan({
                                 type="button"
                                 size="icon"
                                 variant="outline"
-                                className="h-9 w-9 rounded-xl"
+                                className="h-11 w-11 rounded-xl"
                                 aria-label={`Increase ${timed ? "hold seconds" : "reps"}`}
                                 disabled={repsValue >= 300}
                                 onClick={() =>
@@ -507,7 +518,7 @@ export function Plan({
                                 type="button"
                                 size="icon"
                                 variant="outline"
-                                className="h-9 w-9 rounded-xl"
+                                className="h-11 w-11 rounded-xl"
                                 aria-label="Decrease rest"
                                 disabled={restSeconds <= 30}
                                 onClick={() =>
@@ -521,7 +532,7 @@ export function Plan({
                                 type="button"
                                 size="icon"
                                 variant="outline"
-                                className="h-9 w-9 rounded-xl"
+                                className="h-11 w-11 rounded-xl"
                                 aria-label="Increase rest"
                                 disabled={restSeconds >= 300}
                                 onClick={() =>
@@ -539,7 +550,7 @@ export function Plan({
                           type="button"
                           size="sm"
                           variant={editing ? "default" : "outline"}
-                          className="h-9 px-3 rounded-xl text-xs font-medium"
+                          className="h-11 px-3 rounded-xl text-xs font-medium"
                           aria-expanded={editing}
                           onClick={() => setEditingExercise(editing ? null : exercise.id)}
                         >
@@ -550,7 +561,7 @@ export function Plan({
                             type="button"
                             size="sm"
                             variant="outline"
-                            className="h-9 px-3 rounded-xl text-xs font-medium"
+                            className="h-11 px-3 rounded-xl text-xs font-medium"
                             onClick={() => onChangeLevel?.(exercise.id, exercise.variant.level - 1)}
                           >
                             Easier
@@ -561,7 +572,7 @@ export function Plan({
                             type="button"
                             size="sm"
                             variant="outline"
-                            className="h-9 px-3 rounded-xl text-xs font-medium"
+                            className="h-11 px-3 rounded-xl text-xs font-medium"
                             onClick={() => onChangeLevel?.(exercise.id, exercise.variant.level + 1)}
                           >
                             Harder
@@ -571,7 +582,7 @@ export function Plan({
                           type="button"
                           size="sm"
                           variant="outline"
-                          className="h-9 px-3 rounded-xl text-xs font-medium"
+                          className="h-11 px-3 rounded-xl text-xs font-medium"
                           onClick={() => swapExercise(index)}
                           disabled={planExercises.length >= EXERCISES.length}
                         >
@@ -581,7 +592,7 @@ export function Plan({
                           type="button"
                           size="icon"
                           variant="outline"
-                          className="h-9 w-9 rounded-xl"
+                          className="h-11 w-11 rounded-xl"
                           aria-label={`Move ${exercise.name} up`}
                           onClick={() => moveExercise(index, -1)}
                           disabled={index === 0}
@@ -592,7 +603,7 @@ export function Plan({
                           type="button"
                           size="icon"
                           variant="outline"
-                          className="h-9 w-9 rounded-xl"
+                          className="h-11 w-11 rounded-xl"
                           aria-label={`Move ${exercise.name} down`}
                           onClick={() => moveExercise(index, 1)}
                           disabled={index === planExercises.length - 1}
@@ -603,7 +614,7 @@ export function Plan({
                           type="button"
                           size="sm"
                           variant="destructive"
-                          className="h-9 px-3 rounded-xl text-xs font-medium"
+                          className="h-11 px-3 rounded-xl text-xs font-medium"
                           onClick={() => removeExercise(index)}
                         >
                           <Icon name="trash" size={14} />

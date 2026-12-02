@@ -21,6 +21,8 @@ import type {
 
 export const STORAGE_KEY = "bw-tracker-v2";
 export const LEGACY_STORAGE_KEY = "bw-tracker-v1";
+export const BACKUP_PREFIX = "bw-tracker-backup-";
+export const MAX_CORRUPT_BACKUPS = 3;
 export const STORAGE_VERSION = 2;
 
 const validExerciseIds = new Set<string>(EXERCISES.map((exercise) => exercise.id));
@@ -61,6 +63,20 @@ function normalizeSets(rawSets: unknown): Record<string, number> {
   return next;
 }
 
+function normalizeSetWeights(rawWeights: unknown): Record<string, number> {
+  if (!isRecord(rawWeights)) return {};
+  const next: Record<string, number> = {};
+  for (const [key, value] of Object.entries(rawWeights)) {
+    const numericValue = Number(value);
+    if (!Number.isFinite(numericValue) || numericValue <= 0) continue;
+    const exerciseId = key.replace(/-\d+$/, "");
+    if (validExerciseIds.has(exerciseId) && /-\d+$/.test(key)) {
+      next[key] = Math.round(numericValue * 10) / 10;
+    }
+  }
+  return next;
+}
+
 export const defaultState: AppState = {
   disclaimerAccepted: false,
   profile: null,
@@ -88,6 +104,7 @@ export const defaultState: AppState = {
   effort: {},
   done: 0,
   sets: {},
+  setWeights: {},
   log: [],
   bodyWeightLog: [],
   warmupSession: { done: {}, seconds: 150, skipped: false },
@@ -303,6 +320,7 @@ function recoverStateFields(raw: Record<string, unknown>): AppState {
   const done =
     typeof raw.done === "number" && Number.isInteger(raw.done) && raw.done >= 0 ? raw.done : 0;
   const sets = normalizeSets(raw.sets);
+  const setWeights = normalizeSetWeights(raw.setWeights);
   const start =
     typeof raw.start === "number" && Number.isFinite(raw.start) && raw.start > 0 ? raw.start : null;
   const activeDurationMs =
@@ -379,6 +397,7 @@ function recoverStateFields(raw: Record<string, unknown>): AppState {
     effort,
     done,
     sets,
+    setWeights,
     log,
     bodyWeightLog,
     warmupSession,
@@ -431,6 +450,59 @@ export function normalizeLoadedState(parsed: unknown): AppState {
   return recoverStateFields(migrated);
 }
 
+export interface LocalBackupEntry {
+  key: string;
+  timestamp: number;
+  raw: string;
+}
+
+export function listCorruptBackups(): LocalBackupEntry[] {
+  const entries: LocalBackupEntry[] = [];
+  try {
+    for (let i = 0; i < localStorage.length; i += 1) {
+      const key = localStorage.key(i);
+      if (!key || !key.startsWith(BACKUP_PREFIX)) continue;
+      const raw = localStorage.getItem(key);
+      if (typeof raw !== "string" || !raw.length) continue;
+      const ts = Number(key.slice(BACKUP_PREFIX.length)) || 0;
+      entries.push({ key, timestamp: ts, raw });
+    }
+  } catch {
+    return [];
+  }
+  return entries.sort((a, b) => b.timestamp - a.timestamp);
+}
+
+export function pruneCorruptBackups(maxKeep: number = MAX_CORRUPT_BACKUPS): void {
+  try {
+    const entries = listCorruptBackups();
+    for (const entry of entries.slice(maxKeep)) {
+      localStorage.removeItem(entry.key);
+    }
+  } catch {
+    // Ignore storage errors when pruning old backups
+  }
+}
+
+export function saveRecoveryBackup(raw: string): void {
+  if (typeof raw !== "string" || !raw.length) return;
+  try {
+    localStorage.setItem(`${BACKUP_PREFIX}${Date.now()}`, raw);
+    pruneCorruptBackups(MAX_CORRUPT_BACKUPS);
+  } catch {
+    // Ignore storage errors when preserving backup
+  }
+}
+
+export function deleteCorruptBackup(key: string): void {
+  if (!key.startsWith(BACKUP_PREFIX)) return;
+  try {
+    localStorage.removeItem(key);
+  } catch {
+    // Ignore storage errors
+  }
+}
+
 export function loadState(): AppState {
   let raw: string | null = null;
   try {
@@ -440,11 +512,7 @@ export function loadState(): AppState {
     return normalizeLoadedState(parsed);
   } catch {
     if (typeof raw === "string" && raw.length > 0) {
-      try {
-        localStorage.setItem(`bw-tracker-backup-${Date.now()}`, raw);
-      } catch {
-        // Ignore storage errors when preserving corrupted state backup
-      }
+      saveRecoveryBackup(raw);
     }
     return defaultState;
   }

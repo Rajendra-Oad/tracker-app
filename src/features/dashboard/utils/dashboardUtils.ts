@@ -1,5 +1,13 @@
 import { EXERCISES } from "../../../data/training";
-import type { BodyPartDefinition, Exercise, HeightUnit, Level, LogEntry, ResolvedExercise, WeightUnit } from "../../../types";
+import type {
+  BodyPartDefinition,
+  Exercise,
+  HeightUnit,
+  Level,
+  LogEntry,
+  ResolvedExercise,
+  WeightUnit,
+} from "../../../types";
 
 export const BODY_PARTS: BodyPartDefinition[] = [
   { name: "Chest", keywords: ["chest", "pectoral"] },
@@ -10,7 +18,12 @@ export const BODY_PARTS: BodyPartDefinition[] = [
   { name: "Legs", keywords: ["quad", "glute", "hamstring", "calf", "calves", "leg"] },
 ];
 
-export const LEVEL_NAMES: Record<Level, string> = { A: "Beginner", B: "Intermediate", C: "Advanced", D: "Ultra" };
+export const LEVEL_NAMES: Record<Level, string> = {
+  A: "Beginner",
+  B: "Intermediate",
+  C: "Advanced",
+  D: "Ultra",
+};
 export const TRACK_LEVELS: Level[] = ["A", "B", "C", "D"];
 export const KG_TO_LBS = 2.2046226218;
 export const MIN_SAFE_GOAL_BMI = 16.5;
@@ -35,7 +48,10 @@ export function isTimedExercise(exercise: Pick<Exercise, "target"> | null | unde
   return /sec/i.test(exercise?.target || "");
 }
 
-export function formatHeight(cm: number | string | null | undefined, unit: HeightUnit | string = "cm"): string {
+export function formatHeight(
+  cm: number | string | null | undefined,
+  unit: HeightUnit | string = "cm",
+): string {
   if (!Number.isFinite(Number(cm)) || Number(cm) <= 0) return "—";
   if (unit === "ft / in") {
     const totalInches = Math.round(Number(cm) / 2.54);
@@ -44,7 +60,10 @@ export function formatHeight(cm: number | string | null | undefined, unit: Heigh
   return `${Math.round(Number(cm))} cm`;
 }
 
-export function formatWeight(kg: number | string | null | undefined, unit: WeightUnit | string = "kg"): string {
+export function formatWeight(
+  kg: number | string | null | undefined,
+  unit: WeightUnit | string = "kg",
+): string {
   if (!Number.isFinite(Number(kg)) || Number(kg) <= 0) return "—";
   if (unit === "lbs") {
     return `${Math.round(Number(kg) * KG_TO_LBS * 10) / 10} lbs`;
@@ -98,19 +117,29 @@ export function getMuscleTone(muscle: string = ""): string {
 }
 
 export function exercisesForBodyPart(part: BodyPartDefinition): Exercise[] {
-  return EXERCISES.filter((exercise) => exercise.muscles.some((muscle) => matchesBodyPart(part, muscle)));
+  return EXERCISES.filter((exercise) =>
+    exercise.muscles.some((muscle) => matchesBodyPart(part, muscle)),
+  );
 }
 
-export function getWeekNumber(startedAt: Date | number | string): number {
+export function getWeekNumber(
+  startedAt: Date | number | string,
+  referenceDate: Date | number | string = new Date(),
+): number {
   const start = startOfWeek(startedAt);
-  const current = startOfWeek(new Date());
+  const current = startOfWeek(referenceDate);
   const startUtc = Date.UTC(start.getFullYear(), start.getMonth(), start.getDate());
   const currentUtc = Date.UTC(current.getFullYear(), current.getMonth(), current.getDate());
   return Math.max(1, Math.floor((currentUtc - startUtc) / 604800000) + 1);
 }
 
 export function getSuggestedDay(index: number, target: number): number {
-  const daySets: Record<number, number[]> = { 3: [0, 2, 4], 4: [0, 2, 4, 6], 5: [0, 1, 3, 5, 6], 6: [0, 1, 2, 4, 5, 6] };
+  const daySets: Record<number, number[]> = {
+    3: [0, 2, 4],
+    4: [0, 2, 4, 6],
+    5: [0, 1, 3, 5, 6],
+    6: [0, 1, 2, 4, 5, 6],
+  };
   return (daySets[target] || daySets[3])[index] ?? 6;
 }
 

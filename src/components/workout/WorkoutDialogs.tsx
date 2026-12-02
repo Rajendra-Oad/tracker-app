@@ -62,7 +62,7 @@ export function FullCueDialog({
             type="button"
             size="icon"
             variant="outline"
-            className="h-9 w-9 rounded-xl"
+            className="h-11 w-11 rounded-xl"
             aria-label="Close form guide"
             onClick={onClose}
           >
@@ -334,7 +334,7 @@ export function HistoryDetailDialog({
             type="button"
             size="icon"
             variant="outline"
-            className="h-9 w-9 rounded-xl"
+            className="h-11 w-11 rounded-xl"
             aria-label="Close workout details"
             onClick={onClose}
           >
@@ -371,6 +371,7 @@ export function HistoryDetailDialog({
               {(entry.exercises || []).map((id) => {
                 const ex = EXERCISES.find((item) => item.id === id);
                 const logged = entry.exerciseSets?.[id] || [];
+                const loggedWeights = entry.exerciseSetWeights?.[id] || [];
                 const timed = isTimedExercise(ex);
                 const effort = entry.effort?.[id];
                 return (
@@ -379,7 +380,13 @@ export function HistoryDetailDialog({
                       <strong>{ex?.name || id}</strong>
                       <small>
                         {logged.length
-                          ? logged.map((v) => `${v}${timed ? "s" : ""}`).join(" · ")
+                          ? logged
+                              .map((v, idx) => {
+                                const w = loggedWeights[idx];
+                                const repText = `${v}${timed ? "s" : ""}`;
+                                return w && w > 0 ? `${repText}×${w}` : repText;
+                              })
+                              .join(" · ")
                           : "Logged"}
                       </small>
                     </div>

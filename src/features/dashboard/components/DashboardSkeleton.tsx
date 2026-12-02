@@ -1,4 +1,4 @@
-import { cn } from "cn";
+import { cn } from "@/lib/utils";
 
 function SkeletonBlock({ className }: { className?: string }) {
   return <div data-slot="skeleton" className={cn("rounded-md bg-muted", className)} />;

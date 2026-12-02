@@ -10,12 +10,13 @@ import type { BodyWeightEntry, Profile, WeightUnit } from "../../../types";
 
 const RULER_MIN_KG = 35;
 const RULER_MAX_KG = 180;
+const RULER_MIN_LBS = 75;
+const RULER_MAX_LBS = 400;
 const RULER_STEP_PX = 8;
-const RULER_TICK_COUNT = Math.round((RULER_MAX_KG - RULER_MIN_KG) * 10) + 1;
 
-function clampKg(val: number): number {
+function clampUnitWeight(val: number, min: number, max: number): number {
   const rounded = Math.round(val * 10) / 10;
-  return Math.min(RULER_MAX_KG, Math.max(RULER_MIN_KG, rounded));
+  return Math.min(max, Math.max(min, rounded));
 }
 
 function toDisplayValue(kg: number, unit: WeightUnit): number {
@@ -69,14 +70,24 @@ export function BodyWeightSection({
   onDeleteEntry: (id: string) => void;
 }) {
   const weightUnit: WeightUnit = profile?.weightUnit === "lbs" ? "lbs" : "kg";
+  const rulerMin = weightUnit === "lbs" ? RULER_MIN_LBS : RULER_MIN_KG;
+  const rulerMax = weightUnit === "lbs" ? RULER_MAX_LBS : RULER_MAX_KG;
+  const rulerTickCount = Math.round((rulerMax - rulerMin) * 10) + 1;
+
   const sorted = [...entries].sort((a, b) => a.d - b.d);
   const latestEntry = sorted[sorted.length - 1] ?? null;
   const firstEntry = sorted[0] ?? null;
   const defaultWeightKg = latestEntry?.weight ?? profile?.weight ?? 70;
+  const defaultDisplayWeight = clampUnitWeight(
+    toDisplayValue(defaultWeightKg, weightUnit),
+    rulerMin,
+    rulerMax,
+  );
 
   const [isLogging, setIsLogging] = useState(false);
   const [loggedSuccess, setLoggedSuccess] = useState(false);
-  const [weightKg, setWeightKg] = useState(() => clampKg(defaultWeightKg));
+  const [displayWeight, setDisplayWeight] = useState(() => defaultDisplayWeight);
+  const [rulerViewportWidth, setRulerViewportWidth] = useState(360);
   const [dateInput, setDateInput] = useState(toTodayInputValue);
   const [showNote, setShowNote] = useState(false);
   const [noteInput, setNoteInput] = useState("");
@@ -99,13 +110,14 @@ export function BodyWeightSection({
 
   useEffect(() => {
     if (!isLogging || !rulerRef.current) return;
-    const index = Math.round((weightKg - RULER_MIN_KG) * 10);
+    setRulerViewportWidth(rulerRef.current.clientWidth || 360);
+    const index = Math.round((displayWeight - rulerMin) * 10);
     rulerRef.current.scrollLeft = index * RULER_STEP_PX;
   }, [isLogging]); // eslint-disable-line react-hooks/exhaustive-deps -- align initial scroll position when opening logger
 
   const openLogger = () => {
     if (loggedTimerRef.current) window.clearTimeout(loggedTimerRef.current);
-    setWeightKg(clampKg(defaultWeightKg));
+    setDisplayWeight(defaultDisplayWeight);
     setDateInput(toTodayInputValue());
     setNoteInput("");
     setShowNote(false);
@@ -120,27 +132,33 @@ export function BodyWeightSection({
   };
 
   const stepWeight = (delta: number) => {
-    const next = clampKg(weightKg + delta);
-    if (next === weightKg) return;
-    setWeightKg(next);
+    const next = clampUnitWeight(displayWeight + delta, rulerMin, rulerMax);
+    if (next === displayWeight) return;
+    setDisplayWeight(next);
     if (rulerRef.current) {
       programmaticScrollRef.current = true;
       if (programmaticTimerRef.current) window.clearTimeout(programmaticTimerRef.current);
       programmaticTimerRef.current = window.setTimeout(() => {
         programmaticScrollRef.current = false;
       }, 320);
-      const targetLeft = Math.round((next - RULER_MIN_KG) * 10) * RULER_STEP_PX;
+      const targetLeft = Math.round((next - rulerMin) * 10) * RULER_STEP_PX;
       rulerRef.current.scrollTo({ left: targetLeft, behavior: "smooth" });
     }
   };
 
   const handleRulerScroll = () => {
     if (!rulerRef.current || programmaticScrollRef.current) return;
-    const next = clampKg(
-      Math.round(rulerRef.current.scrollLeft / RULER_STEP_PX) * 0.1 + RULER_MIN_KG,
+    const width = rulerRef.current.clientWidth;
+    if (width && width !== rulerViewportWidth) {
+      setRulerViewportWidth(width);
+    }
+    const next = clampUnitWeight(
+      Math.round(rulerRef.current.scrollLeft / RULER_STEP_PX) * 0.1 + rulerMin,
+      rulerMin,
+      rulerMax,
     );
-    if (next !== weightKg) {
-      setWeightKg(next);
+    if (next !== displayWeight) {
+      setDisplayWeight(next);
     }
   };
 
@@ -161,6 +179,8 @@ export function BodyWeightSection({
   const handleSave = () => {
     if (loggedSuccess) return;
     const trimmedNote = noteInput.trim().slice(0, 120);
+    const weightKg =
+      weightUnit === "lbs" ? Math.round((displayWeight / KG_TO_LBS) * 100) / 100 : displayWeight;
     onAddEntry({
       id: `bw-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       d: parseDateInput(dateInput),
@@ -212,6 +232,11 @@ export function BodyWeightSection({
 
   const newestFirst = [...sorted].reverse();
   const visibleEntries = showAll ? newestFirst : newestFirst.slice(0, 5);
+
+  const centerTickIndex = Math.round((displayWeight - rulerMin) * 10);
+  const halfVisibleTicks = Math.ceil(rulerViewportWidth / 2 / RULER_STEP_PX) + 15;
+  const visibleStartTick = Math.max(0, centerTickIndex - halfVisibleTicks);
+  const visibleEndTick = Math.min(rulerTickCount - 1, centerTickIndex + halfVisibleTicks);
 
   return (
     <>
@@ -268,8 +293,8 @@ export function BodyWeightSection({
                 size="icon"
                 variant="outline"
                 className="h-9 w-9 rounded-xl"
-                aria-label="Decrease weight by 0.1 kg"
-                disabled={weightKg <= RULER_MIN_KG || loggedSuccess}
+                aria-label={`Decrease weight by 0.1 ${weightUnit}`}
+                disabled={displayWeight <= rulerMin || loggedSuccess}
                 onClick={() => stepWeight(-0.1)}
               >
                 −
@@ -277,19 +302,19 @@ export function BodyWeightSection({
               <div className="bw-logger-readout" aria-live="polite">
                 <strong>
                   <NumberFlow
-                    value={weightKg}
+                    value={displayWeight}
                     format={{ minimumFractionDigits: 1, maximumFractionDigits: 1 }}
                   />
                 </strong>
-                <span>kg</span>
+                <span>{weightUnit}</span>
               </div>
               <Button
                 type="button"
                 size="icon"
                 variant="outline"
                 className="h-9 w-9 rounded-xl"
-                aria-label="Increase weight by 0.1 kg"
-                disabled={weightKg >= RULER_MAX_KG || loggedSuccess}
+                aria-label={`Increase weight by 0.1 ${weightUnit}`}
+                disabled={displayWeight >= rulerMax || loggedSuccess}
                 onClick={() => stepWeight(0.1)}
               >
                 +
@@ -302,28 +327,65 @@ export function BodyWeightSection({
                 ref={rulerRef}
                 className="bw-dial-scroller"
                 onScroll={handleRulerScroll}
+                onKeyDown={(event) => {
+                  if (loggedSuccess) return;
+                  if (event.key === "ArrowLeft" || event.key === "ArrowDown") {
+                    event.preventDefault();
+                    stepWeight(-0.1);
+                  } else if (event.key === "ArrowRight" || event.key === "ArrowUp") {
+                    event.preventDefault();
+                    stepWeight(0.1);
+                  } else if (event.key === "PageDown") {
+                    event.preventDefault();
+                    stepWeight(-1);
+                  } else if (event.key === "PageUp") {
+                    event.preventDefault();
+                    stepWeight(1);
+                  } else if (event.key === "Home") {
+                    event.preventDefault();
+                    stepWeight(rulerMin - displayWeight);
+                  } else if (event.key === "End") {
+                    event.preventDefault();
+                    stepWeight(rulerMax - displayWeight);
+                  }
+                }}
                 role="slider"
-                aria-label="Body weight in kilograms"
-                aria-valuemin={RULER_MIN_KG}
-                aria-valuemax={RULER_MAX_KG}
-                aria-valuenow={weightKg}
+                aria-label={`Body weight in ${weightUnit === "lbs" ? "pounds" : "kilograms"}`}
+                aria-valuemin={rulerMin}
+                aria-valuemax={rulerMax}
+                aria-valuenow={displayWeight}
+                aria-valuetext={`${displayWeight.toFixed(1)} ${weightUnit}`}
                 tabIndex={0}
               >
                 <div className="bw-dial-track">
-                  {Array.from({ length: RULER_TICK_COUNT }, (_, index) => {
-                    const isMajor = index % 10 === 0;
-                    const kgValue = RULER_MIN_KG + index / 10;
-                    const showLabel = index % 50 === 0;
-                    return (
-                      <span
-                        key={index}
-                        className={`bw-dial-tick ${isMajor ? "bw-dial-tick-major" : ""}`}
-                      >
-                        <span className="bw-dial-tick-mark" />
-                        {showLabel && <span className="bw-dial-label">{kgValue}</span>}
-                      </span>
-                    );
-                  })}
+                  <div
+                    style={{
+                      position: "relative",
+                      width: `${rulerTickCount * RULER_STEP_PX}px`,
+                      height: "48px",
+                    }}
+                  >
+                    {Array.from({ length: visibleEndTick - visibleStartTick + 1 }, (_, offset) => {
+                      const index = visibleStartTick + offset;
+                      const isMajor = index % 10 === 0;
+                      const tickValue = rulerMin + index / 10;
+                      const showLabel = index % 50 === 0;
+                      return (
+                        <span
+                          key={index}
+                          style={{
+                            position: "absolute",
+                            left: `${index * RULER_STEP_PX}px`,
+                            top: 0,
+                          }}
+                          className={`bw-dial-tick ${isMajor ? "bw-dial-tick-major" : ""}`}
+                        >
+                          <span className="bw-dial-tick-mark" />
+                          {showLabel && <span className="bw-dial-label">{tickValue}</span>}
+                        </span>
+                      );
+                    })}
+                  </div>
                 </div>
               </div>
               <div className="bw-ruler-needle" aria-hidden="true">
@@ -392,7 +454,7 @@ export function BodyWeightSection({
               className={`w-full h-12 rounded-xl font-semibold ${loggedSuccess ? "is-logged" : ""}`}
               onClick={handleSave}
             >
-              {loggedSuccess ? "✓ Logged" : `Save ${weightKg.toFixed(1)} kg`}
+              {loggedSuccess ? "✓ Logged" : `Save ${displayWeight.toFixed(1)} ${weightUnit}`}
             </Button>
           </div>
         ) : (
@@ -423,7 +485,21 @@ export function BodyWeightSection({
                     {Array.from({ length: 35 }, (_, index) => {
                       const isMajor = index % 5 === 2;
                       const label =
-                        index === 12 ? "65" : index === 17 ? "70" : index === 22 ? "75" : null;
+                        weightUnit === "lbs"
+                          ? index === 12
+                            ? "145"
+                            : index === 17
+                              ? "155"
+                              : index === 22
+                                ? "165"
+                                : null
+                          : index === 12
+                            ? "65"
+                            : index === 17
+                              ? "70"
+                              : index === 22
+                                ? "75"
+                                : null;
                       return (
                         <span
                           key={index}

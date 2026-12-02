@@ -64,7 +64,7 @@ HTF (formerly Skinny to Strong Tracker) is a local-first, mobile-first Progressi
 
 - 100% local persistence in browser `localStorage` (`bw-tracker-v2`) with no user accounts, analytics trackers, or external API calls.
 - Installable PWA configured via `vite-plugin-pwa` (Workbox precaching for app assets and self-hosted fonts, plus `CacheFirst` runtime caching for `/models/*.glb`), paired with a startup asset preloader (`AssetLoadingScreen`) and optional warm-boot cache preference.
-- Built-in JSON **Export data** and **Import data** backup/restore and permanent **Reset local data** action inside the Profile dialog.
+- Built-in JSON **Export backup** and **Import backup** backup/restore and permanent **Reset local data** action inside the Profile dialog.
 
 ---
 
@@ -151,7 +151,6 @@ HTF (formerly Skinny to Strong Tracker) is a local-first, mobile-first Progressi
 ├── package.json                    # Dependencies, Node engine constraints, and npm scripts
 ├── playwright.config.ts            # Playwright config (Pixel 7 & 360x640 mobile viewports against server.js)
 ├── server.js                       # Production Express server with Helmet CSP, compression, and cache headers
-├── transitions/                    # Motion & transition docs (skeleton-reveal, tabs-sliding)
 ├── vercel.json                     # Vercel SPA rewrites and service-worker cache headers
 ├── vite.config.ts                  # Vite, Tailwind CSS v4, mkcert HTTPS, and PWA Workbox config
 ├── public/
@@ -183,7 +182,7 @@ HTF (formerly Skinny to Strong Tracker) is a local-first, mobile-first Progressi
 
 - **Where data is stored:** All profile details, active session progress, customized routines, and workout history are stored locally in your browser's `localStorage` under the key `bw-tracker-v2` (with automatic migration from `bw-tracker-v1`). Offline app assets are cached in browser storage by Workbox.
 - **What is not collected:** HTF has no user accounts, backend database, or analytics SDKs. It never asks for or transmits emails, passwords, or workout logs to an application server.
-- **Backups and deletion:** Open **Profile** to download a JSON backup (**Export data**), restore a previous backup (**Import data**), or permanently erase all locally stored data from the current browser (**Reset local data**).
+- **Backups and deletion:** Open **Profile** to download a JSON backup (**Export backup**), restore a previous backup (**Import backup**), or permanently erase all locally stored data from the current browser (**Reset local data**).
 - **Details:** See [`public/legal.html`](public/legal.html) for the full privacy notice and terms.
 
 ---

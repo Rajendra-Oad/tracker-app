@@ -12,6 +12,7 @@ import {
 } from "../components/ui/select";
 import { SwipeAlertStack, type SwipeAlertItem } from "../components/ui/SwipeAlert";
 import { ToggleGroup, ToggleGroupItem } from "../components/ui/toggle-group";
+import { EQUIPMENT_OPTIONS } from "../data/training";
 import {
   formatPersonName,
   getMinimumSafeGoalWeightKg,
@@ -19,7 +20,7 @@ import {
 } from "../features/dashboard/utils/dashboardUtils";
 import { useRubberBand } from "../hooks/useRubberBand";
 import { ProfileSchema } from "../schemas/profile";
-import type { Gender, Goal, HeightUnit, Objective, Profile, WeightUnit } from "../types";
+import type { Equipment, Gender, Goal, HeightUnit, Objective, Profile, WeightUnit } from "../types";
 
 interface ProfileEditDraft {
   name: string;
@@ -32,6 +33,7 @@ interface ProfileEditDraft {
   frequency: string | number;
   gender: Gender;
   objective: Objective;
+  equipment: Equipment[];
 }
 
 const FREQUENCY_OPTIONS = [
@@ -85,6 +87,7 @@ export function ProfileEdit({
     frequency: profile?.frequency || 3,
     gender: profile?.gender || "male",
     objective: profile?.objective || "muscle",
+    equipment: profile?.equipment?.length ? profile.equipment : ["bodyweight"],
   });
   const [alerts, setAlerts] = useState<SwipeAlertItem[]>([]);
   const [invalidField, setInvalidField] = useState<string | null>(null);
@@ -174,7 +177,9 @@ export function ProfileEdit({
       frequency: Number(draft.frequency),
       gender: draft.gender,
       objective: draft.objective,
-      equipment: ["bodyweight"],
+      equipment: draft.equipment.includes("bodyweight")
+        ? draft.equipment
+        : (["bodyweight", ...draft.equipment] as Equipment[]),
     };
 
     const parsed = ProfileSchema.safeParse(candidateProfile);
@@ -214,7 +219,7 @@ export function ProfileEdit({
           type="button"
           size="icon"
           variant="outline"
-          className="h-9 w-9 shrink-0 rounded-xl"
+          className="h-11 w-11 shrink-0 rounded-xl"
           aria-label="Back to profile"
           onClick={onBack}
         >
@@ -230,7 +235,7 @@ export function ProfileEdit({
           type="submit"
           form="profile-edit-form"
           size="sm"
-          className="h-9 shrink-0 rounded-xl px-4 text-xs font-semibold"
+          className="h-11 shrink-0 rounded-xl px-4 text-xs font-semibold"
         >
           Save
         </Button>
@@ -258,10 +263,10 @@ export function ProfileEdit({
             }}
             aria-label="Height unit"
           >
-            <ToggleGroupItem value="cm" className="h-8 rounded-lg px-3 text-xs font-medium">
+            <ToggleGroupItem value="cm" className="h-11 rounded-lg px-3 text-xs font-medium">
               cm
             </ToggleGroupItem>
-            <ToggleGroupItem value="ft / in" className="h-8 rounded-lg px-3 text-xs font-medium">
+            <ToggleGroupItem value="ft / in" className="h-11 rounded-lg px-3 text-xs font-medium">
               ft/in
             </ToggleGroupItem>
           </ToggleGroup>
@@ -331,10 +336,10 @@ export function ProfileEdit({
             }}
             aria-label="Weight unit"
           >
-            <ToggleGroupItem value="kg" className="h-8 rounded-lg px-3 text-xs font-medium">
+            <ToggleGroupItem value="kg" className="h-11 rounded-lg px-3 text-xs font-medium">
               kg
             </ToggleGroupItem>
-            <ToggleGroupItem value="lbs" className="h-8 rounded-lg px-3 text-xs font-medium">
+            <ToggleGroupItem value="lbs" className="h-11 rounded-lg px-3 text-xs font-medium">
               lbs
             </ToggleGroupItem>
           </ToggleGroup>
@@ -417,6 +422,47 @@ export function ProfileEdit({
             </SelectContent>
           </Select>
         </label>
+        <div className="flex flex-col gap-2">
+          <span className="text-xs font-medium text-muted-foreground">Available equipment</span>
+          <div className="grid grid-cols-2 gap-2" role="group" aria-label="Available equipment">
+            {EQUIPMENT_OPTIONS.map((opt) => {
+              const selected = opt.id === "bodyweight" || draft.equipment.includes(opt.id);
+              return (
+                <Button
+                  key={opt.id}
+                  type="button"
+                  variant={selected ? "default" : "outline"}
+                  aria-pressed={selected}
+                  disabled={opt.id === "bodyweight"}
+                  className="h-auto min-h-11 flex-col items-start justify-center gap-0.5 rounded-xl px-3 py-2 text-left"
+                  onClick={() => {
+                    if (opt.id === "bodyweight") return;
+                    setError("");
+                    setDraft((prev) => {
+                      const has = prev.equipment.includes(opt.id);
+                      const next = has
+                        ? prev.equipment.filter((id) => id !== opt.id)
+                        : [...prev.equipment, opt.id];
+                      return {
+                        ...prev,
+                        equipment: next.includes("bodyweight")
+                          ? next
+                          : (["bodyweight", ...next] as Equipment[]),
+                      };
+                    });
+                  }}
+                >
+                  <span className="text-xs font-semibold">{opt.label}</span>
+                  <span
+                    className={`text-[11px] font-normal ${selected ? "text-primary-foreground/80" : "text-muted-foreground"}`}
+                  >
+                    {opt.hint}
+                  </span>
+                </Button>
+              );
+            })}
+          </div>
+        </div>
       </form>
       <SwipeAlertStack alerts={alerts} onDismiss={dismissAlert} />
     </main>

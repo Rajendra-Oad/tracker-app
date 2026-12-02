@@ -14,25 +14,39 @@ import {
   defaultState,
   LEGACY_STORAGE_KEY,
   loadState,
+  normalizeLoadedState,
   parseImportedState,
+  saveRecoveryBackup,
   STORAGE_KEY,
   STORAGE_VERSION,
 } from "./app/appState";
 import { Button } from "./components/ui/button";
 import { Classic } from "./components/classic";
 import { AssetLoadingScreen } from "./components/loading/AssetLoadingScreen";
+import { BackupReminderBanner } from "./components/ui/BackupReminderBanner";
 import { CookieConsentBanner } from "./components/ui/CookieConsentBanner";
+import { IosInstallBanner } from "./components/ui/IosInstallBanner";
+import { PwaUpdateToast } from "./components/ui/PwaUpdateToast";
 import { Nav } from "./components/navigation/AppNavigation";
 import { Plan } from "./screens/Plan";
 import { ProgressView } from "./screens/ProgressCharts";
 import { TrainDashboard } from "./screens/TrainDashboard";
 import {
+  clearCookieConsent,
   getCookieConsent,
   hasWarmBootCache,
   markWarmBootCache,
   setCookieConsent,
   type CookieConsentChoice,
 } from "./lib/cookieConsent";
+import {
+  dismissBackupReminder,
+  dismissIosInstallPrompt,
+  markBackupCompleted,
+  requestPersistentStorage,
+  shouldShowBackupReminder,
+  shouldShowIosInstallPrompt,
+} from "./lib/storagePersistence";
 import { HealthDisclaimerScreen } from "./components/onboarding/HealthDisclaimerScreen";
 import {
   HistoryDetailDialog,
@@ -50,13 +64,13 @@ import {
   dateKey,
   exercisesForBodyPart,
   getMuscleTone,
-  getWeekNumber,
   LEVEL_NAMES,
   startOfWeek,
 } from "./features/dashboard/utils/dashboardUtils";
 import {
   applyPlanOverride,
   buildExercisesForIds,
+  getPlanWeek,
   getSessionPlanIds,
   STALE_WORKOUT_MS,
 } from "./features/workout/utils/workoutSession";
@@ -188,7 +202,13 @@ function AppContent() {
   const [cookieConsent, setCookieConsentState] = useState<CookieConsentChoice | null>(() =>
     getCookieConsent(),
   );
+  const [iosInstallDismissed, setIosInstallDismissed] = useState(
+    () => !shouldShowIosInstallPrompt(),
+  );
+  const [backupReminderAckCount, setBackupReminderAckCount] = useState(0);
   const undoTimerRef = useRef<number | null>(null);
+  const skipNextPersistRef = useRef(false);
+  const lastPersistedRef = useRef<string | null>(null);
 
   const handleCookieConsent = useCallback((choice: CookieConsentChoice) => {
     setCookieConsent(choice);
@@ -277,13 +297,58 @@ function AppContent() {
 
   useEffect(() => {
     if (state?._newerVersion) return;
+    if (skipNextPersistRef.current) {
+      skipNextPersistRef.current = false;
+      return;
+    }
+    const serialized = JSON.stringify({ ...state, _version: STORAGE_VERSION });
+    if (serialized === lastPersistedRef.current) return;
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...state, _version: STORAGE_VERSION }));
+      localStorage.setItem(STORAGE_KEY, serialized);
+      lastPersistedRef.current = serialized;
       setStorageError((prev) => (prev ? "" : prev));
     } catch {
       setStorageError("Progress can't be saved in this browser.");
     }
   }, [state]);
+
+  useEffect(() => {
+    const handleStorage = (event: StorageEvent) => {
+      if (event.storageArea !== window.localStorage) return;
+      if (event.key === null) {
+        skipNextPersistRef.current = true;
+        lastPersistedRef.current = null;
+        setCookieConsentState(null);
+        dispatch({ type: "RESET_ALL" });
+        return;
+      }
+      if (event.key !== STORAGE_KEY) return;
+      if (event.newValue === null) {
+        skipNextPersistRef.current = true;
+        lastPersistedRef.current = null;
+        dispatch({ type: "RESET_ALL" });
+        return;
+      }
+      if (event.newValue === lastPersistedRef.current) return;
+      try {
+        const parsed: unknown = JSON.parse(event.newValue);
+        const nextState = normalizeLoadedState(parsed);
+        skipNextPersistRef.current = true;
+        lastPersistedRef.current = event.newValue;
+        dispatch({ type: "IMPORT_STATE", nextState });
+      } catch {
+        // Ignore malformed cross-tab storage payloads
+      }
+    };
+    window.addEventListener("storage", handleStorage);
+    return () => window.removeEventListener("storage", handleStorage);
+  }, []);
+
+  const hasProfile = Boolean(state.profile);
+  useEffect(() => {
+    if (!hasProfile) return;
+    void requestPersistentStorage();
+  }, [hasProfile]);
 
   useEffect(() => {
     const pauseActiveHold = () => {
@@ -304,7 +369,7 @@ function AppContent() {
   );
 
   const sessionTarget = Math.min(6, Math.max(3, Number(state.profile?.frequency) || 3));
-  const planWeek = getWeekNumber(state.profile?.planStartedAt || state.log[0]?.d || Date.now());
+  const planWeek = getPlanWeek(state);
   const weekStart = startOfWeek(new Date());
   const currentWeekLogs = state.log.filter((entry) => new Date(entry.d) >= weekStart);
   const plannedWeekLogs = currentWeekLogs.filter((entry) => entry.kind !== "body-part");
@@ -319,6 +384,7 @@ function AppContent() {
     getSessionPlanIds(state, mobileSessionIndex),
     state.planOverrides,
     state.exerciseLevels,
+    planWeek,
   );
 
   const activeLoggedSetsCount = Object.values(state.sets || {}).filter(
@@ -386,7 +452,7 @@ function AppContent() {
     ? EXERCISES.find((item) => item.id === mobileExerciseId)
     : null;
   const activeExercise = rawActiveExercise
-    ? applyPlanOverride(rawActiveExercise, state.planOverrides, state.exerciseLevels)
+    ? applyPlanOverride(rawActiveExercise, state.planOverrides, state.exerciseLevels, planWeek)
     : null;
   const activeTotalSets = activeExercise?.setsCount || 3;
   const activeSetIndex = activeExercise
@@ -395,16 +461,17 @@ function AppContent() {
       ) ?? activeTotalSets)
     : 0;
 
-  const completeMobileSet = (repsValue: number) => {
+  const completeMobileSet = (repsValue: number, weightValue?: number) => {
     if (!activeExercise || activeSetIndex >= activeTotalSets) return;
     const sessionExercises = (mobileBodyPart ? exercisesForBodyPart(mobileBodyPart) : planExercises)
-      .map((item) => applyPlanOverride(item, state.planOverrides, state.exerciseLevels))
+      .map((item) => applyPlanOverride(item, state.planOverrides, state.exerciseLevels, planWeek))
       .filter((item): item is ResolvedExercise => Boolean(item));
     const loggedAt = Date.now();
     const payload = {
       exerciseId: activeExercise.id,
       setIndex: activeSetIndex,
       repsValue,
+      weightValue,
       sessionExercises,
       now: loggedAt,
     };
@@ -454,11 +521,14 @@ function AppContent() {
     anchor.click();
     anchor.remove();
     URL.revokeObjectURL(url);
+    markBackupCompleted(state.log.length);
+    setBackupReminderAckCount(state.log.length);
   };
 
   const importBackup = (rawText: string) => {
     const result = parseImportedState(rawText);
     if (result.error || !result.state) return { error: result.error };
+    saveRecoveryBackup(JSON.stringify({ ...state, _version: STORAGE_VERSION }));
     dispatch({ type: "IMPORT_STATE", nextState: result.state });
     return { ok: true };
   };
@@ -466,6 +536,8 @@ function AppContent() {
   const logout = () => {
     localStorage.removeItem(STORAGE_KEY);
     localStorage.removeItem(LEGACY_STORAGE_KEY);
+    clearCookieConsent();
+    setCookieConsentState(null);
     dispatch({ type: "RESET_ALL" });
     setSetupOpen(false);
     setSessionSummary(null);
@@ -668,7 +740,9 @@ function AppContent() {
   if (tab === "today" && mobileView === "exercise-list") {
     const exercises = mobileBodyPart
       ? exercisesForBodyPart(mobileBodyPart)
-          .map((exercise) => applyPlanOverride(exercise, state.planOverrides, state.exerciseLevels))
+          .map((exercise) =>
+            applyPlanOverride(exercise, state.planOverrides, state.exerciseLevels, planWeek),
+          )
           .filter((exercise): exercise is ResolvedExercise => Boolean(exercise))
       : planExercises;
     return (
@@ -702,7 +776,9 @@ function AppContent() {
   if (tab === "today" && mobileView === "exercise" && activeExercise) {
     const sessionExercises = mobileBodyPart
       ? exercisesForBodyPart(mobileBodyPart)
-          .map((exercise) => applyPlanOverride(exercise, state.planOverrides, state.exerciseLevels))
+          .map((exercise) =>
+            applyPlanOverride(exercise, state.planOverrides, state.exerciseLevels, planWeek),
+          )
           .filter((exercise): exercise is ResolvedExercise => Boolean(exercise))
       : planExercises;
     const currentIndex = sessionExercises.findIndex((item) => item.id === activeExercise.id);
@@ -750,6 +826,7 @@ function AppContent() {
         return Array.isArray(setsList) && setsList.length > 0;
       });
     const lastTimeSets = lastTimeEntry?.exerciseSets?.[activeExercise.id] || [];
+    const lastTimeSetWeights = lastTimeEntry?.exerciseSetWeights?.[activeExercise.id] || [];
     const restActiveForThis = Boolean(
       state.restEndsAt || state.restPendingFor?.exerciseId === activeExercise.id,
     );
@@ -764,6 +841,8 @@ function AppContent() {
           sessionLoggedSets={sessionLoggedSets}
           sessionTotalSets={sessionTotalSets}
           lastTimeSets={lastTimeSets}
+          lastTimeSetWeights={lastTimeSetWeights}
+          weightUnit={state.profile?.weightUnit || "kg"}
           theme={resolvedTheme}
           timerBase={state.timerBase || 0}
           timerStartedAt={state.timerStartedAt || null}
@@ -772,6 +851,7 @@ function AppContent() {
           restActiveForThis={restActiveForThis}
           setIndex={activeSetIndex}
           sets={state.sets}
+          setWeights={state.setWeights}
           effortRating={state.effort?.[activeExercise.id] || null}
           nextExercise={nextExercise}
           backLabel={backLabel}
@@ -822,8 +902,10 @@ function AppContent() {
         open={mobileProfileOpen}
         profile={state.profile}
         theme={state.theme}
+        cookieConsent={cookieConsent}
         storageError={storageError}
         onChangeTheme={(theme) => dispatch({ type: "SET_THEME", theme })}
+        onChangeCookieConsent={handleCookieConsent}
         onExportData={exportBackup}
         onImportData={importBackup}
         onClose={() => setMobileProfileOpen(false)}
@@ -909,7 +991,26 @@ function AppContent() {
           onDelete={(targetEntry) => dispatch({ type: "DELETE_LOG_ENTRY", targetEntry })}
         />
       )}
-      {!cookieConsent && <CookieConsentBanner onSelect={handleCookieConsent} />}
+      {!cookieConsent ? (
+        <CookieConsentBanner onSelect={handleCookieConsent} />
+      ) : backupReminderAckCount < state.log.length &&
+        shouldShowBackupReminder(state.log.length) ? (
+        <BackupReminderBanner
+          workoutCount={state.log.length}
+          onExport={exportBackup}
+          onDismiss={() => {
+            dismissBackupReminder(state.log.length);
+            setBackupReminderAckCount(state.log.length);
+          }}
+        />
+      ) : !iosInstallDismissed ? (
+        <IosInstallBanner
+          onDismiss={() => {
+            dismissIosInstallPrompt();
+            setIosInstallDismissed(true);
+          }}
+        />
+      ) : null}
     </>
   );
 }
@@ -934,11 +1035,14 @@ export default function App() {
           hasProfile={bootMeta.hasProfile}
           initialTab={bootMeta.initialTab}
           onComplete={() => {
-            markWarmBootCache();
+            if (getCookieConsent() === "accepted") {
+              markWarmBootCache();
+            }
             setBootDone(true);
           }}
         />
       )}
+      <PwaUpdateToast />
     </>
   );
 }

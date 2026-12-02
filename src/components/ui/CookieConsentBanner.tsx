@@ -10,7 +10,7 @@ export function CookieConsentBanner({ onSelect }: CookieConsentBannerProps) {
     <aside
       role="dialog"
       aria-label="Cookies and local storage notice"
-      className="pointer-events-none fixed inset-x-0 bottom-[calc(84px+env(safe-area-inset-bottom))] z-[110] flex justify-center px-4"
+      className="pointer-events-none fixed inset-x-0 bottom-[calc(84px+env(safe-area-inset-bottom))] z-40 flex justify-center px-4"
     >
       <div className="pointer-events-auto w-full max-w-[400px] rounded-[28px] border border-border bg-surface p-4 shadow-lg">
         <div className="flex items-start justify-between gap-3">
@@ -19,15 +19,15 @@ export function CookieConsentBanner({ onSelect }: CookieConsentBannerProps) {
               Cookies &amp; local storage
             </h2>
             <p className="text-xs leading-relaxed text-muted-foreground">
-              HTF uses essential browser storage to save your workouts offline and keep assets
-              cached. No tracking or ad cookies are used.{" "}
+              HTF uses essential browser storage to save your workouts offline and, if accepted,
+              keeps startup assets cached. No tracking, analytics, or ad cookies are used.{" "}
               <a
-                href="/legal.html"
+                href="/legal.html#cookies"
                 target="_blank"
                 rel="noopener noreferrer"
                 className="underline underline-offset-2 text-text/85 hover:text-text"
               >
-                Privacy &amp; terms
+                Cookie &amp; privacy policy
               </a>
             </p>
           </div>

@@ -16,9 +16,9 @@ export const ProfileSchema = z.object({
     .max(40, "Name must be 40 characters or fewer."),
   age: z
     .number()
-    .finite("Enter a valid age between 10 and 90.")
-    .min(10, "Enter a valid age between 10 and 90.")
-    .max(90, "Enter a valid age between 10 and 90."),
+    .finite("Enter a valid age between 13 and 90.")
+    .min(13, "Enter a valid age between 13 and 90.")
+    .max(90, "Enter a valid age between 13 and 90."),
   height: z
     .number()
     .finite("Enter a valid height between 120 cm and 220 cm.")

@@ -3,8 +3,11 @@ import { EXERCISES } from "../../../data/training";
 import {
   applyPlanOverride,
   buildPersonalizedSessionPlans,
+  computeMuscleShares,
   findSmartSwapExercise,
   getPeriodizationPhase,
+  seedExerciseLevelsForTrack,
+  trackToLadderIndex,
 } from "../utils/workoutSession";
 
 describe("expanded plan generator", () => {
@@ -55,5 +58,38 @@ describe("expanded plan generator", () => {
     const swap = findSmartSwapExercise(bench, ["bench-press"], ["bodyweight"]);
     expect(swap).not.toBeNull();
     expect(swap?.equipment).toBe("bodyweight");
+  });
+
+  it("maps starting and upgraded tracks to exercise ladder levels", () => {
+    expect(trackToLadderIndex("A")).toBe(0);
+    expect(trackToLadderIndex("B")).toBe(1);
+    expect(trackToLadderIndex("C")).toBe(2);
+    expect(trackToLadderIndex("D")).toBe(2);
+
+    const beginner = seedExerciseLevelsForTrack("A");
+    expect(beginner["push-ups"]).toBe(0);
+    expect(beginner["squats"]).toBe(0);
+
+    const upgraded = seedExerciseLevelsForTrack("B", { ...beginner, "push-ups": 2 });
+    expect(upgraded["push-ups"]).toBe(2);
+    expect(upgraded["squats"]).toBe(1);
+  });
+
+  it("computes muscle shares by muscle name rather than array position for all exercises", () => {
+    const pullUps = EXERCISES.find((e) => e.id === "pull-ups")!;
+    const shares = computeMuscleShares(pullUps);
+    const forearms = shares.find((s) => s.muscle === "Forearms")!;
+    expect(forearms.raw).toBe(64);
+    expect(shares.reduce((sum, s) => sum + s.pct, 0)).toBe(100);
+
+    for (const exercise of EXERCISES) {
+      expect(exercise.primary.length).toBeGreaterThan(0);
+      const exShares = computeMuscleShares(exercise);
+      expect(exShares).toHaveLength(exercise.muscles.length);
+      expect(exShares.reduce((sum, s) => sum + s.pct, 0)).toBe(100);
+      for (const share of exShares) {
+        expect(share.raw).toBe(exercise.muscleWeights?.[share.muscle]);
+      }
+    }
   });
 });

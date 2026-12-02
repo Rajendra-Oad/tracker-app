@@ -132,7 +132,7 @@ export function TrainDashboard({
                 type="button"
                 size="sm"
                 variant="outline"
-                className="h-9 px-3 rounded-xl text-xs font-medium"
+                className="h-11 px-3 rounded-xl text-xs font-medium"
                 onClick={() => onOpenSession(scheduledToday)}
               >
                 Session {scheduledToday + 1} today
@@ -267,7 +267,7 @@ export function TrainDashboard({
                         type="button"
                         size="sm"
                         variant="ghost"
-                        className="h-9 px-3 rounded-xl text-xs font-medium"
+                        className="h-11 px-3 rounded-xl text-xs font-medium"
                         aria-expanded={showYearSummary}
                         onClick={() => setShowYearSummary((value) => !value)}
                       >
@@ -299,7 +299,7 @@ export function TrainDashboard({
                 type="button"
                 size="sm"
                 variant="ghost"
-                className="h-9 px-3 rounded-xl text-xs font-medium"
+                className="h-11 px-3 rounded-xl text-xs font-medium"
                 onClick={onManagePlan}
               >
                 Manage <Icon name="right" size={14} />

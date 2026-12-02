@@ -19,6 +19,7 @@ export const ExerciseSchema = z.object({
   description: z.string(),
   technique: z.array(z.string()),
   muscles: z.array(z.string()),
+  muscleWeights: z.record(z.string(), z.number()).optional(),
   primary: z.array(MuscleActivationSchema),
   secondary: z.array(MuscleActivationSchema),
   stabilizers: z.array(MuscleActivationSchema),

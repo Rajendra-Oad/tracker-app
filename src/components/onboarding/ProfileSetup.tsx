@@ -10,15 +10,20 @@ import {
 import { Button } from "../ui/button";
 import { SmoothCaretInput } from "../ui/input";
 import { ToggleGroup, ToggleGroupItem } from "../ui/toggle-group";
+import { EQUIPMENT_OPTIONS } from "../../data/training";
 import {
   formatPersonName,
   getMinimumSafeGoalWeightKg,
   KG_TO_LBS,
 } from "../../features/dashboard/utils/dashboardUtils";
-import { buildPersonalizedSessionPlans } from "../../features/workout/utils/workoutSession";
+import {
+  buildPersonalizedSessionPlans,
+  seedExerciseLevelsForTrack,
+} from "../../features/workout/utils/workoutSession";
 import { ProfileSchema } from "../../schemas/profile";
 import type {
   AppState,
+  Equipment,
   Gender,
   Goal,
   HeightUnit,
@@ -48,6 +53,7 @@ interface SetupDraftState {
   goalW: string;
   goal: Goal;
   plan: number;
+  equipment: Equipment[];
   heightUnit?: HeightUnit;
   weightUnit?: WeightUnit;
 }
@@ -144,6 +150,11 @@ export function ProfileSetup({
     goal: state.profile?.goal || "gain",
     plan: 0,
     ...(state.profileDraft || {}),
+    equipment: state.profileDraft?.equipment?.length
+      ? state.profileDraft.equipment
+      : state.profile?.equipment?.length
+        ? state.profile.equipment
+        : ["bodyweight"],
     name:
       typeof state.profileDraft?.name === "string"
         ? state.profileDraft.name
@@ -317,7 +328,9 @@ export function ProfileSetup({
       height: +draft.height,
       heightUnit,
       weightUnit,
-      equipment: ["bodyweight"],
+      equipment: draft.equipment.includes("bodyweight")
+        ? draft.equipment
+        : (["bodyweight", ...draft.equipment] as Equipment[]),
       planStartedAt: state.profile?.planStartedAt || Date.now(),
     };
     const parsedProfile = ProfileSchema.safeParse(candidateProfile);
@@ -333,10 +346,12 @@ export function ProfileSetup({
       objective: profile.objective,
       equipment: profile.equipment,
     });
+    const selectedTrack = LEVELS[draft.plan] || "A";
     setState((value) => ({
       ...value,
       profile,
-      track: LEVELS[draft.plan] || "A",
+      track: selectedTrack,
+      exerciseLevels: seedExerciseLevelsForTrack(selectedTrack),
       planIds: personalized.planIds,
       sessionPlans: personalized.sessionPlans,
       planOverrides: personalized.planOverrides,
@@ -977,23 +992,61 @@ export function ProfileSetup({
             </div>
           )}
           {step === 6 && (
-            <div className="choice-grid">
-              {LEVELS.map((level, index) => (
-                <ChoiceCard
-                  key={level}
-                  selected={draft.plan === index}
-                  title={LEVEL_NAMES[level]}
-                  subtitle={
-                    [
-                      "Table and chair versions",
-                      "Floor work",
-                      "Advanced variations",
-                      "Hardest variations",
-                    ][index]
-                  }
-                  onClick={() => setDraft((item) => ({ ...item, plan: index }))}
-                />
-              ))}
+            <div className="flex flex-col gap-5">
+              <div className="choice-grid">
+                {LEVELS.map((level, index) => (
+                  <ChoiceCard
+                    key={level}
+                    selected={draft.plan === index}
+                    title={LEVEL_NAMES[level]}
+                    subtitle={
+                      [
+                        "Table and chair versions",
+                        "Floor work",
+                        "Advanced variations",
+                        "Hardest variations",
+                      ][index]
+                    }
+                    onClick={() => setDraft((item) => ({ ...item, plan: index }))}
+                  />
+                ))}
+              </div>
+              <section className="flex flex-col gap-2" aria-labelledby="setup-equipment-heading">
+                <h2
+                  id="setup-equipment-heading"
+                  className="text-xs font-medium text-muted-foreground"
+                >
+                  Available equipment
+                </h2>
+                <div className="choice-grid">
+                  {EQUIPMENT_OPTIONS.map((opt) => {
+                    const selected = opt.id === "bodyweight" || draft.equipment.includes(opt.id);
+                    return (
+                      <ChoiceCard
+                        key={opt.id}
+                        selected={selected}
+                        title={opt.label}
+                        subtitle={opt.hint}
+                        onClick={() => {
+                          if (opt.id === "bodyweight") return;
+                          setDraft((item) => {
+                            const has = item.equipment.includes(opt.id);
+                            const next = has
+                              ? item.equipment.filter((id) => id !== opt.id)
+                              : [...item.equipment, opt.id];
+                            return {
+                              ...item,
+                              equipment: next.includes("bodyweight")
+                                ? next
+                                : (["bodyweight", ...next] as Equipment[]),
+                            };
+                          });
+                        }}
+                      />
+                    );
+                  })}
+                </div>
+              </section>
             </div>
           )}
           <div className="row !flex-col !items-stretch !justify-end !gap-3 setup-actions">

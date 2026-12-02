@@ -107,10 +107,13 @@ export function ProgressCharts({
               }}
               aria-label="Chart metric"
             >
-              <ToggleGroupItem value="sessions" className="h-8 rounded-lg px-3 text-xs font-medium">
+              <ToggleGroupItem
+                value="sessions"
+                className="h-11 rounded-lg px-3 text-xs font-medium"
+              >
                 Sessions
               </ToggleGroupItem>
-              <ToggleGroupItem value="reps" className="h-8 rounded-lg px-3 text-xs font-medium">
+              <ToggleGroupItem value="reps" className="h-11 rounded-lg px-3 text-xs font-medium">
                 Reps
               </ToggleGroupItem>
             </ToggleGroup>
@@ -214,7 +217,7 @@ export function ProgressCharts({
               type="button"
               size="icon"
               variant="ghost"
-              className="h-7 w-7 rounded-lg"
+              className="h-11 w-11 rounded-lg"
               aria-label="About training focus"
               aria-expanded={showFocusInfo}
               aria-controls="training-focus-tooltip"

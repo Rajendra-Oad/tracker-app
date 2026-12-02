@@ -50,6 +50,7 @@ export const AppStateSchema = z.object({
   effort: z.record(z.string(), EffortRatingSchema),
   done: z.number().int().min(0),
   sets: z.record(z.string(), z.number()),
+  setWeights: z.record(z.string(), z.number().min(0)).catch({}),
   log: z.array(LogEntrySchema),
   bodyWeightLog: z.array(BodyWeightEntrySchema),
   warmupSession: WarmupSessionSchema,

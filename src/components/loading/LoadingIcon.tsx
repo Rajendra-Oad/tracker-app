@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef } from "react";
-import { cn } from "cn";
+import { cn } from "@/lib/utils";
 
 export interface LoadingIconProps {
   /** Target progress in [0, 1]. */

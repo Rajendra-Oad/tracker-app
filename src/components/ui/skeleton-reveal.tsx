@@ -1,13 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { cn } from "cn";
+import { cn } from "@/lib/utils";
 
 const revealedKeys = new Set<string>();
-
-function readCssNumber(name: string, fallback: number): number {
-  if (typeof window === "undefined") return fallback;
-  const value = parseFloat(getComputedStyle(document.documentElement).getPropertyValue(name));
-  return Number.isFinite(value) ? value : fallback;
-}
 
 export function SkeletonReveal({
   skeleton,
@@ -23,32 +17,17 @@ export function SkeletonReveal({
   revealKey?: string;
 }) {
   const [revealed, setRevealed] = useState(() => {
-    if (revealKey && revealedKeys.has(revealKey)) return true;
-    if (typeof window === "undefined") return false;
-    return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (ready) {
+      if (revealKey) revealedKeys.add(revealKey);
+      return true;
+    }
+    return Boolean(revealKey && revealedKeys.has(revealKey));
   });
 
   useEffect(() => {
-    if (!ready || revealed) {
-      if (revealed && revealKey) revealedKeys.add(revealKey);
-      return undefined;
-    }
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      if (revealKey) revealedKeys.add(revealKey);
-      setRevealed(true);
-      return undefined;
-    }
-
-    const pulseDur = readCssNumber("--pulse-dur", 1000);
-    const pulseCount = readCssNumber("--pulse-count", 1);
-    const totalMs = Math.max(0, pulseDur * pulseCount);
-
-    const timer = window.setTimeout(() => {
-      if (revealKey) revealedKeys.add(revealKey);
-      setRevealed(true);
-    }, totalMs);
-
-    return () => window.clearTimeout(timer);
+    if (!ready || revealed) return;
+    if (revealKey) revealedKeys.add(revealKey);
+    setRevealed(true);
   }, [ready, revealed, revealKey]);
 
   return (

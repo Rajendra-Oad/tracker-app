@@ -75,7 +75,7 @@ export function SessionExercises({
           type="button"
           size="icon"
           variant="outline"
-          className="h-9 w-9 rounded-xl"
+          className="h-11 w-11 rounded-xl"
           aria-label="Back to Train"
           onClick={onBack}
         >
@@ -109,7 +109,7 @@ export function SessionExercises({
                 type="button"
                 size="sm"
                 variant="outline"
-                className="h-9 px-3 rounded-xl text-xs font-medium"
+                className="h-11 px-3 rounded-xl text-xs font-medium"
                 onClick={() => setWarmupRunning((value) => !value)}
               >
                 {warmupRunning ? "Pause" : "Timer"}
@@ -119,7 +119,7 @@ export function SessionExercises({
               type="button"
               size="sm"
               variant="outline"
-              className="h-9 px-3 rounded-xl text-xs font-medium"
+              className="h-11 px-3 rounded-xl text-xs font-medium"
               onClick={() => {
                 if (warmupSkipped || warmupSeconds === 0) {
                   setWarmupRunning(false);

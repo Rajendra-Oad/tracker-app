@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { cn } from "cn";
+import { cn } from "@/lib/utils";
 import { Button } from "../ui/button";
 import { buildStartupAssetManifest } from "../../data/assetManifest";
 import { useAssetPreloader } from "../../hooks/useAssetPreloader";

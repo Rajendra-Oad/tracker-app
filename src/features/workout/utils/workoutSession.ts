@@ -1,9 +1,14 @@
 import { EXERCISES, getExerciseVariant } from "../../../data/training";
-import { getMuscleTone, isTimedExercise } from "../../dashboard/utils/dashboardUtils";
+import {
+  getMuscleTone,
+  getWeekNumber,
+  isTimedExercise,
+} from "../../dashboard/utils/dashboardUtils";
 import type {
   AppState,
   Equipment,
   Exercise,
+  Level,
   Objective,
   PlanOverride,
   ResolvedExercise,
@@ -61,6 +66,13 @@ export function getPeriodizationPhase(weekNumber: number = 1): PeriodizationPhas
   return PERIODIZATION_PHASES[(safeWeek - 1) % PERIODIZATION_PHASES.length];
 }
 
+export function getPlanWeek(
+  state: Pick<AppState, "profile" | "log">,
+  atMs: number = Date.now(),
+): number {
+  return getWeekNumber(state.profile?.planStartedAt || state.log?.[0]?.d || atMs, atMs);
+}
+
 function adjustTargetForPhase(target: string, phase: PeriodizationPhase): string {
   if (!phase.repsDelta) return target;
   if (isTimedExercise({ target })) {
@@ -92,6 +104,31 @@ export function formatRestShort(seconds: number = 90): string {
   const mins = Math.floor(safe / 60);
   const secs = safe % 60;
   return `${mins}:${String(secs).padStart(2, "0")}`;
+}
+
+const TRACK_LADDER_INDEX: Record<Level, number> = {
+  A: 0,
+  B: 1,
+  C: 2,
+  D: 2,
+};
+
+export function trackToLadderIndex(track: Level): number {
+  return TRACK_LADDER_INDEX[track] ?? 1;
+}
+
+export function seedExerciseLevelsForTrack(
+  track: Level,
+  currentLevels?: Record<string, number>,
+): Record<string, number> {
+  const targetIdx = trackToLadderIndex(track);
+  const nextLevels: Record<string, number> = { ...(currentLevels || {}) };
+  for (const exercise of EXERCISES) {
+    const info = getExerciseVariant(exercise, targetIdx);
+    const prev = nextLevels[exercise.id];
+    nextLevels[exercise.id] = typeof prev === "number" ? Math.max(prev, info.level) : info.level;
+  }
+  return nextLevels;
 }
 
 export function applyPlanOverride(
@@ -307,12 +344,130 @@ export function findSmartSwapExercise(
   return best;
 }
 
-export function playTimerTone(frequency: number = 660, duration: number = 0.09): void {
+export interface MuscleShare {
+  muscle: string;
+  tone: ReturnType<typeof getMuscleTone>;
+  raw: number;
+  toneVariant: number;
+  pct: number;
+  index: number;
+}
+
+const MUSCLE_LABEL_ALIASES: Record<string, string[]> = {
+  chest: ["pectoralis major", "pectoralis minor"],
+  triceps: ["triceps brachii"],
+  "front shoulders": ["anterior deltoid"],
+  "side shoulders": ["lateral deltoid"],
+  shoulders: ["anterior deltoid", "lateral deltoid", "rear deltoid"],
+  "upper traps": ["upper trapezius"],
+  back: ["latissimus dorsi", "rhomboids", "erector spinae"],
+  biceps: ["biceps brachii", "brachialis"],
+  forearms: ["forearm flexors"],
+  grip: ["forearm flexors"],
+  quads: ["quadriceps"],
+  quadriceps: ["quadriceps"],
+  glutes: ["gluteus maximus"],
+  hamstrings: ["hamstrings"],
+  calves: ["gastrocnemius", "soleus"],
+  core: ["rectus abdominis", "transverse abdominis", "core"],
+  "upper abs": ["rectus abdominis"],
+  "lower abs": ["rectus abdominis"],
+  obliques: ["obliques"],
+  "hip flexors": ["hip flexors"],
+};
+
+export function computeMuscleShares(exercise: Exercise): MuscleShare[] {
+  const muscleList = Array.isArray(exercise.muscles) ? exercise.muscles : [];
+  const allActivationStats = [
+    ...(Array.isArray(exercise.primary) ? exercise.primary : []),
+    ...(Array.isArray(exercise.secondary) ? exercise.secondary : []),
+    ...(Array.isArray(exercise.stabilizers) ? exercise.stabilizers : []),
+  ];
+  const statsByName = new Map<string, number>();
+  for (const stat of allActivationStats) {
+    if (stat?.name) {
+      statsByName.set(stat.name.toLowerCase(), Number(stat.activation) || 0);
+    }
+  }
+  const fallbackWeights = [45, 28, 17, 10];
+  const rawShares = muscleList.map((muscle, index) => {
+    const key = muscle.trim().toLowerCase();
+    const explicitWeight = exercise.muscleWeights?.[muscle];
+    let raw = typeof explicitWeight === "number" && explicitWeight > 0 ? explicitWeight : 0;
+    if (!raw) {
+      const directStat = statsByName.get(key);
+      if (directStat) {
+        raw = directStat;
+      } else {
+        const aliases = MUSCLE_LABEL_ALIASES[key] || [];
+        for (const alias of aliases) {
+          const matched = statsByName.get(alias);
+          if (matched) {
+            raw = matched;
+            break;
+          }
+        }
+      }
+    }
+    if (!raw) {
+      raw = fallbackWeights[index] || 10;
+    }
+    return { muscle, tone: getMuscleTone(muscle), raw };
+  });
+  const totalRaw = rawShares.reduce((sum, item) => sum + item.raw, 0) || 100;
+  const toneCounts: Record<string, number> = {};
+  const shares = rawShares.map((item, index) => {
+    const seen = toneCounts[item.tone] || 0;
+    toneCounts[item.tone] = seen + 1;
+    return {
+      ...item,
+      toneVariant: seen % 4,
+      pct: Math.max(4, Math.round((item.raw / totalRaw) * 100)),
+      index,
+    };
+  });
+  if (shares.length > 0) {
+    const sumPct = shares.reduce((sum, item) => sum + item.pct, 0);
+    shares[0].pct = Math.max(4, shares[0].pct + (100 - sumPct));
+  }
+  return shares;
+}
+
+let sharedTimerAudioCtx: AudioContext | null = null;
+
+function getTimerAudioContext(): AudioContext | null {
   try {
     const win = window as Window & { webkitAudioContext?: typeof AudioContext };
     const AudioCtx = window.AudioContext || win.webkitAudioContext;
-    if (!AudioCtx) return;
-    const ctx = new AudioCtx();
+    if (!AudioCtx) return null;
+    if (!sharedTimerAudioCtx || sharedTimerAudioCtx.state === "closed") {
+      sharedTimerAudioCtx = new AudioCtx();
+    }
+    return sharedTimerAudioCtx;
+  } catch {
+    return null;
+  }
+}
+
+export function unlockTimerAudio(): void {
+  try {
+    const ctx = getTimerAudioContext();
+    if (!ctx) return;
+    if (ctx.state === "suspended") {
+      ctx.resume().catch(() => {});
+    }
+  } catch {
+    // Ignore audio context restrictions on muted or locked devices.
+  }
+}
+
+export function playTimerTone(frequency: number = 660, duration: number = 0.09): void {
+  try {
+    const ctx = getTimerAudioContext();
+    if (!ctx) return;
+    if (ctx.state === "suspended") {
+      ctx.resume().catch(() => {});
+    }
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
     osc.type = "sine";
@@ -323,7 +478,10 @@ export function playTimerTone(frequency: number = 660, duration: number = 0.09):
     gain.connect(ctx.destination);
     osc.start();
     osc.stop(ctx.currentTime + duration);
-    osc.onended = () => ctx.close().catch(() => {});
+    osc.onended = () => {
+      osc.disconnect();
+      gain.disconnect();
+    };
   } catch {
     // Ignore audio context restrictions on muted or locked devices.
   }

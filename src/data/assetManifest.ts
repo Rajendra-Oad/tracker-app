@@ -108,22 +108,6 @@ export function buildStartupAssetManifest({
       src: '700 16px "Geist Variable"',
     },
     {
-      id: "font:geist-400",
-      kind: "font",
-      stage: "interface",
-      label: "Geist Regular",
-      critical: false,
-      src: '400 16px "Geist"',
-    },
-    {
-      id: "font:jakarta-600",
-      kind: "font",
-      stage: "interface",
-      label: "Plus Jakarta Sans",
-      critical: false,
-      src: '600 16px "Plus Jakarta Sans"',
-    },
-    {
       id: "fonts:document-ready",
       kind: "fonts-ready",
       stage: "interface",

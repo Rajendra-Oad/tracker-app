@@ -33,7 +33,10 @@ test("persists profile, workout log, and theme across reload", async ({ page }) 
   await page.reload();
 
   // Complete a workout
-  await page.getByRole("tab", { name: "Plan" }).click();
+  await page
+    .getByRole("navigation", { name: "Primary navigation" })
+    .getByRole("button", { name: "Plan" })
+    .click();
   await page.getByRole("button", { name: "Start workout" }).click();
   await page.getByRole("button", { name: /Push-ups/i }).click();
   await page.getByRole("button", { name: "Log set" }).click();

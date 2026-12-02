@@ -1,4 +1,10 @@
-import { Fragment, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
+import {
+  deleteCorruptBackup,
+  listCorruptBackups,
+  parseImportedState,
+  type LocalBackupEntry,
+} from "../app/appState";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -16,6 +22,7 @@ import { Icon, type IconName } from "../components/ui/Icon";
 import { Separator } from "../components/ui/separator";
 import { ToggleGroup, ToggleGroupItem } from "../components/ui/toggle-group";
 import { formatHeight, formatWeight, KG_TO_LBS } from "../features/dashboard/utils/dashboardUtils";
+import type { CookieConsentChoice } from "../lib/cookieConsent";
 import type { Objective, Profile, ThemeMode } from "../types";
 
 const OBJECTIVE_LABELS: Record<Objective, string> = {
@@ -47,8 +54,10 @@ export function ProfileDialog({
   open,
   profile,
   theme,
+  cookieConsent,
   storageError,
   onChangeTheme,
+  onChangeCookieConsent,
   onExportData,
   onImportData,
   onClose,
@@ -58,8 +67,10 @@ export function ProfileDialog({
   open: boolean;
   profile: Profile | null;
   theme: ThemeMode;
+  cookieConsent?: CookieConsentChoice | null;
   storageError: string;
   onChangeTheme: (theme: ThemeMode) => void;
+  onChangeCookieConsent?: (choice: CookieConsentChoice) => void;
   onExportData?: () => void;
   onImportData?: (rawText: string) => { error?: string } | undefined;
   onClose: () => void;
@@ -68,12 +79,25 @@ export function ProfileDialog({
 }) {
   const importInputRef = useRef<HTMLInputElement | null>(null);
   const [confirmingLogout, setConfirmingLogout] = useState(false);
+  const [pendingImport, setPendingImport] = useState<{
+    rawText: string;
+    name: string;
+    workoutCount: number;
+  } | null>(null);
+  const [recoveryBackups, setRecoveryBackups] = useState<LocalBackupEntry[]>([]);
   const [dataFeedback, setDataFeedback] = useState<{ type: "ok" | "error"; text: string } | null>(
     null,
   );
 
+  useEffect(() => {
+    if (open) {
+      setRecoveryBackups(listCorruptBackups());
+    }
+  }, [open]);
+
   const closeDialog = () => {
     setConfirmingLogout(false);
+    setPendingImport(null);
     setDataFeedback(null);
     onClose();
   };
@@ -136,7 +160,7 @@ export function ProfileDialog({
               size="sm"
               variant="outline"
               aria-label="Edit profile"
-              className="h-9 px-3 rounded-xl text-xs font-medium"
+              className="h-11 px-3 rounded-xl text-xs font-medium"
               onClick={onEdit}
             >
               Edit
@@ -189,7 +213,7 @@ export function ProfileDialog({
                   <ToggleGroupItem
                     key={value}
                     value={value}
-                    className="h-9 flex-1 gap-1.5 rounded-lg text-xs font-medium"
+                    className="h-11 flex-1 gap-1.5 rounded-lg text-xs font-medium"
                   >
                     <Icon name={icon} size={14} />
                     <span>{label}</span>
@@ -197,6 +221,38 @@ export function ProfileDialog({
                 ))}
               </ToggleGroup>
             </div>
+
+            {onChangeCookieConsent && (
+              <div className="flex flex-col gap-2">
+                <span className="text-xs font-medium text-muted-foreground">
+                  Storage &amp; cookies
+                </span>
+                <ToggleGroup
+                  type="single"
+                  value={cookieConsent ?? "essential"}
+                  onValueChange={(value) => {
+                    if (value === "essential" || value === "accepted") {
+                      onChangeCookieConsent(value);
+                    }
+                  }}
+                  aria-label="Storage and cookies preference"
+                  className="w-full"
+                >
+                  <ToggleGroupItem
+                    value="essential"
+                    className="h-11 flex-1 rounded-lg text-xs font-medium"
+                  >
+                    Essential only
+                  </ToggleGroupItem>
+                  <ToggleGroupItem
+                    value="accepted"
+                    className="h-11 flex-1 rounded-lg text-xs font-medium"
+                  >
+                    Accept all
+                  </ToggleGroupItem>
+                </ToggleGroup>
+              </div>
+            )}
 
             <div className="flex flex-col gap-2">
               <span className="text-xs font-medium text-muted-foreground">Data &amp; settings</span>
@@ -251,14 +307,101 @@ export function ProfileDialog({
                   if (!file) return;
                   try {
                     const text = await file.text();
-                    const result = onImportData?.(text);
-                    if (result?.error) setDataFeedback({ type: "error", text: result.error });
-                    else setDataFeedback({ type: "ok", text: "Backup restored." });
+                    const preview = parseImportedState(text);
+                    if (preview.error || !preview.state?.profile) {
+                      setDataFeedback({
+                        type: "error",
+                        text: preview.error || "Could not read backup JSON file.",
+                      });
+                      return;
+                    }
+                    setPendingImport({
+                      rawText: text,
+                      name: preview.state.profile.name,
+                      workoutCount: preview.state.log.length,
+                    });
                   } catch {
                     setDataFeedback({ type: "error", text: "Could not read selected file." });
                   }
                 }}
               />
+
+              {recoveryBackups.length > 0 && (
+                <div className="mt-2 flex flex-col gap-1.5">
+                  <span className="text-xs font-medium text-muted-foreground">
+                    Recovery backups ({recoveryBackups.length})
+                  </span>
+                  <Card className="overflow-hidden rounded-2xl border bg-card py-0 gap-0">
+                    {recoveryBackups.map((backup, index) => {
+                      const label = backup.timestamp
+                        ? new Date(backup.timestamp).toLocaleString(undefined, {
+                            month: "short",
+                            day: "numeric",
+                            hour: "2-digit",
+                            minute: "2-digit",
+                          })
+                        : backup.key;
+                      const parsed = parseImportedState(backup.raw);
+                      const restorable = Boolean(parsed.state?.profile && !parsed.error);
+                      return (
+                        <Fragment key={backup.key}>
+                          {index > 0 && <Separator />}
+                          <div className="flex items-center justify-between gap-2 px-3.5 py-2">
+                            <div className="min-w-0 flex-1">
+                              <p className="truncate text-xs font-medium text-foreground">
+                                {restorable ? `Backup · ${label}` : `Corrupt data · ${label}`}
+                              </p>
+                              <p className="truncate text-[11px] text-muted-foreground">
+                                {restorable
+                                  ? `${parsed.state?.profile?.name} (${parsed.state?.log.length || 0} workouts)`
+                                  : "Unreadable JSON snapshot"}
+                              </p>
+                            </div>
+                            <div className="flex shrink-0 items-center gap-1">
+                              {restorable && (
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant="outline"
+                                  className="h-11 rounded-xl px-3 text-xs font-medium"
+                                  onClick={() => {
+                                    const res = onImportData?.(backup.raw);
+                                    if (res?.error) {
+                                      setDataFeedback({ type: "error", text: res.error });
+                                    } else {
+                                      deleteCorruptBackup(backup.key);
+                                      setRecoveryBackups(listCorruptBackups());
+                                      setDataFeedback({
+                                        type: "ok",
+                                        text: "Recovery backup restored.",
+                                      });
+                                    }
+                                  }}
+                                >
+                                  Restore
+                                </Button>
+                              )}
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="ghost"
+                                className="h-11 rounded-xl px-3 text-xs font-medium text-destructive hover:text-destructive"
+                                aria-label={`Delete recovery backup from ${label}`}
+                                onClick={() => {
+                                  deleteCorruptBackup(backup.key);
+                                  setRecoveryBackups(listCorruptBackups());
+                                }}
+                              >
+                                Delete
+                              </Button>
+                            </div>
+                          </div>
+                        </Fragment>
+                      );
+                    })}
+                  </Card>
+                </div>
+              )}
 
               {dataFeedback && (
                 <p
@@ -286,6 +429,40 @@ export function ProfileDialog({
         </DrawerContent>
       </Drawer>
 
+      <AlertDialog
+        open={Boolean(pendingImport)}
+        onOpenChange={(nextOpen) => {
+          if (!nextOpen) setPendingImport(null);
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Replace current data?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Importing the backup for <strong>{pendingImport?.name}</strong> (
+              {pendingImport?.workoutCount ?? 0} workouts) will overwrite your current profile and
+              history. Your current state will be saved as a recovery backup first.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel className="h-11 rounded-xl font-medium">Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              className="h-11 rounded-xl font-medium"
+              onClick={() => {
+                if (!pendingImport) return;
+                const result = onImportData?.(pendingImport.rawText);
+                setPendingImport(null);
+                setRecoveryBackups(listCorruptBackups());
+                if (result?.error) setDataFeedback({ type: "error", text: result.error });
+                else setDataFeedback({ type: "ok", text: "Backup restored." });
+              }}
+            >
+              Import backup
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
       <AlertDialog open={confirmingLogout} onOpenChange={setConfirmingLogout}>
         <AlertDialogContent>
           <AlertDialogHeader>
@@ -296,12 +473,12 @@ export function ProfileDialog({
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel className="h-10 rounded-xl font-medium">
+            <AlertDialogCancel className="h-11 rounded-xl font-medium">
               Keep my data
             </AlertDialogCancel>
             <AlertDialogAction
               variant="destructive"
-              className="h-10 rounded-xl font-medium"
+              className="h-11 rounded-xl font-medium"
               onClick={() => {
                 setConfirmingLogout(false);
                 onLogout();

@@ -81,7 +81,7 @@ export function ExercisePickerDialog({
             type="button"
             size="icon"
             variant="outline"
-            className="h-9 w-9 rounded-xl"
+            className="h-11 w-11 rounded-xl"
             aria-label="Close exercise picker"
             onClick={handleClose}
           >
@@ -106,7 +106,7 @@ export function ExercisePickerDialog({
                 type="button"
                 size="icon"
                 variant="ghost"
-                className="absolute right-1.5 h-8 w-8 rounded-lg"
+                className="absolute right-1.5 h-11 w-11 rounded-lg"
                 aria-label="Clear search"
                 onClick={() => setQuery("")}
               >
@@ -130,7 +130,7 @@ export function ExercisePickerDialog({
                 key={filter}
                 value={filter}
                 variant="outline"
-                className="h-8 rounded-xl px-3 text-xs font-medium"
+                className="h-11 rounded-xl px-3 text-xs font-medium"
               >
                 {filter}
               </ToggleGroupItem>
@@ -156,7 +156,7 @@ export function ExercisePickerDialog({
                     type="button"
                     size="icon"
                     variant={added ? "secondary" : "outline"}
-                    className="h-9 w-9 shrink-0 rounded-xl"
+                    className="h-11 w-11 shrink-0 rounded-xl"
                     aria-label={
                       added
                         ? `${exercise.name} already in Session ${sessionNumber}`

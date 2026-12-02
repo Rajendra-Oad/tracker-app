@@ -251,4 +251,56 @@ describe("sessionEngine", () => {
     expect(updatedProfile.bodyWeightLog).toHaveLength(2);
     expect(updatedProfile.bodyWeightLog[1].weight).toBe(71.2);
   });
+
+  it("applies week > 1 periodization consistently across completeMobileSet, finishSession, and UPGRADE_TRACK", () => {
+    const now = new Date(2026, 2, 15, 10, 0, 0).getTime();
+    const twoWeeksAgo = now - 14 * 24 * 60 * 60 * 1000; // Peak week (week 3: +1 set, +2 reps)
+    let state = createTestState({
+      track: "A",
+      exerciseLevels: { "push-ups": 0 },
+      profile: {
+        name: "Alex",
+        age: 26,
+        height: 175,
+        weight: 70,
+        goalW: 74,
+        goal: "gain",
+        gender: "male",
+        frequency: 3,
+        objective: "muscle",
+        planStartedAt: twoWeeksAgo,
+      },
+    });
+
+    // Peak week has 4 sets for push-ups; setIndex 3 (4th set) must be accepted
+    for (let idx = 0; idx < 4; idx += 1) {
+      const res = completeMobileSet(state, {
+        exerciseId: "push-ups",
+        setIndex: idx,
+        repsValue: 14, // level 0 target is 10-12 -> Peak week is 12-14
+        now: now + idx * 1000,
+      });
+      expect(res.loggedSet).not.toBeNull();
+      state = res.state;
+    }
+
+    // 5th set should be rejected
+    const fifth = completeMobileSet(state, {
+      exerciseId: "push-ups",
+      setIndex: 4,
+      repsValue: 14,
+      now: now + 5000,
+    });
+    expect(fifth.loggedSet).toBeNull();
+
+    const finished = finishSession(state, { completedAt: now + 6000 });
+    expect(finished.summary?.sets).toBe(4);
+    expect(finished.state.progressionReady).toBe(true);
+    expect(finished.summary?.progressionSuggestions).toHaveLength(1);
+
+    const upgraded = appReducer(finished.state, { type: "UPGRADE_TRACK", nextTrack: "B" });
+    expect(upgraded.track).toBe("B");
+    expect(upgraded.exerciseLevels["push-ups"]).toBe(1);
+    expect(upgraded.progressionReady).toBe(false);
+  });
 });

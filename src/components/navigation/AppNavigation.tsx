@@ -22,7 +22,7 @@ export function ProfileTrigger({
       type="button"
       size="icon"
       variant="outline"
-      className="h-9 w-9 rounded-xl font-bold"
+      className="h-11 w-11 rounded-xl font-bold"
       aria-label={`Open ${profile?.name ? `${profile.name}'s profile` : "profile"}`}
       onClick={onOpen}
     >
@@ -112,7 +112,7 @@ export function Nav({
   }, [tab, moveTo]);
 
   return (
-    <nav className="bottom-nav t-tabs" role="tablist" aria-label="Primary navigation">
+    <nav className="bottom-nav t-tabs" aria-label="Primary navigation">
       <span ref={pillRef} className="t-tabs-pill" aria-hidden="true" />
       {items.map(([value, icon, label]) => {
         const active = tab === value;
@@ -123,8 +123,6 @@ export function Nav({
               tabRefs.current[value] = el;
             }}
             type="button"
-            role="tab"
-            aria-selected={active}
             className={`t-tab${active ? " on" : ""}`}
             aria-label={label}
             aria-current={active ? "page" : undefined}

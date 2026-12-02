@@ -26,7 +26,8 @@ describe("ProfileSchema", () => {
   it("rejects out-of-range age, height, weight, goalW, frequency, and empty/long names", () => {
     expect(ProfileSchema.safeParse({ ...baseProfile, name: "   " }).success).toBe(false);
     expect(ProfileSchema.safeParse({ ...baseProfile, name: "A".repeat(41) }).success).toBe(false);
-    expect(ProfileSchema.safeParse({ ...baseProfile, age: 9 }).success).toBe(false);
+    expect(ProfileSchema.safeParse({ ...baseProfile, age: 12 }).success).toBe(false);
+    expect(ProfileSchema.safeParse({ ...baseProfile, age: 13 }).success).toBe(true);
     expect(ProfileSchema.safeParse({ ...baseProfile, age: 91 }).success).toBe(false);
     expect(ProfileSchema.safeParse({ ...baseProfile, height: 119 }).success).toBe(false);
     expect(ProfileSchema.safeParse({ ...baseProfile, height: 221 }).success).toBe(false);

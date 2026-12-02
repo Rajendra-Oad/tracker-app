@@ -1,5 +1,5 @@
 import * as React from "react";
-import { cn } from "cn";
+import { cn } from "@/lib/utils";
 
 const NON_CARET_TYPES = new Set([
   "checkbox",

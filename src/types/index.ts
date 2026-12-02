@@ -82,6 +82,7 @@ export type AppAction =
       exerciseId: string;
       setIndex?: number;
       repsValue: number;
+      weightValue?: number;
       sessionExercises?: Exercise[];
       now?: number;
     }
