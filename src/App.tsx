@@ -817,27 +817,29 @@ function AppContent() {
     ? mobileBodyPart.name.toLowerCase()
     : getMuscleTone((activeExercise || planExercises[0])?.muscles?.[0] || "chest");
   const profileDialog = (
-    <ProfileDialog
-      open={mobileProfileOpen}
-      profile={state.profile}
-      theme={state.theme}
-      storageError={storageError}
-      onChangeTheme={(theme) => dispatch({ type: "SET_THEME", theme })}
-      onExportData={exportBackup}
-      onImportData={importBackup}
-      onClose={() => setMobileProfileOpen(false)}
-      onEdit={() => {
-        setMobileProfileOpen(false);
-        setMobileProfileEditOpen(true);
-      }}
-      onLogout={logout}
-    />
+    <Suspense fallback={null}>
+      <ProfileDialog
+        open={mobileProfileOpen}
+        profile={state.profile}
+        theme={state.theme}
+        storageError={storageError}
+        onChangeTheme={(theme) => dispatch({ type: "SET_THEME", theme })}
+        onExportData={exportBackup}
+        onImportData={importBackup}
+        onClose={() => setMobileProfileOpen(false)}
+        onEdit={() => {
+          setMobileProfileOpen(false);
+          setMobileProfileEditOpen(true);
+        }}
+        onLogout={logout}
+      />
+    </Suspense>
   );
 
   return (
     <>
       {storageBanner}
-      <Suspense fallback={<ScreenLoadingFallback />}>
+      <Suspense fallback={tab === "today" ? null : <ScreenLoadingFallback />}>
         <div key={tab} className="app-tab-panel" data-tab-dir={tabDirection}>
           {tab === "today" ? (
             <TrainDashboard
