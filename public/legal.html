@@ -314,8 +314,11 @@
         <h2>Local-first storage</h2>
         <p>
           HTF follows strict data minimization and stores only the training details you enter
-          locally in your browser&apos;s <code>localStorage</code> (<code>bw-tracker-v2</code>). No
-          account, email address, phone number, or server-side database is used.
+          locally in your browser&apos;s <code>IndexedDB</code> (<code>htf-db</code>), with
+          lightweight theme and boot preferences in <code>localStorage</code>. No account, email
+          address, phone number, or tracking database is used. Optional backups can be exported as
+          plain JSON or AES-256-GCM passphrase-encrypted <code>.htfenc</code> files, and optional
+          cloud sync encrypts all payloads on your device before upload.
         </p>
         <ul>
           <li>
@@ -427,8 +430,12 @@
         </p>
         <ul>
           <li>
-            <strong><code>bw-tracker-v2</code> (localStorage):</strong> saves your profile,
-            workouts, and body-weight logs offline.
+            <strong><code>htf-db</code> (IndexedDB):</strong> stores your profile, workouts, custom
+            exercises, body-weight &amp; measurement logs, and recovery backups offline.
+          </li>
+          <li>
+            <strong><code>htf-theme</code> &amp; <code>htf-boot-meta</code> (localStorage):</strong>
+            lightweight boot flags for instant theme and startup rendering.
           </li>
           <li>
             <strong><code>htf_consent</code> cookie &amp; <code>htf-cookie-consent</code>:</strong>

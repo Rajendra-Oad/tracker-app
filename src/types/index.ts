@@ -19,7 +19,7 @@ export type {
   ProfileDraft,
   WeightUnit,
 } from "../schemas/profile";
-export type { BodyWeightEntry, EffortRating, LogEntry } from "../schemas/log";
+export type { BodyMeasurementEntry, BodyWeightEntry, EffortRating, LogEntry } from "../schemas/log";
 export type {
   AppState,
   AppTab,
@@ -31,7 +31,7 @@ export type {
 } from "../schemas/state";
 
 import type { Exercise, PlanOverride } from "../schemas/exercise";
-import type { BodyWeightEntry, EffortRating, LogEntry } from "../schemas/log";
+import type { BodyMeasurementEntry, BodyWeightEntry, EffortRating, LogEntry } from "../schemas/log";
 import type { Level, Profile } from "../schemas/profile";
 import type { AppState, AppTab, MobileView, ThemeMode, WarmupSession } from "../schemas/state";
 
@@ -99,12 +99,19 @@ export type AppAction =
       updater: WarmupSession | ((prev: WarmupSession) => WarmupSession);
     }
   | { type: "UPDATE_PROFILE"; nextProfile: Profile }
+  | { type: "UPDATE_SCHEDULE"; scheduleDays: number[]; reminderTime?: string | null }
   | { type: "CHANGE_SESSION_PLAN"; sessionIndex: number; nextIds: string[] }
   | { type: "UPDATE_PLAN_OVERRIDE"; exerciseId: string; patch: PlanOverride }
   | { type: "UPGRADE_TRACK"; nextTrack: Level }
   | { type: "DELETE_LOG_ENTRY"; targetEntry: Pick<LogEntry, "id" | "d"> }
   | { type: "ADD_BODY_WEIGHT"; entry: BodyWeightEntry }
   | { type: "DELETE_BODY_WEIGHT"; id: string }
+  | { type: "ADD_CUSTOM_EXERCISE"; exercise: Exercise }
+  | { type: "DELETE_CUSTOM_EXERCISE"; id: string }
+  | { type: "ADD_MEASUREMENT"; entry: BodyMeasurementEntry }
+  | { type: "DELETE_MEASUREMENT"; id: string }
+  | { type: "SET_READINESS"; date: string; status: "fresh" | "moderate" | "sore" }
+  | { type: "TOGGLE_DELOAD_MODE"; enabled: boolean }
   | { type: "IMPORT_STATE"; nextState: AppState }
   | { type: "RESET_ALL" }
   | {

@@ -12,6 +12,7 @@ import { Icon } from "../components/ui/Icon";
 import { EXERCISES } from "../data/training";
 import {
   estimateSessionMinutes,
+  getDefaultScheduleDays,
   isTimedExercise,
   LEVEL_NAMES,
   parseTargetReps,
@@ -80,6 +81,8 @@ export function Plan({
   onUpdateOverride,
   onChangeLevel,
   onUpgradeTrack,
+  onCreateCustomExercise,
+  onUpdateSchedule,
 }: {
   state: AppState;
   target: number;
@@ -94,6 +97,8 @@ export function Plan({
   onUpdateOverride: (exerciseId: string, patch: PlanOverride) => void;
   onChangeLevel?: (exerciseId: string, nextLevel: number) => void;
   onUpgradeTrack: (nextTrack: Level) => void;
+  onCreateCustomExercise?: (exercise: Exercise) => void;
+  onUpdateSchedule?: (scheduleDays: number[], reminderTime?: string | null) => void;
 }) {
   const [selectedSession, setSelectedSession] = useState(() => Math.min(activeSession, target - 1));
   const [expandedExercise, setExpandedExercise] = useState<string | null>(null);
@@ -117,6 +122,7 @@ export function Plan({
     state.planOverrides,
     state.exerciseLevels,
     weekNumber,
+    state.customExercises || [],
   );
   const estimatedMinutes = estimateSessionMinutes(planExercises);
   const activeSetsCount = Object.values(state.sets || {}).filter((val) => Number(val) > 0).length;
@@ -337,6 +343,98 @@ export function Plan({
                     ? "Continue workout"
                     : "Start workout"}
           </Button>
+          {onUpdateSchedule && (
+            <div className="flex flex-col gap-2 border-t border-border pt-3">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-medium text-muted-foreground">Training days</span>
+                <span className="text-[11px] text-muted-foreground">
+                  {
+                    (state.profile?.scheduleDays?.length
+                      ? state.profile.scheduleDays
+                      : getDefaultScheduleDays(target)
+                    ).length
+                  }{" "}
+                  days/wk
+                </span>
+              </div>
+              <div
+                className="grid grid-cols-7 gap-1"
+                role="group"
+                aria-label="Weekly training days"
+              >
+                {["M", "T", "W", "T", "F", "S", "S"].map((label, dayIdx) => {
+                  const activeDays = state.profile?.scheduleDays?.length
+                    ? state.profile.scheduleDays
+                    : getDefaultScheduleDays(target);
+                  const selected = activeDays.includes(dayIdx);
+                  return (
+                    <Button
+                      key={dayIdx}
+                      type="button"
+                      size="sm"
+                      variant={selected ? "default" : "outline"}
+                      aria-pressed={selected}
+                      className="h-11 rounded-xl px-0 text-xs font-semibold"
+                      onClick={() => {
+                        const next = selected
+                          ? activeDays.filter((d) => d !== dayIdx)
+                          : [...activeDays, dayIdx];
+                        if (next.length === 0) return;
+                        onUpdateSchedule(next);
+                      }}
+                    >
+                      {label}
+                    </Button>
+                  );
+                })}
+              </div>
+              <div className="flex items-center justify-between gap-2 pt-1">
+                <label className="flex items-center gap-2 text-xs text-muted-foreground">
+                  <span>Reminder</span>
+                  <input
+                    type="time"
+                    aria-label="Workout reminder time"
+                    className="h-11 rounded-xl border border-border bg-surface px-2.5 text-xs text-foreground"
+                    value={state.profile?.reminderTime || ""}
+                    onChange={(e) => {
+                      const nextTime = e.target.value || null;
+                      if (
+                        nextTime &&
+                        typeof Notification !== "undefined" &&
+                        Notification.permission === "default"
+                      ) {
+                        void Notification.requestPermission().catch(() => {});
+                      }
+                      onUpdateSchedule(
+                        state.profile?.scheduleDays?.length
+                          ? state.profile.scheduleDays
+                          : getDefaultScheduleDays(target),
+                        nextTime,
+                      );
+                    }}
+                  />
+                </label>
+                {state.profile?.reminderTime && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    className="h-11 rounded-xl px-3 text-xs text-muted-foreground"
+                    onClick={() =>
+                      onUpdateSchedule(
+                        state.profile?.scheduleDays?.length
+                          ? state.profile.scheduleDays
+                          : getDefaultScheduleDays(target),
+                        null,
+                      )
+                    }
+                  >
+                    Clear
+                  </Button>
+                )}
+              </div>
+            </div>
+          )}
         </Card>
         {state.progressionReady && nextTrack && (
           <Card className="mobile-progression-card rounded-2xl border bg-card p-4 gap-3">
@@ -633,8 +731,10 @@ export function Plan({
         open={pickerOpen}
         sessionNumber={selectedSession + 1}
         planIds={planIds}
+        customExercises={state.customExercises || []}
         onClose={() => setPickerOpen(false)}
         onAddExercise={addExerciseToPlan}
+        onCreateCustomExercise={onCreateCustomExercise}
       />
       {planToast && (
         <PlanFeedbackToast

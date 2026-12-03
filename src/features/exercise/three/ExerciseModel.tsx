@@ -2,7 +2,6 @@ import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import { useGLTF } from "@react-three/drei";
 import * as THREE from "three";
-import { EXERCISE_MEDIA } from "../../../data/exerciseMedia";
 import {
   ALL_REGIONS,
   blendVertexRegionColor,
@@ -35,12 +34,6 @@ type TaggedMaterial = THREE.MeshPhysicalMaterial & { _htfVertexMaterial?: boolea
 
 const FLOOR_Y = -0.74;
 const PALM_SOLE_OFFSET = 0.032;
-
-for (const entry of Object.values(EXERCISE_MEDIA)) {
-  if (entry.modelUrl) {
-    useGLTF.preload(entry.modelUrl);
-  }
-}
 
 function ensureGeometryRegionWeights(child: THREE.Mesh): Float32Array | null {
   const skinIndex = child.geometry.attributes.skinIndex;
@@ -115,6 +108,7 @@ export default function ExerciseModel({
   isolationMode,
   palette,
   onBounds,
+  onReady,
 }: {
   exercise: string;
   modelUrl?: string;
@@ -133,6 +127,7 @@ export default function ExerciseModel({
   isolationMode: boolean;
   palette: ScenePalette;
   onBounds?: (bounds: ModelBoundsInfo) => void;
+  onReady?: () => void;
 }) {
   const group = useRef<THREE.Group | null>(null);
   const { scene, animations } = useGLTF(modelUrl);
@@ -222,6 +217,12 @@ export default function ExerciseModel({
     group.current.position.set(0, 0, 0);
     group.current.rotation.set(0, 0, 0);
   }, [exercise]);
+
+  useEffect(() => {
+    if (scene) {
+      onReady?.();
+    }
+  }, [scene, modelUrl, onReady]);
 
   useFrame((_, delta) => {
     let progress = 0;

@@ -11,9 +11,7 @@ interface HistoryRouteState {
   overlay?: AppOverlay;
 }
 
-export function buildPathForRoute(tab: AppTab, mobileView: MobileView): string {
-  if (mobileView === "exercise") return "/workout/exercise";
-  if (mobileView === "exercise-list") return "/workout";
+export function buildPathForRoute(tab: AppTab, _mobileView: MobileView): string {
   if (tab === "plan") return "/plan";
   if (tab === "progress") return "/progress";
   return "/";

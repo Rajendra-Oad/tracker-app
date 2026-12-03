@@ -33,7 +33,7 @@ export function BackupReminderBanner({
             type="button"
             size="sm"
             variant="outline"
-            className="h-9 flex-1 rounded-xl text-xs font-medium"
+            className="h-11 flex-1 rounded-xl text-xs font-medium"
             onClick={onDismiss}
           >
             Later
@@ -41,7 +41,7 @@ export function BackupReminderBanner({
           <Button
             type="button"
             size="sm"
-            className="h-9 flex-1 rounded-xl text-xs font-semibold"
+            className="h-11 flex-1 rounded-xl text-xs font-semibold"
             onClick={onExport}
           >
             Export backup

@@ -19,6 +19,7 @@ import {
   KG_TO_LBS,
 } from "../features/dashboard/utils/dashboardUtils";
 import { useRubberBand } from "../hooks/useRubberBand";
+import { triggerHaptic } from "../lib/visualPreferences";
 import { ProfileSchema } from "../schemas/profile";
 import type { Equipment, Gender, Goal, HeightUnit, Objective, Profile, WeightUnit } from "../types";
 
@@ -101,7 +102,7 @@ export function ProfileEdit({
     }
     setInvalidField(field);
     setErrorTick((tick) => tick + 1);
-    navigator.vibrate?.([18, 30, 24]);
+    triggerHaptic([18, 30, 24]);
     const id = `${Date.now()}-${Math.random()}`;
     setAlerts((value) => [...value.slice(-2), { id, message }]);
     window.setTimeout(() => dismissAlert(id), 4500);

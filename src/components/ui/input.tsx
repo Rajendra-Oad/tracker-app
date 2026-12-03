@@ -173,6 +173,13 @@ const Input = React.forwardRef<HTMLInputElement, InputProps>(
           onFocus={(e) => {
             setFocused(true);
             requestAnimationFrame(() => syncCaret(false));
+            const target = e.currentTarget;
+            window.setTimeout(() => {
+              target?.scrollIntoView?.({
+                block: "center",
+                behavior: reducedMotion ? "auto" : "smooth",
+              });
+            }, 220);
             onFocus?.(e);
           }}
           onBlur={(e) => {

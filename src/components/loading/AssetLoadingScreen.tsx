@@ -40,6 +40,7 @@ export function AssetLoadingScreen({
   const [exiting, setExiting] = useState(false);
   const [contentFading, setContentFading] = useState(false);
   const [fillSettled, setFillSettled] = useState(false);
+  const [retryKey, setRetryKey] = useState(0);
 
   const pctRef = useRef<HTMLDivElement | null>(null);
   const exitDelayTimerRef = useRef<number | null>(null);
@@ -55,7 +56,7 @@ export function AssetLoadingScreen({
   const { status, progress, isIndeterminate, stageMessage, failedAssets, retry, continueAnyway } =
     useAssetPreloader({
       manifest,
-      minDisplayMs: 450,
+      minDisplayMs: 160,
       reducedMotion,
     });
 
@@ -118,6 +119,7 @@ export function AssetLoadingScreen({
     setFillSettled(false);
     setContentFading(false);
     setExiting(false);
+    setRetryKey((k) => k + 1);
     retry();
   }, [retry]);
 
@@ -171,6 +173,7 @@ export function AssetLoadingScreen({
           isIndeterminate={showIndeterminateBar}
           isComplete={status === "ready"}
           reducedMotion={reducedMotion}
+          retryKey={retryKey}
           onDisplayProgress={handleDisplayProgress}
           onFillSettled={handleFillSettled}
         />
@@ -191,7 +194,13 @@ export function AssetLoadingScreen({
                 )}%`}
           </div>
 
-          <p className="mt-3 min-h-[1.375rem] text-[15px] font-medium text-text/75">
+          <p
+            key={stageMessage}
+            className={cn(
+              "mt-3 min-h-[1.375rem] text-[15px] font-medium text-text/75",
+              !reducedMotion && "animate-in fade-in duration-200",
+            )}
+          >
             {stageMessage}
           </p>
 
@@ -206,7 +215,7 @@ export function AssetLoadingScreen({
                 <Button
                   type="button"
                   size="sm"
-                  className="h-9 flex-1 rounded-xl text-xs font-semibold"
+                  className="h-11 flex-1 rounded-xl text-xs font-semibold"
                   onClick={handleRetry}
                 >
                   Retry
@@ -215,7 +224,7 @@ export function AssetLoadingScreen({
                   type="button"
                   size="sm"
                   variant="outline"
-                  className="h-9 flex-1 rounded-xl text-xs font-medium"
+                  className="h-11 flex-1 rounded-xl text-xs font-medium"
                   onClick={continueAnyway}
                 >
                   Continue

@@ -68,7 +68,7 @@ export function IosInstallBanner({ onDismiss }: IosInstallBannerProps) {
             type="button"
             size="sm"
             variant="outline"
-            className="h-9 flex-1 rounded-xl text-xs font-medium"
+            className="h-11 flex-1 rounded-xl text-xs font-medium"
             onClick={onDismiss}
           >
             Got it

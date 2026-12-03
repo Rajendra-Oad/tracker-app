@@ -23,8 +23,31 @@ test("edits profile, changes theme, and logs out clearing storage", async ({ pag
 
   // Returns to health disclaimer onboarding with empty storage
   await expect(page.getByRole("heading", { name: /Health & local data notice/i })).toBeVisible();
-  const stored = await page.evaluate(() => localStorage.getItem("bw-tracker-v2"));
-  const parsed = stored ? JSON.parse(stored) : null;
-  expect(parsed?.profile).toBeNull();
-  expect(parsed?.disclaimerAccepted).toBe(false);
+  const storageCleared = await page.evaluate(async () => {
+    const lsRaw = localStorage.getItem("bw-tracker-v2");
+    if (lsRaw !== null) return false;
+    return await new Promise<boolean>((resolve) => {
+      const req = indexedDB.open("htf-db");
+      req.onerror = () => resolve(true);
+      req.onsuccess = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains("meta")) {
+          db.close();
+          resolve(true);
+          return;
+        }
+        const tx = db.transaction("meta", "readonly");
+        const getReq = tx.objectStore("meta").get("appCore");
+        getReq.onsuccess = () => {
+          db.close();
+          resolve(getReq.result === undefined);
+        };
+        getReq.onerror = () => {
+          db.close();
+          resolve(true);
+        };
+      };
+    });
+  });
+  expect(storageCleared).toBe(true);
 });

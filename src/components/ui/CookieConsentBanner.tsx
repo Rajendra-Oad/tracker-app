@@ -37,7 +37,7 @@ export function CookieConsentBanner({ onSelect }: CookieConsentBannerProps) {
             type="button"
             size="sm"
             variant="outline"
-            className="h-9 flex-1 rounded-xl text-xs font-medium"
+            className="h-11 flex-1 rounded-xl text-xs font-medium"
             onClick={() => onSelect("essential")}
           >
             Essential only
@@ -45,7 +45,7 @@ export function CookieConsentBanner({ onSelect }: CookieConsentBannerProps) {
           <Button
             type="button"
             size="sm"
-            className="h-9 flex-1 rounded-xl text-xs font-semibold"
+            className="h-11 flex-1 rounded-xl text-xs font-semibold"
             onClick={() => onSelect("accepted")}
           >
             Accept

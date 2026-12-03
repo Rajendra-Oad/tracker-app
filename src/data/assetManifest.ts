@@ -2,11 +2,11 @@ export type LoadingStageId =
   "experience" | "interface" | "workout-data" | "visual-assets" | "finalizing";
 
 export const LOADING_STAGE_LABELS: Record<LoadingStageId, string> = {
-  experience: "Preparing your experience",
-  interface: "Loading interface",
-  "workout-data": "Preparing workout data",
+  experience: "Initializing your training environment",
+  interface: "Preparing typography & interface",
+  "workout-data": "Loading workout engine",
   "visual-assets": "Preparing visual assets",
-  finalizing: "Finalizing",
+  finalizing: "Almost ready",
 };
 
 export type AssetKind = "font" | "fonts-ready" | "image" | "chunk";
@@ -17,6 +17,7 @@ export interface StartupAssetItem {
   stage: LoadingStageId;
   label: string;
   critical: boolean;
+  weight?: number;
   src?: string;
   loadChunk?: () => Promise<unknown>;
 }
@@ -53,6 +54,7 @@ export function buildStartupAssetManifest({
         stage: "workout-data",
         label: "Onboarding flow",
         critical: true,
+        weight: 3,
         loadChunk: () => import("../components/onboarding/ProfileSetup"),
       }
     : initialTab === "plan"
@@ -62,6 +64,7 @@ export function buildStartupAssetManifest({
           stage: "workout-data",
           label: "Training plan",
           critical: true,
+          weight: 3,
           loadChunk: () => import("../screens/Plan"),
         }
       : initialTab === "progress"
@@ -71,6 +74,7 @@ export function buildStartupAssetManifest({
             stage: "workout-data",
             label: "Progress charts",
             critical: true,
+            weight: 3,
             loadChunk: () => import("../screens/ProgressCharts"),
           }
         : {
@@ -79,6 +83,7 @@ export function buildStartupAssetManifest({
             stage: "workout-data",
             label: "Today's workout",
             critical: true,
+            weight: 3,
             loadChunk: () => import("../screens/TrainDashboard"),
           };
 
@@ -89,6 +94,7 @@ export function buildStartupAssetManifest({
       stage: "interface",
       label: "Geist Variable Regular",
       critical: true,
+      weight: 1.5,
       src: '400 16px "Geist Variable"',
     },
     {
@@ -97,6 +103,7 @@ export function buildStartupAssetManifest({
       stage: "interface",
       label: "Geist Variable SemiBold",
       critical: true,
+      weight: 1.5,
       src: '600 16px "Geist Variable"',
     },
     {
@@ -105,6 +112,7 @@ export function buildStartupAssetManifest({
       stage: "interface",
       label: "Geist Variable Bold",
       critical: true,
+      weight: 1.5,
       src: '700 16px "Geist Variable"',
     },
     {
@@ -113,6 +121,7 @@ export function buildStartupAssetManifest({
       stage: "interface",
       label: "Typography system",
       critical: true,
+      weight: 2,
     },
     initialRouteChunk,
     {
@@ -121,6 +130,7 @@ export function buildStartupAssetManifest({
       stage: "visual-assets",
       label: "App icon",
       critical: false,
+      weight: 0.5,
       src: "/icon-192.svg",
     },
     {
@@ -129,6 +139,7 @@ export function buildStartupAssetManifest({
       stage: "visual-assets",
       label: "Male silhouette",
       critical: false,
+      weight: 0.5,
       src: "/male_icon_smooth_rounded.svg",
     },
     {
@@ -137,6 +148,7 @@ export function buildStartupAssetManifest({
       stage: "visual-assets",
       label: "Female silhouette",
       critical: false,
+      weight: 0.5,
       src: "/female_icon_smooth_rounded.svg",
     },
   ];

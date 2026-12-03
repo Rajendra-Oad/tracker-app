@@ -11,6 +11,7 @@ import {
   matchesBodyPart,
 } from "../features/dashboard/utils/dashboardUtils";
 import { useDialogBackHistory } from "../hooks/useAppHistory";
+import { CustomExerciseDialog } from "./CustomExerciseDialog";
 import type { Exercise } from "../types";
 
 const PICKER_FILTERS = ["All", ...BODY_PARTS.map((part) => part.name)];
@@ -19,17 +20,22 @@ export function ExercisePickerDialog({
   open,
   sessionNumber,
   planIds,
+  customExercises = [],
   onClose,
   onAddExercise,
+  onCreateCustomExercise,
 }: {
   open: boolean;
   sessionNumber: number;
   planIds: string[];
+  customExercises?: Exercise[];
   onClose: () => void;
   onAddExercise: (exercise: Exercise) => void;
+  onCreateCustomExercise?: (exercise: Exercise) => void;
 }) {
   const [query, setQuery] = useState("");
   const [muscleFilter, setMuscleFilter] = useState("All");
+  const [customOpen, setCustomOpen] = useState(false);
   const handleCloseRef = useRef<(() => void) | null>(null);
 
   const handleClose = () => {
@@ -47,7 +53,8 @@ export function ExercisePickerDialog({
   const activePart =
     muscleFilter === "All" ? null : BODY_PARTS.find((part) => part.name === muscleFilter);
   const normalizedQuery = query.trim().toLowerCase();
-  const filteredExercises = EXERCISES.filter((exercise) => {
+  const catalog = customExercises.length ? [...customExercises, ...EXERCISES] : EXERCISES;
+  const filteredExercises = catalog.filter((exercise) => {
     if (activePart && !exercise.muscles.some((muscle) => matchesBodyPart(activePart, muscle))) {
       return false;
     }
@@ -139,6 +146,17 @@ export function ExercisePickerDialog({
         </div>
 
         <div className="flex flex-col gap-2 overflow-y-auto px-5 pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))]">
+          {onCreateCustomExercise && (
+            <Button
+              type="button"
+              variant="outline"
+              className="h-11 w-full shrink-0 justify-center gap-2 rounded-xl text-xs font-semibold"
+              onClick={() => setCustomOpen(true)}
+            >
+              <Icon name="plus" size={14} />
+              <span>Create custom exercise</span>
+            </Button>
+          )}
           {filteredExercises.length ? (
             filteredExercises.map((exercise) => {
               const added = selectedSet.has(exercise.id);
@@ -182,6 +200,17 @@ export function ExercisePickerDialog({
           )}
         </div>
       </DrawerContent>
+      {onCreateCustomExercise && (
+        <CustomExerciseDialog
+          open={customOpen}
+          onClose={() => setCustomOpen(false)}
+          onSave={(exercise) => {
+            onCreateCustomExercise(exercise);
+            onAddExercise(exercise);
+            handleClose();
+          }}
+        />
+      )}
     </Drawer>
   );
 }

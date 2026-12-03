@@ -6,7 +6,15 @@ import tseslint from "typescript-eslint";
 
 export default [
   {
-    ignores: ["dist/**", "node_modules/**", "public/sw.js"],
+    ignores: [
+      "dist/**",
+      "node_modules/**",
+      "public/sw.js",
+      ".agents/**",
+      ".claude/**",
+      "playwright-report/**",
+      "test-results/**",
+    ],
   },
   js.configs.recommended,
   ...tseslint.configs.recommended,

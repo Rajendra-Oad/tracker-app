@@ -10,6 +10,8 @@ export interface LoadingIconProps {
   isComplete?: boolean;
   /** Respect prefers-reduced-motion. */
   reducedMotion?: boolean;
+  /** Incremented only on explicit retry to reset visual fill. */
+  retryKey?: number;
   /** Called once the visual fill reaches 100% and settles. */
   onFillSettled?: () => void;
   /** Optional callback to sync displayed percentage with the smooth fill. */
@@ -46,6 +48,7 @@ export function LoadingIcon({
   isIndeterminate = false,
   isComplete = false,
   reducedMotion = false,
+  retryKey = 0,
   onFillSettled,
   onDisplayProgress,
   className,
@@ -57,15 +60,16 @@ export function LoadingIcon({
   const svgRef = useRef<SVGSVGElement | null>(null);
   const wavePathRef = useRef<SVGPathElement | null>(null);
   const activeAnimRef = useRef<Animation | null>(null);
-  const shownRef = useRef(
+  const initialBootProgress =
     typeof window !== "undefined" &&
-      typeof (window as Window & { __htfBootProgress?: number }).__htfBootProgress === "number"
+    typeof (window as Window & { __htfBootProgress?: number }).__htfBootProgress === "number"
       ? Math.max(
           0,
           Math.min(0.95, (window as Window & { __htfBootProgress?: number }).__htfBootProgress!),
         )
-      : 0,
-  );
+      : 0;
+  const shownRef = useRef(initialBootProgress);
+  const prevRetryKeyRef = useRef(retryKey);
 
   const targetRef = useRef(progress);
   const indeterminateRef = useRef(isIndeterminate);
@@ -82,13 +86,14 @@ export function LoadingIcon({
   onFillSettledRef.current = onFillSettled;
   onDisplayProgressRef.current = onDisplayProgress;
 
-  // Reset settled guard and visual fill if loading restarts (e.g., retry)
+  // Reset settled guard and visual fill ONLY on explicit retry (never on initial mount handoff)
   useEffect(() => {
-    if (!isComplete && progress === 0) {
+    if (prevRetryKeyRef.current !== retryKey) {
+      prevRetryKeyRef.current = retryKey;
       settledFiredRef.current = false;
       shownRef.current = 0;
     }
-  }, [isComplete, progress]);
+  }, [retryKey]);
 
   // Reduced-motion static updates (no RAF loop)
   useEffect(() => {
@@ -229,7 +234,7 @@ export function LoadingIcon({
           <rect x="102" y="44" width="12" height="32" rx="4" />
         </g>
         <clipPath id={clipId}>
-          <path ref={wavePathRef} d={buildWavePath(0, 0, 0)} />
+          <path ref={wavePathRef} d={buildWavePath(initialBootProgress, 0, 0)} />
         </clipPath>
       </defs>
 

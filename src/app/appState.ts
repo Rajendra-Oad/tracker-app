@@ -1,6 +1,11 @@
 import { EXERCISES } from "../data/training";
-import { PlanOverrideSchema } from "../schemas/exercise";
-import { BodyWeightEntrySchema, EffortRatingSchema, LogEntrySchema } from "../schemas/log";
+import { ExerciseSchema, PlanOverrideSchema } from "../schemas/exercise";
+import {
+  BodyMeasurementEntrySchema,
+  BodyWeightEntrySchema,
+  EffortRatingSchema,
+  LogEntrySchema,
+} from "../schemas/log";
 import { LevelSchema, ProfileDraftSchema, ProfileSchema } from "../schemas/profile";
 import {
   AppStateSchema,
@@ -12,8 +17,10 @@ import {
 } from "../schemas/state";
 import type {
   AppState,
+  BodyMeasurementEntry,
   BodyWeightEntry,
   EffortRating,
+  Exercise,
   LogEntry,
   PlanOverride,
   RestPendingTarget,
@@ -32,19 +39,26 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === "object" && !Array.isArray(value);
 }
 
-function normalizeExerciseIds(list: unknown): string[] {
+function buildValidIdSet(extraIds?: Set<string>): Set<string> {
+  if (!extraIds || extraIds.size === 0) return validExerciseIds;
+  return new Set([...validExerciseIds, ...extraIds]);
+}
+
+function normalizeExerciseIds(list: unknown, extraIds?: Set<string>): string[] {
   if (!Array.isArray(list)) return [];
+  const allowed = buildValidIdSet(extraIds);
   return [
     ...new Set(
       list
         .map((item) => (typeof item === "number" ? EXERCISES[item]?.id : item))
-        .filter((id): id is string => typeof id === "string" && validExerciseIds.has(id)),
+        .filter((id): id is string => typeof id === "string" && allowed.has(id)),
     ),
   ];
 }
 
-function normalizeSets(rawSets: unknown): Record<string, number> {
+function normalizeSets(rawSets: unknown, extraIds?: Set<string>): Record<string, number> {
   if (!isRecord(rawSets)) return {};
+  const allowed = buildValidIdSet(extraIds);
   const next: Record<string, number> = {};
   for (const [key, value] of Object.entries(rawSets)) {
     if (!value) continue;
@@ -56,21 +70,22 @@ function normalizeSets(rawSets: unknown): Record<string, number> {
       continue;
     }
     const exerciseId = key.replace(/-\d+$/, "");
-    if (validExerciseIds.has(exerciseId) && /-\d+$/.test(key)) {
+    if (allowed.has(exerciseId) && /-\d+$/.test(key)) {
       next[key] = numericValue;
     }
   }
   return next;
 }
 
-function normalizeSetWeights(rawWeights: unknown): Record<string, number> {
+function normalizeSetWeights(rawWeights: unknown, extraIds?: Set<string>): Record<string, number> {
   if (!isRecord(rawWeights)) return {};
+  const allowed = buildValidIdSet(extraIds);
   const next: Record<string, number> = {};
   for (const [key, value] of Object.entries(rawWeights)) {
     const numericValue = Number(value);
     if (!Number.isFinite(numericValue) || numericValue <= 0) continue;
     const exerciseId = key.replace(/-\d+$/, "");
-    if (validExerciseIds.has(exerciseId) && /-\d+$/.test(key)) {
+    if (allowed.has(exerciseId) && /-\d+$/.test(key)) {
       next[key] = Math.round(numericValue * 10) / 10;
     }
   }
@@ -107,6 +122,10 @@ export const defaultState: AppState = {
   setWeights: {},
   log: [],
   bodyWeightLog: [],
+  customExercises: [],
+  measurementsLog: [],
+  deloadMode: false,
+  readiness: null,
   warmupSession: { done: {}, seconds: 150, skipped: false },
   start: null,
   activeDurationMs: 0,
@@ -131,6 +150,14 @@ export function migrate(raw: Record<string, unknown>): Record<string, unknown> {
     case 0:
     case 1: {
       const { hist: _hist, bw: _bw, warm: _warm, sd: _sd, week: _week, ...rest } = raw;
+      const customIds = new Set(
+        Array.isArray(raw.customExercises)
+          ? raw.customExercises
+              .filter((item): item is Record<string, unknown> => isRecord(item))
+              .map((item) => (typeof item.id === "string" ? item.id : ""))
+              .filter(Boolean)
+          : [],
+      );
       return {
         ...rest,
         _version: STORAGE_VERSION,
@@ -138,8 +165,10 @@ export function migrate(raw: Record<string, unknown>): Record<string, unknown> {
           typeof raw.disclaimerAccepted === "boolean"
             ? raw.disclaimerAccepted
             : Boolean(raw.profile),
-        planIds: Array.isArray(raw.planIds) ? normalizeExerciseIds(raw.planIds) : defaultPlanIds,
-        sets: normalizeSets(raw.sets),
+        planIds: Array.isArray(raw.planIds)
+          ? normalizeExerciseIds(raw.planIds, customIds)
+          : defaultPlanIds,
+        sets: normalizeSets(raw.sets, customIds),
         log: Array.isArray(raw.log)
           ? raw.log.map((entry, index) =>
               isRecord(entry)
@@ -149,7 +178,7 @@ export function migrate(raw: Record<string, unknown>): Record<string, unknown> {
                       typeof entry.id === "string" && entry.id
                         ? entry.id
                         : `${entry.d ?? "log"}-${index}`,
-                    exercises: normalizeExerciseIds(entry.exercises),
+                    exercises: normalizeExerciseIds(entry.exercises, customIds),
                   }
                 : entry,
             )
@@ -163,6 +192,15 @@ export function migrate(raw: Record<string, unknown>): Record<string, unknown> {
 }
 
 function recoverStateFields(raw: Record<string, unknown>): AppState {
+  const customExercises: Exercise[] = Array.isArray(raw.customExercises)
+    ? raw.customExercises
+        .map((item) => ExerciseSchema.safeParse(item))
+        .filter((res) => res.success)
+        .map((res) => res.data)
+    : [];
+  const customIds = new Set(customExercises.map((ex) => ex.id));
+  const allowedIds = buildValidIdSet(customIds);
+
   const disclaimerAccepted =
     typeof raw.disclaimerAccepted === "boolean" ? raw.disclaimerAccepted : Boolean(raw.profile);
 
@@ -187,7 +225,7 @@ function recoverStateFields(raw: Record<string, unknown>): AppState {
   const tab = tabResult.success ? tabResult.data : "today";
 
   const mobileExerciseId =
-    typeof raw.mobileExerciseId === "string" && validExerciseIds.has(raw.mobileExerciseId)
+    typeof raw.mobileExerciseId === "string" && allowedIds.has(raw.mobileExerciseId)
       ? raw.mobileExerciseId
       : null;
 
@@ -219,7 +257,7 @@ function recoverStateFields(raw: Record<string, unknown>): AppState {
         .map((res) => ({
           mobileView: res.data.mobileView,
           mobileExerciseId:
-            res.data.mobileExerciseId && validExerciseIds.has(res.data.mobileExerciseId)
+            res.data.mobileExerciseId && allowedIds.has(res.data.mobileExerciseId)
               ? res.data.mobileExerciseId
               : null,
         }))
@@ -249,7 +287,7 @@ function recoverStateFields(raw: Record<string, unknown>): AppState {
   const restPendingFor: RestPendingTarget | null =
     isRecord(raw.restPendingFor) &&
     typeof raw.restPendingFor.exerciseId === "string" &&
-    validExerciseIds.has(raw.restPendingFor.exerciseId)
+    allowedIds.has(raw.restPendingFor.exerciseId)
       ? {
           exerciseId: raw.restPendingFor.exerciseId,
           setIndex:
@@ -263,13 +301,15 @@ function recoverStateFields(raw: Record<string, unknown>): AppState {
   const trackResult = LevelSchema.safeParse(raw.track);
   const track = trackResult.success ? trackResult.data : "A";
 
-  const planIds = Array.isArray(raw.planIds) ? normalizeExerciseIds(raw.planIds) : defaultPlanIds;
+  const planIds = Array.isArray(raw.planIds)
+    ? normalizeExerciseIds(raw.planIds, customIds)
+    : defaultPlanIds;
 
   const rawLevels = isRecord(raw.exerciseLevels) ? raw.exerciseLevels : {};
   const exerciseLevels: Record<string, number> = {};
   for (const [exerciseId, level] of Object.entries(rawLevels)) {
     if (
-      validExerciseIds.has(exerciseId) &&
+      allowedIds.has(exerciseId) &&
       typeof level === "number" &&
       Number.isInteger(level) &&
       level >= 0 &&
@@ -283,7 +323,7 @@ function recoverStateFields(raw: Record<string, unknown>): AppState {
   const effort: Record<string, EffortRating> = {};
   for (const [exerciseId, val] of Object.entries(rawEffort)) {
     const parsedEffort = EffortRatingSchema.safeParse(val);
-    if (validExerciseIds.has(exerciseId) && parsedEffort.success) {
+    if (allowedIds.has(exerciseId) && parsedEffort.success) {
       effort[exerciseId] = parsedEffort.data;
     }
   }
@@ -293,14 +333,14 @@ function recoverStateFields(raw: Record<string, unknown>): AppState {
   for (const [key, list] of Object.entries(rawSessionPlans)) {
     const idx = Number(key);
     if (Number.isInteger(idx) && idx >= 0 && idx < 6 && Array.isArray(list)) {
-      sessionPlans[idx] = normalizeExerciseIds(list);
+      sessionPlans[idx] = normalizeExerciseIds(list, customIds);
     }
   }
 
   const rawOverrides = isRecord(raw.planOverrides) ? raw.planOverrides : {};
   const planOverrides: Record<string, PlanOverride> = {};
   for (const [exerciseId, entry] of Object.entries(rawOverrides)) {
-    if (!validExerciseIds.has(exerciseId) || !isRecord(entry)) continue;
+    if (!allowedIds.has(exerciseId) || !isRecord(entry)) continue;
     const setsVal = Number(entry.sets);
     const repsVal = Number(entry.reps);
     const restVal = Number(entry.rest);
@@ -319,8 +359,8 @@ function recoverStateFields(raw: Record<string, unknown>): AppState {
 
   const done =
     typeof raw.done === "number" && Number.isInteger(raw.done) && raw.done >= 0 ? raw.done : 0;
-  const sets = normalizeSets(raw.sets);
-  const setWeights = normalizeSetWeights(raw.setWeights);
+  const sets = normalizeSets(raw.sets, customIds);
+  const setWeights = normalizeSetWeights(raw.setWeights, customIds);
   const start =
     typeof raw.start === "number" && Number.isFinite(raw.start) && raw.start > 0 ? raw.start : null;
   const activeDurationMs =
@@ -343,7 +383,7 @@ function recoverStateFields(raw: Record<string, unknown>): AppState {
             ...entry,
             id:
               typeof entry.id === "string" && entry.id ? entry.id : `${entry.d ?? "log"}-${index}`,
-            exercises: normalizeExerciseIds(entry.exercises),
+            exercises: normalizeExerciseIds(entry.exercises, customIds),
           };
           const parsedEntry = LogEntrySchema.safeParse(candidate);
           return parsedEntry.success ? parsedEntry.data : null;
@@ -366,6 +406,24 @@ function recoverStateFields(raw: Record<string, unknown>): AppState {
           return parsedEntry.success ? parsedEntry.data : null;
         })
         .filter((entry): entry is BodyWeightEntry => entry !== null)
+        .sort((a, b) => a.d - b.d)
+    : [];
+
+  const measurementsLog: BodyMeasurementEntry[] = Array.isArray(raw.measurementsLog)
+    ? raw.measurementsLog
+        .map((entry, index) => {
+          if (!isRecord(entry)) return null;
+          const candidate = {
+            ...entry,
+            id:
+              typeof entry.id === "string" && entry.id
+                ? entry.id
+                : `bm-${entry.d ?? "entry"}-${index}`,
+          };
+          const parsedEntry = BodyMeasurementEntrySchema.safeParse(candidate);
+          return parsedEntry.success ? parsedEntry.data : null;
+        })
+        .filter((entry): entry is BodyMeasurementEntry => entry !== null)
         .sort((a, b) => a.d - b.d)
     : [];
 
@@ -400,6 +458,8 @@ function recoverStateFields(raw: Record<string, unknown>): AppState {
     setWeights,
     log,
     bodyWeightLog,
+    customExercises,
+    measurementsLog,
     warmupSession,
     start,
     activeDurationMs,
@@ -421,15 +481,14 @@ export function normalizeLoadedState(parsed: unknown): AppState {
   const directParse = AppStateSchema.safeParse(migrated);
   if (directParse.success) {
     const data = directParse.data;
+    const allowedIds = buildValidIdSet(new Set((data.customExercises || []).map((ex) => ex.id)));
     const fixedView =
       data.mobileView === "exercise" &&
-      (!data.mobileExerciseId || !validExerciseIds.has(data.mobileExerciseId))
+      (!data.mobileExerciseId || !allowedIds.has(data.mobileExerciseId))
         ? "exercise-list"
         : data.mobileView;
     const fixedExerciseId =
-      data.mobileExerciseId && validExerciseIds.has(data.mobileExerciseId)
-        ? data.mobileExerciseId
-        : null;
+      data.mobileExerciseId && allowedIds.has(data.mobileExerciseId) ? data.mobileExerciseId : null;
     const fixedLastSetAt =
       data.lastSetAt ?? (Object.keys(data.sets).length > 0 ? data.start : null);
     if (

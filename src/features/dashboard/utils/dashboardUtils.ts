@@ -133,14 +133,34 @@ export function getWeekNumber(
   return Math.max(1, Math.floor((currentUtc - startUtc) / 604800000) + 1);
 }
 
-export function getSuggestedDay(index: number, target: number): number {
+export function getDefaultScheduleDays(target: number): number[] {
   const daySets: Record<number, number[]> = {
     3: [0, 2, 4],
     4: [0, 2, 4, 6],
     5: [0, 1, 3, 5, 6],
     6: [0, 1, 2, 4, 5, 6],
   };
-  return (daySets[target] || daySets[3])[index] ?? 6;
+  return daySets[target] || daySets[3];
+}
+
+export function getSuggestedDay(index: number, target: number): number {
+  return getDefaultScheduleDays(target)[index] ?? 6;
+}
+
+export function getScheduledDayForSession(
+  index: number,
+  target: number,
+  scheduleDays?: number[] | null,
+): number {
+  if (Array.isArray(scheduleDays) && scheduleDays.length > 0) {
+    const valid = [...new Set(scheduleDays)]
+      .filter((d) => Number.isInteger(d) && d >= 0 && d <= 6)
+      .sort((a, b) => a - b);
+    if (valid.length > 0) {
+      return valid[index % valid.length];
+    }
+  }
+  return getSuggestedDay(index, target);
 }
 
 export function formatPersonName(value: string = ""): string {

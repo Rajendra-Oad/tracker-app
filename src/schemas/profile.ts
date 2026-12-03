@@ -46,6 +46,12 @@ export const ProfileSchema = z.object({
   heightUnit: HeightUnitSchema.optional(),
   weightUnit: WeightUnitSchema.optional(),
   equipment: z.array(EquipmentSchema).optional(),
+  scheduleDays: z.array(z.number().int().min(0).max(6)).optional(),
+  reminderTime: z
+    .string()
+    .regex(/^\d{2}:\d{2}$/)
+    .nullable()
+    .optional(),
   planStartedAt: z.number().finite().optional(),
 });
 

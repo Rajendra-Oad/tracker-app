@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import gsap from "gsap";
 import { CircleCheckIcon, CircleDotIcon, CircleIcon, RouteIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -58,20 +57,25 @@ export function PlanGenerationScreen({ onFinished }: { onFinished: () => void })
   useEffect(() => {
     if (!stepsRef.current) return undefined;
     const activeIndex = Math.min(completed, STEPS.length - 1);
-    const row = stepsRef.current.children[activeIndex];
-    if (!row) return undefined;
+    const row = stepsRef.current.children[activeIndex] as HTMLElement | undefined;
+    if (!row || typeof row.animate !== "function") return undefined;
     const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const tween = gsap.fromTo(
-      row,
+    const anim = row.animate(
+      [
+        {
+          opacity: reducedMotion ? 1 : 0.4,
+          transform: reducedMotion ? "none" : "translateY(8px) scale(0.985)",
+        },
+        { opacity: 1, transform: "translateY(0) scale(1)" },
+      ],
       {
-        opacity: reducedMotion ? 1 : 0.4,
-        y: reducedMotion ? 0 : 8,
-        scale: reducedMotion ? 1 : 0.985,
+        duration: reducedMotion ? 10 : 420,
+        easing: "cubic-bezier(0.22, 1, 0.36, 1)",
+        fill: "forwards",
       },
-      { opacity: 1, y: 0, scale: 1, duration: reducedMotion ? 0.01 : 0.42, ease: "power3.out" },
     );
     return () => {
-      tween.kill();
+      anim.cancel();
     };
   }, [completed]);
 
@@ -83,26 +87,58 @@ export function PlanGenerationScreen({ onFinished }: { onFinished: () => void })
       return () => window.clearTimeout(doneTimer);
     }
 
-    const tl = gsap.timeline({ onComplete: finishNow });
+    const anims: Animation[] = [];
+    const timers: number[] = [];
 
-    tl.to(contentRef.current, {
-      opacity: 0,
-      y: -12,
-      scale: 0.98,
-      duration: 0.34,
-      ease: "power2.inOut",
-    })
-      .fromTo(
-        heroRef.current,
-        { opacity: 0, scale: 0.92 },
-        { opacity: 1, scale: 1, duration: 0.44, ease: "power3.out" },
-        "-=0.06",
-      )
-      .to({}, { duration: 0.26 })
-      .to(rootRef.current, { opacity: 0, scale: 1.06, duration: 0.48, ease: "power3.inOut" });
+    if (contentRef.current?.animate) {
+      anims.push(
+        contentRef.current.animate(
+          [
+            { opacity: 1, transform: "translateY(0) scale(1)" },
+            { opacity: 0, transform: "translateY(-12px) scale(0.98)" },
+          ],
+          { duration: 340, easing: "ease-in-out", fill: "forwards" },
+        ),
+      );
+    }
+
+    timers.push(
+      window.setTimeout(() => {
+        if (heroRef.current?.animate) {
+          anims.push(
+            heroRef.current.animate(
+              [
+                { opacity: 0, transform: "scale(0.92)" },
+                { opacity: 1, transform: "scale(1)" },
+              ],
+              { duration: 440, easing: "cubic-bezier(0.22, 1, 0.36, 1)", fill: "forwards" },
+            ),
+          );
+        }
+      }, 280),
+    );
+
+    timers.push(
+      window.setTimeout(() => {
+        if (rootRef.current?.animate) {
+          const outAnim = rootRef.current.animate(
+            [
+              { opacity: 1, transform: "scale(1)" },
+              { opacity: 0, transform: "scale(1.06)" },
+            ],
+            { duration: 480, easing: "ease-in-out", fill: "forwards" },
+          );
+          anims.push(outAnim);
+          outAnim.onfinish = finishNow;
+        } else {
+          finishNow();
+        }
+      }, 980),
+    );
 
     return () => {
-      tl.kill();
+      timers.forEach((id) => window.clearTimeout(id));
+      anims.forEach((a) => a.cancel());
     };
   }, [phase, finishNow]);
 

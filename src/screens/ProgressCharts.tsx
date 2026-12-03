@@ -6,10 +6,12 @@ import { Card } from "../components/ui/card";
 import { Icon } from "../components/ui/Icon";
 import { ToggleGroup, ToggleGroupItem } from "../components/ui/toggle-group";
 import { formatElapsedTime, startOfWeek } from "../features/dashboard/utils/dashboardUtils";
+import { BodyMeasurementsSection } from "../features/progress/components/BodyMeasurementsSection";
 import { BodyWeightSection } from "../features/progress/components/BodyWeightSection";
+import { ExerciseAnalyticsSection } from "../features/progress/components/ExerciseAnalyticsSection";
 import { useRubberBand } from "../hooks/useRubberBand";
 import { buildSmoothPath } from "../features/progress/utils/chartUtils";
-import type { BodyWeightEntry, LogEntry, Profile } from "../types";
+import type { BodyMeasurementEntry, BodyWeightEntry, Exercise, LogEntry, Profile } from "../types";
 
 export function ProgressCharts({
   log,
@@ -22,6 +24,7 @@ export function ProgressCharts({
 }) {
   const [showFocusInfo, setShowFocusInfo] = useState(false);
   const [chartMetric, setChartMetric] = useState<"sessions" | "reps">("sessions");
+  const [chartRange, setChartRange] = useState<"6w" | "12w" | "all">("6w");
 
   useEffect(() => {
     if (!showFocusInfo) return undefined;
@@ -41,7 +44,8 @@ export function ProgressCharts({
     1,
     Math.floor((currentMonday.getTime() - journeyStart.getTime()) / 604800000) + 1,
   );
-  const weekCount = Math.min(6, availableWeeks);
+  const maxWeeks = chartRange === "6w" ? 6 : chartRange === "12w" ? 12 : 52;
+  const weekCount = Math.min(maxWeeks, availableWeeks);
   const chartStart = new Date(currentMonday);
   chartStart.setDate(chartStart.getDate() - (weekCount - 1) * 7);
   const weeks = Array.from({ length: weekCount }, (_, index) => {
@@ -99,24 +103,44 @@ export function ProgressCharts({
             </span>
           </div>
           {hasHistory && (
-            <ToggleGroup
-              type="single"
-              value={chartMetric}
-              onValueChange={(value) => {
-                if (value) setChartMetric(value as "sessions" | "reps");
-              }}
-              aria-label="Chart metric"
-            >
-              <ToggleGroupItem
-                value="sessions"
-                className="h-11 rounded-lg px-3 text-xs font-medium"
+            <div className="flex flex-wrap items-center gap-1.5">
+              <ToggleGroup
+                type="single"
+                value={chartRange}
+                onValueChange={(value) => {
+                  if (value === "6w" || value === "12w" || value === "all") setChartRange(value);
+                }}
+                aria-label="Chart timeframe"
               >
-                Sessions
-              </ToggleGroupItem>
-              <ToggleGroupItem value="reps" className="h-11 rounded-lg px-3 text-xs font-medium">
-                Reps
-              </ToggleGroupItem>
-            </ToggleGroup>
+                <ToggleGroupItem value="6w" className="h-11 rounded-lg px-2.5 text-xs font-medium">
+                  6W
+                </ToggleGroupItem>
+                <ToggleGroupItem value="12w" className="h-11 rounded-lg px-2.5 text-xs font-medium">
+                  12W
+                </ToggleGroupItem>
+                <ToggleGroupItem value="all" className="h-11 rounded-lg px-2.5 text-xs font-medium">
+                  All
+                </ToggleGroupItem>
+              </ToggleGroup>
+              <ToggleGroup
+                type="single"
+                value={chartMetric}
+                onValueChange={(value) => {
+                  if (value) setChartMetric(value as "sessions" | "reps");
+                }}
+                aria-label="Chart metric"
+              >
+                <ToggleGroupItem
+                  value="sessions"
+                  className="h-11 rounded-lg px-3 text-xs font-medium"
+                >
+                  Sessions
+                </ToggleGroupItem>
+                <ToggleGroupItem value="reps" className="h-11 rounded-lg px-3 text-xs font-medium">
+                  Reps
+                </ToggleGroupItem>
+              </ToggleGroup>
+            </div>
           )}
         </div>
         {!hasHistory ? (
@@ -278,6 +302,8 @@ export function ProgressView({
   profile,
   log,
   bodyWeightLog,
+  measurementsLog = [],
+  customExercises = [],
   plannedWeekLogs,
   sessionTarget,
   historyEntries,
@@ -286,10 +312,14 @@ export function ProgressView({
   onSelectHistoryEntry,
   onAddBodyWeight,
   onDeleteBodyWeight,
+  onAddMeasurement,
+  onDeleteMeasurement,
 }: {
   profile: Profile | null;
   log: LogEntry[];
   bodyWeightLog: BodyWeightEntry[];
+  measurementsLog?: BodyMeasurementEntry[];
+  customExercises?: Exercise[];
   plannedWeekLogs: LogEntry[];
   sessionTarget: number;
   historyEntries: LogEntry[];
@@ -298,6 +328,8 @@ export function ProgressView({
   onSelectHistoryEntry: (entry: LogEntry) => void;
   onAddBodyWeight: (entry: BodyWeightEntry) => void;
   onDeleteBodyWeight: (id: string) => void;
+  onAddMeasurement?: (entry: BodyMeasurementEntry) => void;
+  onDeleteMeasurement?: (id: string) => void;
 }) {
   const [showAllHistory, setShowAllHistory] = useState(false);
   const visibleHistory = showAllHistory ? historyEntries : historyEntries.slice(0, 8);
@@ -340,12 +372,24 @@ export function ProgressView({
         startedAt={profile?.planStartedAt || log[0]?.d}
         onStartWorkout={onStartWorkout}
       />
+      <ExerciseAnalyticsSection
+        log={log}
+        customExercises={customExercises}
+        weightUnit={profile?.weightUnit || "kg"}
+      />
       <BodyWeightSection
         profile={profile}
         entries={bodyWeightLog}
         onAddEntry={onAddBodyWeight}
         onDeleteEntry={onDeleteBodyWeight}
       />
+      {onAddMeasurement && onDeleteMeasurement && (
+        <BodyMeasurementsSection
+          entries={measurementsLog}
+          onAddEntry={onAddMeasurement}
+          onDeleteEntry={onDeleteMeasurement}
+        />
+      )}
       {historyEntries.length > 0 && (
         <Card className="rounded-[28px] border bg-card p-4 gap-3">
           <h2>Training history</h2>

@@ -30,6 +30,7 @@ import {
 import { useLiveNow } from "../hooks/useLiveNow";
 import { useRubberBand } from "../hooks/useRubberBand";
 import { useSwipeDismiss } from "../hooks/useSwipeDismiss";
+import { getLowPower2DMode, triggerHaptic } from "../lib/visualPreferences";
 import type { EffortRating, ResolvedExercise, UndoSetSnapshot, WeightUnit } from "../types";
 
 const ExerciseScene = lazy(() => import("../features/exercise/three/ExerciseScene"));
@@ -231,7 +232,18 @@ export function ExercisePlayer({
   const [setReps, setSetReps] = useState(defaultReps);
   const [setWeight, setSetWeight] = useState<number>(getInitialWeight);
   const [demoPlaying, setDemoPlaying] = useState(true);
-  const [prefer2D, setPrefer2D] = useState(false);
+  const [prefer2D, setPrefer2D] = useState(() => {
+    if (getLowPower2DMode()) return true;
+    const nav = navigator as Navigator & {
+      deviceMemory?: number;
+      connection?: { saveData?: boolean };
+    };
+    return Boolean(nav.connection?.saveData || (nav.deviceMemory && nav.deviceMemory <= 2));
+  });
+  const [model3DReady, setModel3DReady] = useState(false);
+  const [model3DError, setModel3DError] = useState(false);
+  const [model3DRetryKey, setModel3DRetryKey] = useState(0);
+  const [model3DStageText, setModel3DStageText] = useState("Loading 3D model…");
   const [selectedMuscleState, setSelectedMuscleState] = useState<{
     exerciseId: string | null;
     muscle: string | null;
@@ -280,10 +292,31 @@ export function ExercisePlayer({
     setSetWeight(fallbackWeight > 0 ? fallbackWeight : 0);
   }, [exercise.id, setIndex, defaultReps, setWeights, lastTimeSetWeights]);
 
+  const media = getExerciseMedia(exercise.id);
+  const has3DModel = Boolean(media.modelUrl);
+
   useEffect(() => {
     setDemoPlaying(true);
     lastCueSecondRef.current = null;
+    setModel3DReady(false);
+    setModel3DError(false);
+    setModel3DStageText("Loading 3D model…");
   }, [exercise.id]);
+
+  useEffect(() => {
+    if (!has3DModel || prefer2D || model3DReady || model3DError) return undefined;
+    const t1 = window.setTimeout(() => setModel3DStageText("Decoding model geometry…"), 450);
+    const t2 = window.setTimeout(
+      () => setModel3DStageText("Preparing muscle visualization…"),
+      1100,
+    );
+    const t3 = window.setTimeout(() => setModel3DStageText("Initializing training scene…"), 1800);
+    return () => {
+      window.clearTimeout(t1);
+      window.clearTimeout(t2);
+      window.clearTimeout(t3);
+    };
+  }, [exercise.id, model3DRetryKey, has3DModel, prefer2D, model3DReady, model3DError]);
 
   useEffect(() => {
     let sentinel: WakeLockSentinel | null = null;
@@ -335,18 +368,30 @@ export function ExercisePlayer({
       setRestAnnouncement("10 seconds of rest remaining");
     } else if (restSeconds === 3 || restSeconds === 2 || restSeconds === 1) {
       if (restSeconds === 3) setRestAnnouncement("3 seconds");
-      navigator.vibrate?.(35);
+      triggerHaptic(35);
       if (soundEnabled) playTimerTone(660, 0.08);
     } else if (restSeconds === 0) {
       setRestAnnouncement("Rest complete. Ready for next set.");
-      navigator.vibrate?.([140, 60, 140]);
+      triggerHaptic([140, 60, 140]);
       if (soundEnabled) playTimerTone(880, 0.18);
+      if (
+        document.visibilityState === "hidden" &&
+        typeof Notification !== "undefined" &&
+        Notification.permission === "granted"
+      ) {
+        try {
+          new Notification("HTF Rest Complete", {
+            body: `Ready for your next set of ${exercise.name}.`,
+            icon: "/icon-192.png",
+          });
+        } catch {
+          // Ignore notification errors
+        }
+      }
     }
-  }, [mode, restSeconds, restDuration, soundEnabled]);
+  }, [mode, restSeconds, restDuration, soundEnabled, exercise.name]);
 
   const isModelPlaying = mode === "active" && !timed && demoPlaying;
-  const media = getExerciseMedia(exercise.id);
-  const has3DModel = Boolean(media.modelUrl);
   const show3DStage = has3DModel && !prefer2D;
   const selectedMuscle =
     selectedMuscleState.exerciseId === exercise.id ? selectedMuscleState.muscle : null;
@@ -698,11 +743,11 @@ export function ExercisePlayer({
                 {has3DModel ? (
                   <>
                     <div
-                      className={`mobile-stage-layer ${show3DStage ? "is-active" : "is-inactive"}`}
-                      aria-hidden={!show3DStage}
+                      className={`mobile-stage-layer ${show3DStage && model3DReady && !model3DError ? "is-active" : "is-inactive"}`}
+                      aria-hidden={!show3DStage || !model3DReady || model3DError}
                     >
                       <ErrorBoundary
-                        resetKey={exercise.id}
+                        resetKey={`${exercise.id}-${model3DRetryKey}`}
                         fallback={
                           <ExerciseIllustration
                             exercise={exercise}
@@ -712,48 +757,71 @@ export function ExercisePlayer({
                         }
                       >
                         <div className="stage">
-                          <Suspense
-                            fallback={
-                              <div className="stage-loading">
-                                <ExerciseIllustration
-                                  exercise={exercise}
-                                  playing={isModelPlaying && show3DStage}
-                                  media={media}
-                                  loading3D
-                                />
-                              </div>
-                            }
-                          >
-                            <ExerciseScene
-                              exercise={exercise.name}
-                              modelUrl={media.modelUrl}
-                              groundContact={Boolean(media.groundContact)}
-                              muscles={exercise.muscles}
-                              theme={theme}
-                              playing={isModelPlaying && show3DStage}
-                              autoRotate={isModelPlaying && show3DStage}
-                              slow={false}
-                              speed={1}
-                              loop
-                              musclesVisible
-                              selectedMuscle={selectedMuscle}
-                              isolationMode={Boolean(selectedMuscle)}
-                              cameraView="front"
-                            />
+                          <Suspense fallback={null}>
+                            {!model3DError && (
+                              <ExerciseScene
+                                key={`${exercise.id}-${model3DRetryKey}`}
+                                exercise={exercise.name}
+                                modelUrl={media.modelUrl}
+                                groundContact={Boolean(media.groundContact)}
+                                muscles={exercise.muscles}
+                                theme={theme}
+                                playing={isModelPlaying && show3DStage}
+                                autoRotate={isModelPlaying && show3DStage}
+                                slow={false}
+                                speed={1}
+                                loop
+                                musclesVisible
+                                selectedMuscle={selectedMuscle}
+                                isolationMode={Boolean(selectedMuscle)}
+                                cameraView="front"
+                                onReady={() => setModel3DReady(true)}
+                                onContextLost={() => setModel3DError(true)}
+                              />
+                            )}
                           </Suspense>
                         </div>
                       </ErrorBoundary>
                     </div>
                     <div
-                      className={`mobile-stage-layer ${!show3DStage ? "is-active" : "is-inactive"}`}
-                      aria-hidden={show3DStage}
+                      className={`mobile-stage-layer ${!show3DStage || !model3DReady || model3DError ? "is-active" : "is-inactive"}`}
+                      aria-hidden={show3DStage && model3DReady && !model3DError}
                     >
                       <ExerciseIllustration
                         exercise={exercise}
-                        playing={isModelPlaying && !show3DStage}
+                        playing={isModelPlaying && (!show3DStage || !model3DReady || model3DError)}
                         media={media}
+                        loading3D={show3DStage && !model3DReady && !model3DError}
                       />
                     </div>
+                    {show3DStage && !model3DReady && !model3DError && (
+                      <div
+                        className="pointer-events-none absolute left-3 top-3 z-10 inline-flex items-center gap-2 rounded-full border border-border bg-background/85 px-3 py-1.5 text-[11px] font-medium text-muted-foreground backdrop-blur-sm"
+                        role="status"
+                        aria-live="polite"
+                      >
+                        <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-foreground" />
+                        <span>{model3DStageText}</span>
+                      </div>
+                    )}
+                    {show3DStage && model3DError && (
+                      <div className="absolute left-3 top-3 z-10 flex items-center gap-2 rounded-full border border-border bg-background/90 px-3 py-1 text-[11px] text-muted-foreground">
+                        <span>3D unavailable · 2D active</span>
+                        <button
+                          type="button"
+                          className="font-semibold text-foreground underline underline-offset-2"
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            setModel3DError(false);
+                            setModel3DReady(false);
+                            setModel3DStageText("Loading 3D model…");
+                            setModel3DRetryKey((k) => k + 1);
+                          }}
+                        >
+                          Retry
+                        </button>
+                      </div>
+                    )}
                   </>
                 ) : (
                   <div className="mobile-stage-layer is-active">
@@ -933,7 +1001,7 @@ export function ExercisePlayer({
                 className="h-14 flex-1 rounded-xl font-semibold"
                 onClick={() => {
                   unlockTimerAudio();
-                  navigator.vibrate?.(20);
+                  triggerHaptic(20);
                   onCompleteSet(setReps, supportsLoad && setWeight > 0 ? setWeight : undefined);
                 }}
               >

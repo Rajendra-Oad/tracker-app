@@ -21,8 +21,8 @@ import {
   TrendingUp,
   User,
   X,
-} from "lucide";
-import { MorphIcon, type IconNode, type MorphOptions, type SpringPreset } from "morphicons/react";
+  type LucideIcon,
+} from "lucide-react";
 
 export type IconName =
   | "dumbbell"
@@ -49,7 +49,7 @@ export type IconName =
 
 export type IconWeight = "Linear" | "Bold";
 
-const LUCIDE_ICONS: Record<IconName, IconNode> = {
+const LUCIDE_ICONS: Record<IconName, LucideIcon> = {
   dumbbell: Dumbbell,
   checks: SquareCheck,
   calendar: Calendar,
@@ -77,7 +77,6 @@ export function Icon({
   name,
   size = 20,
   weight = "Linear",
-  spring = "snappy",
   strokeWidth,
   className,
 }: {
@@ -85,14 +84,12 @@ export function Icon({
   size?: number;
   weight?: IconWeight;
   filled?: boolean;
-  spring?: SpringPreset | MorphOptions;
+  spring?: unknown;
   strokeWidth?: number;
   className?: string;
 }) {
-  const baseNode = LUCIDE_ICONS[name];
+  const IconComponent = LUCIDE_ICONS[name];
   const [pressed, setPressed] = useState(false);
-  const [pulseCount, setPulseCount] = useState(0);
-  const lastClickRef = useRef(0);
   const pulseTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -101,11 +98,7 @@ export function Icon({
     };
   }, []);
 
-  if (!baseNode) return null;
-
-  // Dynamically tighten spring and stroke speed on rapid clicks, defaulting to snappy
-  const dynamicSpring: SpringPreset | MorphOptions =
-    pulseCount > 1 && spring === "snappy" ? { stiffness: 520, damping: 28 } : spring;
+  if (!IconComponent) return null;
 
   const computedStrokeWidth = strokeWidth ?? (pressed ? 2.35 : weight === "Bold" ? 2.15 : 1.75);
 
@@ -115,30 +108,23 @@ export function Icon({
       data-weight={weight}
       aria-hidden="true"
       onPointerDown={() => {
-        const now = performance.now();
-        const rapid = now - lastClickRef.current < 320;
-        lastClickRef.current = now;
         setPressed(true);
-        setPulseCount((c) => (rapid ? c + 1 : 1));
         if (pulseTimerRef.current) window.clearTimeout(pulseTimerRef.current);
         pulseTimerRef.current = window.setTimeout(() => {
           setPressed(false);
-          setPulseCount(0);
         }, 180);
       }}
       onPointerUp={() => setPressed(false)}
       onPointerCancel={() => setPressed(false)}
       onPointerLeave={() => setPressed(false)}
     >
-      <MorphIcon
-        icon={baseNode}
+      <IconComponent
         size={size}
-        color="currentColor"
         strokeWidth={computedStrokeWidth}
-        spring={dynamicSpring}
-        reducedMotion="user"
         style={{
-          transition: "stroke-width 150ms cubic-bezier(0.22, 1, 0.36, 1)",
+          transform: pressed ? "scale(0.92)" : "scale(1)",
+          transition:
+            "transform 150ms cubic-bezier(0.22, 1, 0.36, 1), stroke-width 150ms cubic-bezier(0.22, 1, 0.36, 1)",
         }}
       />
     </span>

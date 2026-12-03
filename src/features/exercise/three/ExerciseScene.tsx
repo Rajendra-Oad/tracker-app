@@ -25,6 +25,8 @@ export default function ExerciseScene({
   selectedMuscle = null,
   isolationMode = false,
   autoTrack = false,
+  onReady,
+  onContextLost,
 }: {
   exercise: string;
   modelUrl?: string | null;
@@ -45,6 +47,8 @@ export default function ExerciseScene({
   selectedMuscle?: string | null;
   isolationMode?: boolean;
   autoTrack?: boolean;
+  onReady?: () => void;
+  onContextLost?: () => void;
 }) {
   const controls = useRef<ComponentRef<typeof OrbitControls> | null>(null);
   const [modelBounds, setModelBounds] = useState<ModelBoundsInfo | null>(null);
@@ -98,8 +102,14 @@ export default function ExerciseScene({
       className="h-full w-full"
       camera={{ position: cameraPositions[cameraView] || cameraPositions.front, fov: 38 }}
       gl={{ alpha: true, antialias: true }}
-      dpr={[1, 2]}
+      dpr={[1, 1.5]}
       aria-label={`${exercise} 3D demonstration`}
+      onCreated={({ gl }) => {
+        gl.domElement.addEventListener("webglcontextlost", (event) => {
+          event.preventDefault();
+          onContextLost?.();
+        });
+      }}
     >
       <CameraRig
         cameraView={cameraView}
@@ -129,6 +139,7 @@ export default function ExerciseScene({
           isolationMode={isolationMode}
           palette={palette}
           onBounds={setModelBounds}
+          onReady={onReady}
         />
       </Suspense>
       <ContactShadows

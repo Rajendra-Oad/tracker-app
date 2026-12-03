@@ -1,9 +1,17 @@
 import { useState, type FormEvent } from "react";
+import type { CookieConsentChoice } from "../../lib/cookieConsent";
+import { triggerHaptic } from "../../lib/visualPreferences";
 import { Button } from "../ui/button";
 import { Checkbox } from "../ui/checkbox";
+import { ToggleGroup, ToggleGroupItem } from "../ui/toggle-group";
 
-export function HealthDisclaimerScreen({ onAccept }: { onAccept: () => void }) {
+export function HealthDisclaimerScreen({
+  onAccept,
+}: {
+  onAccept: (consentChoice: CookieConsentChoice) => void;
+}) {
   const [checked, setChecked] = useState(false);
+  const [storageChoice, setStorageChoice] = useState<CookieConsentChoice>("accepted");
   const [error, setError] = useState("");
   const [errorTick, setErrorTick] = useState(0);
 
@@ -12,10 +20,10 @@ export function HealthDisclaimerScreen({ onAccept }: { onAccept: () => void }) {
     if (!checked) {
       setError("Please confirm that you understand this health notice before continuing.");
       setErrorTick((tick) => tick + 1);
-      navigator.vibrate?.([18, 30, 24]);
+      triggerHaptic([18, 30, 24]);
       return;
     }
-    onAccept();
+    onAccept(storageChoice);
   };
 
   return (
@@ -56,6 +64,28 @@ export function HealthDisclaimerScreen({ onAccept }: { onAccept: () => void }) {
               </a>
               .
             </p>
+          </div>
+
+          <div className="space-y-2 rounded-2xl border border-border bg-surface-muted/60 p-3">
+            <span className="block text-xs font-medium text-muted-foreground">
+              Offline storage &amp; asset caching (no tracking)
+            </span>
+            <ToggleGroup
+              type="single"
+              value={storageChoice}
+              onValueChange={(val) => {
+                if (val === "accepted" || val === "essential") setStorageChoice(val);
+              }}
+              aria-label="Offline storage preference"
+              className="w-full"
+            >
+              <ToggleGroupItem value="accepted" className="h-11 flex-1 rounded-lg text-xs">
+                Cache offline assets
+              </ToggleGroupItem>
+              <ToggleGroupItem value="essential" className="h-11 flex-1 rounded-lg text-xs">
+                Essential only
+              </ToggleGroupItem>
+            </ToggleGroup>
           </div>
 
           <div className="space-y-2 pt-2">

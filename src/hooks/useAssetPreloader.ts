@@ -56,13 +56,14 @@ function pickActiveStage(manifest: StartupAssetItem[], pendingIds: Set<string>):
 
 export function useAssetPreloader({
   manifest,
-  minDisplayMs = 450,
+  minDisplayMs = 150,
   reducedMotion = false,
   loadAsset = loadStartupAsset,
 }: UseAssetPreloaderOptions): UseAssetPreloaderResult {
   const [runId, setRunId] = useState(0);
   const [status, setStatus] = useState<PreloaderStatus>("loading");
   const [loadedCount, setLoadedCount] = useState(0);
+  const [loadedWeight, setLoadedWeight] = useState(0);
   const [stage, setStage] = useState<LoadingStageId>("experience");
   const [isIndeterminate, setIsIndeterminate] = useState(true);
   const [failedAssets, setFailedAssets] = useState<FailedAssetInfo[]>([]);
@@ -71,7 +72,11 @@ export function useAssetPreloader({
   const minDelayTimerRef = useRef<number | null>(null);
 
   const totalCount = manifest.length;
-  const effectiveMinDisplayMs = reducedMotion ? Math.min(minDisplayMs, 150) : minDisplayMs;
+  const totalWeight = useMemo(
+    () => manifest.reduce((sum, item) => sum + (item.weight ?? 1), 0),
+    [manifest],
+  );
+  const effectiveMinDisplayMs = reducedMotion ? 0 : minDisplayMs;
 
   const clearTimers = useCallback(() => {
     if (minDelayTimerRef.current !== null) {
@@ -122,10 +127,12 @@ export function useAssetPreloader({
 
     const pendingIds = new Set(manifest.map((item) => item.id));
     let succeeded = 0;
+    let accumulatedWeight = 0;
     const failures: FailedAssetInfo[] = [];
 
     setStatus("loading");
     setLoadedCount(0);
+    setLoadedWeight(0);
     setFailedAssets([]);
     setIsIndeterminate(true);
     setStage(pickActiveStage(manifest, pendingIds));
@@ -137,8 +144,10 @@ export function useAssetPreloader({
         .then(() => {
           if (controller.signal.aborted || settled) return;
           succeeded += 1;
+          accumulatedWeight += item.weight ?? 1;
           pendingIds.delete(item.id);
           setLoadedCount(succeeded);
+          setLoadedWeight(accumulatedWeight);
           setIsIndeterminate(false);
           setStage(pickActiveStage(manifest, pendingIds));
         })
@@ -199,9 +208,9 @@ export function useAssetPreloader({
 
   const progress = useMemo(() => {
     if (status === "ready") return 1;
-    if (totalCount === 0) return 0;
-    return Math.min(1, Math.max(0, loadedCount / totalCount));
-  }, [loadedCount, status, totalCount]);
+    if (totalWeight <= 0) return 0;
+    return Math.min(1, Math.max(0, loadedWeight / totalWeight));
+  }, [loadedWeight, status, totalWeight]);
 
   const stageMessage = useMemo(() => {
     if (status === "error") {

@@ -5,6 +5,7 @@ import { Button } from "../components/ui/button";
 import { Card } from "../components/ui/card";
 import { Icon } from "../components/ui/Icon";
 import { SkeletonReveal } from "../components/ui/skeleton-reveal";
+import { ToggleGroup, ToggleGroupItem } from "../components/ui/toggle-group";
 import { DashboardSkeletonContent } from "../features/dashboard/components/DashboardSkeleton";
 import { useRubberBand } from "../hooks/useRubberBand";
 import { EXERCISES } from "../data/training";
@@ -15,7 +16,7 @@ import {
   formatElapsedTime,
   getGreeting,
   getMuscleTone,
-  getSuggestedDay,
+  getScheduledDayForSession,
   getWeeklyStreak,
   matchesBodyPart,
   startOfWeek,
@@ -39,6 +40,9 @@ export function TrainDashboard({
   onResumeWorkout,
   onOpenBodyPart,
   onManagePlan,
+  onPersonalize,
+  onSetReadiness,
+  onToggleDeload,
 }: {
   state: AppState;
   log: LogEntry[];
@@ -51,6 +55,9 @@ export function TrainDashboard({
   onResumeWorkout: () => void;
   onOpenBodyPart: (part: BodyPartDefinition) => void;
   onManagePlan: () => void;
+  onPersonalize?: () => void;
+  onSetReadiness?: (date: string, status: "fresh" | "moderate" | "sore") => void;
+  onToggleDeload?: (enabled: boolean) => void;
 }) {
   const firstDay = startOfWeek(new Date());
   const todayIndex = (new Date().getDay() + 6) % 7;
@@ -79,8 +86,9 @@ export function TrainDashboard({
   const plannedWeekEntries = weekEntries.filter((entry) => entry.kind !== "body-part");
   const currentYear = new Date().getFullYear();
   const yearEntries = log.filter((entry) => new Date(entry.d).getFullYear() === currentYear);
+  const customSchedule = state.profile?.scheduleDays;
   const scheduledSession = Array.from({ length: target }, (_, index) => index).find(
-    (index) => getSuggestedDay(index, target) === selectedDay,
+    (index) => getScheduledDayForSession(index, target, customSchedule) === selectedDay,
   );
   const selectedDate = new Date(firstDay);
   selectedDate.setDate(firstDay.getDate() + selectedDay);
@@ -90,7 +98,7 @@ export function TrainDashboard({
       ? null
       : plannedWeekEntries.find((entry) => entry.session === scheduledSession) || null;
   const scheduledToday = Array.from({ length: target }, (_, index) => index).find(
-    (index) => getSuggestedDay(index, target) === todayIndex,
+    (index) => getScheduledDayForSession(index, target, customSchedule) === todayIndex,
   );
   const todayComplete = weekEntries.some((entry) => dateKey(entry.d) === dateKey(new Date()));
   const streakWeeks = getWeeklyStreak(log);
@@ -112,7 +120,7 @@ export function TrainDashboard({
       index,
       completed: weekEntries.some((entry) => dateKey(entry.d) === key),
       planned: Array.from({ length: target }, (_, session) => session).some(
-        (session) => getSuggestedDay(session, target) === index,
+        (session) => getScheduledDayForSession(session, target, customSchedule) === index,
       ),
     };
   });
@@ -142,6 +150,26 @@ export function TrainDashboard({
         />
 
         <div className="mobile-dashboard">
+          {!state.profile && onPersonalize && (
+            <Card className="rounded-2xl border bg-card p-4 gap-3">
+              <div className="flex items-center justify-between gap-3">
+                <div className="min-w-0 flex-1">
+                  <h2 className="text-sm font-semibold text-foreground">Personalize your plan</h2>
+                  <p className="text-xs text-muted-foreground">
+                    Using default Beginner routine. Set your goals in 60s.
+                  </p>
+                </div>
+                <Button
+                  type="button"
+                  size="sm"
+                  className="h-11 shrink-0 rounded-xl px-4 text-xs font-semibold"
+                  onClick={onPersonalize}
+                >
+                  Setup
+                </Button>
+              </div>
+            </Card>
+          )}
           {hasActiveWorkout && (
             <Card
               data-tone={activeResumeTone}
@@ -368,6 +396,65 @@ export function TrainDashboard({
               </button>
             )}
           </section>
+
+          {(onSetReadiness || onToggleDeload) && (
+            <Card
+              className="rounded-2xl border bg-card p-4 gap-2.5"
+              aria-label="Recovery and readiness"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-sm font-semibold text-foreground">
+                    Recovery &amp; readiness
+                  </h2>
+                  <p className="text-xs text-muted-foreground">
+                    {state.deloadMode
+                      ? "Deload active (−1 set, −1 rep, −15s rest)"
+                      : scheduledToday === undefined
+                        ? "Rest day · focus on sleep & mobility"
+                        : "Check in before training"}
+                  </p>
+                </div>
+                {onToggleDeload && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant={state.deloadMode ? "default" : "outline"}
+                    aria-pressed={Boolean(state.deloadMode)}
+                    className="h-11 rounded-xl px-3 text-xs font-medium"
+                    onClick={() => onToggleDeload(!state.deloadMode)}
+                  >
+                    {state.deloadMode ? "Deload On" : "Deload"}
+                  </Button>
+                )}
+              </div>
+              {onSetReadiness && (
+                <ToggleGroup
+                  type="single"
+                  value={
+                    state.readiness?.date === dateKey(new Date()) ? state.readiness.status : ""
+                  }
+                  onValueChange={(val) => {
+                    if (val === "fresh" || val === "moderate" || val === "sore") {
+                      onSetReadiness(dateKey(new Date()), val);
+                    }
+                  }}
+                  aria-label="Today's readiness"
+                  className="w-full"
+                >
+                  <ToggleGroupItem value="fresh" className="h-11 flex-1 rounded-lg text-xs">
+                    Fresh
+                  </ToggleGroupItem>
+                  <ToggleGroupItem value="moderate" className="h-11 flex-1 rounded-lg text-xs">
+                    Moderate
+                  </ToggleGroupItem>
+                  <ToggleGroupItem value="sore" className="h-11 flex-1 rounded-lg text-xs">
+                    Sore
+                  </ToggleGroupItem>
+                </ToggleGroup>
+              )}
+            </Card>
+          )}
 
           <section className="mobile-body-parts">
             <div className="mobile-section-heading">

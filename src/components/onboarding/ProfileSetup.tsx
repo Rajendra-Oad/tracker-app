@@ -130,12 +130,14 @@ export function ProfileSetup({
   setState,
   onCancel,
   onComplete,
+  onSkip,
   nameOnly = false,
 }: {
   state: AppState;
   setState: (updater: (prev: AppState) => AppState) => void;
   onCancel?: () => void;
   onComplete?: () => void;
+  onSkip?: () => void;
   nameOnly?: boolean;
 }) {
   const [step, setStep] = useState<number>(nameOnly ? 1 : state.profileStep || 1);
@@ -1063,10 +1065,19 @@ export function ProfileSetup({
               <Button
                 type="button"
                 variant="ghost"
-                className="h-10 self-center rounded-xl px-5 font-medium text-muted-foreground hover:text-foreground"
+                className="h-11 self-center rounded-xl px-5 font-medium text-muted-foreground hover:text-foreground"
                 onClick={goBack}
               >
                 Go back
+              </Button>
+            ) : onSkip && !nameOnly ? (
+              <Button
+                type="button"
+                variant="ghost"
+                className="h-11 self-center rounded-xl px-5 font-medium text-muted-foreground hover:text-foreground"
+                onClick={onSkip}
+              >
+                Skip &amp; explore app
               </Button>
             ) : null}
           </div>

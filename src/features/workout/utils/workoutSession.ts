@@ -67,9 +67,10 @@ export function getPeriodizationPhase(weekNumber: number = 1): PeriodizationPhas
 }
 
 export function getPlanWeek(
-  state: Pick<AppState, "profile" | "log">,
+  state: Pick<AppState, "profile" | "log" | "deloadMode">,
   atMs: number = Date.now(),
 ): number {
+  if (state.deloadMode) return 4;
   return getWeekNumber(state.profile?.planStartedAt || state.log?.[0]?.d || atMs, atMs);
 }
 
@@ -299,9 +300,11 @@ export function buildExercisesForIds(
   overrides?: Record<string, PlanOverride>,
   levels?: Record<string, number>,
   weekNumber: number = 1,
+  customExercises: Exercise[] = [],
 ): ResolvedExercise[] {
+  const catalog = customExercises.length ? [...EXERCISES, ...customExercises] : EXERCISES;
   return ids
-    .map((id) => EXERCISES.find((exercise) => exercise.id === id))
+    .map((id) => catalog.find((exercise) => exercise.id === id))
     .filter((exercise): exercise is Exercise => Boolean(exercise))
     .map((exercise) => applyPlanOverride(exercise, overrides, levels, weekNumber))
     .filter((exercise): exercise is ResolvedExercise => Boolean(exercise));

@@ -57,6 +57,7 @@ function resolveSessionExercises(
         state.planOverrides,
         state.exerciseLevels,
         weekNumber,
+        state.customExercises || [],
       );
   return rawList
     .map((item: Exercise) =>
@@ -129,7 +130,10 @@ export function completeMobileSet(
     now = Date.now(),
   }: CompleteMobileSetOptions,
 ): { state: AppState; loggedSet: UndoSetSnapshot | null } {
-  const rawExercise = exerciseId ? EXERCISES.find((item) => item.id === exerciseId) : null;
+  const catalog = state.customExercises?.length
+    ? [...EXERCISES, ...state.customExercises]
+    : EXERCISES;
+  const rawExercise = exerciseId ? catalog.find((item) => item.id === exerciseId) : null;
   if (!rawExercise) return { state, loggedSet: null };
 
   const weekNumber = getPlanWeek(state, now);
@@ -245,10 +249,13 @@ export function finishSession(
   const totalReps = Object.values(setsMap).reduce((sum, val) => sum + (Number(val) || 0), 0);
   const durationMs = computeActiveDurationMs(state, completedAt);
   const exerciseIds = [...new Set(setKeys.map((key) => key.replace(/-\d+$/, "")))];
+  const catalog = state.customExercises?.length
+    ? [...EXERCISES, ...state.customExercises]
+    : EXERCISES;
   const muscles = [
     ...new Set(
       exerciseIds.flatMap(
-        (exId) => EXERCISES.find((exercise) => exercise.id === exId)?.muscles || [],
+        (exId) => catalog.find((exercise) => exercise.id === exId)?.muscles || [],
       ),
     ),
   ];
@@ -260,7 +267,7 @@ export function finishSession(
   const progressionSuggestions: ProgressionSuggestion[] = [];
 
   exerciseIds.forEach((exId) => {
-    const rawExercise = EXERCISES.find((item) => item.id === exId);
+    const rawExercise = catalog.find((item) => item.id === exId);
     const exercise = applyPlanOverride(
       rawExercise,
       state.planOverrides,
@@ -290,6 +297,20 @@ export function finishSession(
         prs.push(`${rawExercise.name}: ${bestToday}${isTimedExercise(exercise) ? "s" : " reps"}`);
       }
 
+      const positiveWeights = loggedWeights.filter((w) => w > 0);
+      if (positiveWeights.length > 0) {
+        const bestWeightToday = Math.max(...positiveWeights);
+        const priorBestWeight = (state.log || []).reduce((maxW, entry) => {
+          const histW = entry.exerciseSetWeights?.[exId];
+          if (!Array.isArray(histW) || !histW.length) return maxW;
+          return Math.max(maxW, ...histW.map((v) => Number(v) || 0));
+        }, 0);
+        if ((state.log || []).length > 0 && bestWeightToday > priorBestWeight) {
+          const unitLabel = state.profile?.weightUnit === "lbs" ? "lbs" : "kg";
+          prs.push(`${rawExercise.name}: ${bestWeightToday} ${unitLabel} PR`);
+        }
+      }
+
       const upperTarget = parseUpperTargetReps(exercise.target);
       if (
         loggedVals.length >= count &&
@@ -311,7 +332,7 @@ export function finishSession(
   const hitAllTargets =
     exerciseIds.length > 0 &&
     exerciseIds.every((exId) => {
-      const rawExercise = EXERCISES.find((item) => item.id === exId);
+      const rawExercise = catalog.find((item) => item.id === exId);
       const exercise = applyPlanOverride(
         rawExercise,
         state.planOverrides,
@@ -613,6 +634,21 @@ export function appReducer(state: AppState, action: AppAction): AppState {
       };
     }
 
+    case "UPDATE_SCHEDULE": {
+      if (!state.profile) return state;
+      const cleanDays = [...new Set(action.scheduleDays)]
+        .filter((d) => Number.isInteger(d) && d >= 0 && d <= 6)
+        .sort((a, b) => a - b);
+      return {
+        ...state,
+        profile: {
+          ...state.profile,
+          scheduleDays: cleanDays,
+          ...(action.reminderTime !== undefined ? { reminderTime: action.reminderTime } : {}),
+        },
+      };
+    }
+
     case "CHANGE_SESSION_PLAN":
       return {
         ...state,
@@ -674,6 +710,59 @@ export function appReducer(state: AppState, action: AppAction): AppState {
         profile: nextProfile,
       };
     }
+
+    case "ADD_CUSTOM_EXERCISE": {
+      const existing = state.customExercises || [];
+      if (existing.some((item) => item.id === action.exercise.id)) return state;
+      return {
+        ...state,
+        customExercises: [...existing, action.exercise],
+      };
+    }
+
+    case "DELETE_CUSTOM_EXERCISE": {
+      const nextCustom = (state.customExercises || []).filter((item) => item.id !== action.id);
+      const nextPlanIds = (state.planIds || []).filter((id) => id !== action.id);
+      const nextSessionPlans: Record<number, string[]> = {};
+      for (const [k, ids] of Object.entries(state.sessionPlans || {})) {
+        nextSessionPlans[Number(k)] = ids.filter((id) => id !== action.id);
+      }
+      return {
+        ...state,
+        customExercises: nextCustom,
+        planIds: nextPlanIds,
+        sessionPlans: nextSessionPlans,
+      };
+    }
+
+    case "ADD_MEASUREMENT": {
+      const nextMeasurements = [
+        ...(state.measurementsLog || []).filter((item) => item.id !== action.entry.id),
+        action.entry,
+      ].sort((a, b) => a.d - b.d);
+      return {
+        ...state,
+        measurementsLog: nextMeasurements,
+      };
+    }
+
+    case "DELETE_MEASUREMENT":
+      return {
+        ...state,
+        measurementsLog: (state.measurementsLog || []).filter((item) => item.id !== action.id),
+      };
+
+    case "SET_READINESS":
+      return {
+        ...state,
+        readiness: { date: action.date, status: action.status },
+      };
+
+    case "TOGGLE_DELOAD_MODE":
+      return {
+        ...state,
+        deloadMode: action.enabled,
+      };
 
     case "IMPORT_STATE":
       return action.nextState;

@@ -61,4 +61,13 @@ describe("assetManifest", () => {
     await expect(loadStartupAsset(badChunk)).rejects.toThrow("Network failure");
     expect(isAssetCached("chunk:test-fail")).toBe(false);
   });
+
+  it("assigns higher priority weights to route chunks and fonts than optional images", () => {
+    const manifest = buildStartupAssetManifest({ hasProfile: true, initialTab: "today" });
+    const chunk = manifest.find((item) => item.id === "chunk:train-dashboard");
+    const font = manifest.find((item) => item.id === "fonts:document-ready");
+    const img = manifest.find((item) => item.id === "img:app-icon");
+    expect((chunk?.weight ?? 1) > (img?.weight ?? 1)).toBe(true);
+    expect((font?.weight ?? 1) > (img?.weight ?? 1)).toBe(true);
+  });
 });

@@ -1,6 +1,7 @@
 import { Component, type ReactNode } from "react";
-import { AnimatePresence, motion } from "framer-motion";
-import { ArrowUpRight, CheckCircle2, Download } from "lucide-react";
+import { AlertTriangle, ArrowUpRight, CheckCircle2, Download } from "lucide-react";
+import { STORAGE_VERSION } from "../../app/appState";
+import { hydrateAppStateFromDb, resetNavigationInDb } from "../../db/htfDb";
 import { dateKey } from "../../features/dashboard/utils/dashboardUtils";
 import { Button } from "./button";
 
@@ -20,44 +21,11 @@ const ISSUES_URL = "https://github.com/Rajendra-Oad/tracker-app/issues/new";
 
 function AnimatedAlertIcon({ replayKey }: { replayKey: number }) {
   return (
-    <motion.svg
+    <AlertTriangle
       key={replayKey}
-      width="28"
-      height="28"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.8"
-      strokeLinecap="round"
-      strokeLinejoin="round"
+      className="size-7 animate-in zoom-in-75 duration-300"
       aria-hidden="true"
-      initial={{ scale: 0.85, rotate: -6, opacity: 0.7 }}
-      animate={{
-        scale: [0.85, 1.06, 1],
-        rotate: [-6, 5, -3, 0],
-        opacity: 1,
-      }}
-      transition={{ duration: 0.48, ease: [0.22, 1, 0.36, 1] }}
-    >
-      <motion.path
-        d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"
-        initial={{ pathLength: 0.25, opacity: 0.5 }}
-        animate={{ pathLength: 1, opacity: 1 }}
-        transition={{ duration: 0.4, ease: "easeOut" }}
-      />
-      <motion.path
-        d="M12 9v4"
-        initial={{ pathLength: 0, opacity: 0 }}
-        animate={{ pathLength: 1, opacity: 1 }}
-        transition={{ duration: 0.24, delay: 0.16, ease: "easeOut" }}
-      />
-      <motion.path
-        d="M12 17h.01"
-        initial={{ scale: 0, opacity: 0 }}
-        animate={{ scale: [0, 1.3, 1], opacity: 1 }}
-        transition={{ duration: 0.22, delay: 0.28, ease: "easeOut" }}
-      />
-    </motion.svg>
+    />
   );
 }
 
@@ -107,8 +75,9 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
     this.setState((prev) => ({ iconReplayKey: prev.iconReplayKey + 1 }));
   };
 
-  handleGoHome = () => {
+  handleGoHome = async () => {
     try {
+      await resetNavigationInDb();
       const raw = window.localStorage.getItem("bw-tracker-v2");
       if (raw) {
         const parsed: unknown = JSON.parse(raw);
@@ -125,9 +94,12 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
     window.location.assign("/");
   };
 
-  handleExportData = () => {
+  handleExportData = async () => {
     try {
-      const raw = window.localStorage.getItem("bw-tracker-v2");
+      const dbState = await hydrateAppStateFromDb();
+      const raw = dbState
+        ? JSON.stringify({ ...dbState, _version: STORAGE_VERSION }, null, 2)
+        : window.localStorage.getItem("bw-tracker-v2");
       if (!raw) {
         this.showToast("No local workout data found on this device.");
         return;
@@ -153,15 +125,15 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
       0,
       120,
     );
+    const safeUrl = `${window.location.origin}${window.location.pathname}`;
     const body = [
       "### What happened",
-      "HTF hit an unexpected error.",
+      "HTF hit an unexpected error. (No workout or personal data is included.)",
       "",
       "### Diagnostics",
       `- **Error**: \`${err?.name || "Error"}: ${err?.message || "Unknown error"}\``,
-      `- **URL**: ${window.location.href}`,
+      `- **Page**: ${safeUrl}`,
       `- **Time**: ${new Date().toISOString()}`,
-      err?.stack ? `\n\`\`\`\n${err.stack.slice(0, 1500)}\n\`\`\`` : "",
     ]
       .filter(Boolean)
       .join("\n");
@@ -184,23 +156,17 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
           role="alert"
         >
           <div className="pointer-events-none fixed inset-x-0 top-4 z-50 flex justify-center px-4">
-            <AnimatePresence>
-              {this.state.exportNote && (
-                <motion.div
-                  key={this.state.exportNote}
-                  role="status"
-                  aria-live="polite"
-                  initial={{ opacity: 0, y: -20, scale: 0.96 }}
-                  animate={{ opacity: 1, y: 0, scale: 1 }}
-                  exit={{ opacity: 0, y: -16, scale: 0.96 }}
-                  transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
-                  className="pointer-events-auto inline-flex items-center gap-2 rounded-full border border-border bg-card px-4 py-2 text-xs font-medium text-foreground shadow-lg"
-                >
-                  <CheckCircle2 className="size-3.5 shrink-0 text-foreground" aria-hidden="true" />
-                  <span>{this.state.exportNote}</span>
-                </motion.div>
-              )}
-            </AnimatePresence>
+            {this.state.exportNote && (
+              <div
+                key={this.state.exportNote}
+                role="status"
+                aria-live="polite"
+                className="pointer-events-auto inline-flex items-center gap-2 rounded-full border border-border bg-card px-4 py-2 text-xs font-medium text-foreground shadow-lg animate-in fade-in slide-in-from-top-2 duration-200"
+              >
+                <CheckCircle2 className="size-3.5 shrink-0 text-foreground" aria-hidden="true" />
+                <span>{this.state.exportNote}</span>
+              </div>
+            )}
           </div>
 
           <section className="flex-1 flex flex-col items-center justify-center text-center max-w-sm mx-auto w-full">
