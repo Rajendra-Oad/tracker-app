@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
 import type { AppTab, Profile } from "../../types";
+import { Avatar, AvatarFallback } from "../ui/avatar";
 import { Button } from "../ui/button";
 import { Icon, type IconName } from "../ui/Icon";
 
@@ -26,7 +27,11 @@ export function ProfileTrigger({
       aria-label={`Open ${profile?.name ? `${profile.name}'s profile` : "profile"}`}
       onClick={onOpen}
     >
-      <span aria-hidden="true">{initials || <Icon name="user" size={18} />}</span>
+      <Avatar className="size-full rounded-xl after:hidden" aria-hidden="true">
+        <AvatarFallback className="rounded-xl bg-transparent font-bold text-foreground">
+          {initials || <Icon name="user" size={18} />}
+        </AvatarFallback>
+      </Avatar>
     </Button>
   );
 }

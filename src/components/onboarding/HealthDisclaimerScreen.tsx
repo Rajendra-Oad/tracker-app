@@ -1,8 +1,10 @@
 import { useState, type FormEvent } from "react";
+import { HardDrive, ShieldCheck } from "lucide-react";
 import type { CookieConsentChoice } from "../../lib/cookieConsent";
 import { triggerHaptic } from "../../lib/visualPreferences";
 import { Button } from "../ui/button";
 import { Checkbox } from "../ui/checkbox";
+import { Separator } from "../ui/separator";
 import { ToggleGroup, ToggleGroupItem } from "../ui/toggle-group";
 
 export function HealthDisclaimerScreen({
@@ -32,7 +34,7 @@ export function HealthDisclaimerScreen({
         <div className="setup-topbar">
           <span aria-hidden="true" />
           <div className="brand">HTF</div>
-          <span className="setup-count">Notice</span>
+          <span className="setup-count">Welcome</span>
         </div>
 
         <form onSubmit={handleSubmit} className="setup-form slide-forward" noValidate>
@@ -41,29 +43,47 @@ export function HealthDisclaimerScreen({
             <h1 id="disclaimer-title">Health &amp; local data notice</h1>
           </div>
 
-          <div className="flex flex-col gap-4 text-[14.5px] leading-[1.65] text-foreground/85">
-            <p>
-              HTF offers general bodyweight workout guidance for users aged 13 and older. It is not
-              medical advice.
-            </p>
-            <p>
-              Stop right away if you feel pain, dizziness, or unusual shortness of breath, and
-              consult a healthcare professional before starting if you have an injury or medical
-              condition.
-            </p>
-            <p>
-              All profile details and workout logs stay on this device in your browser (with JSON
-              export/import in Profile). Read{" "}
-              <a
-                href="/legal.html"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="font-medium text-foreground underline underline-offset-4"
+          <div className="flex flex-col gap-3.5 py-1">
+            <div className="flex items-start gap-3">
+              <span
+                className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-border bg-secondary text-foreground"
+                aria-hidden="true"
               >
-                Privacy &amp; terms
-              </a>
-              .
-            </p>
+                <ShieldCheck className="size-4" />
+              </span>
+              <div className="grid gap-1.5 text-[13.5px] leading-relaxed text-foreground/85">
+                <p>
+                  HTF offers general bodyweight workout guidance for users aged 13 and older. It is
+                  not medical advice.
+                </p>
+                <p className="text-muted-foreground">
+                  Stop right away if you feel pain, dizziness, or unusual shortness of breath, and
+                  consult a healthcare professional if you have an injury or medical condition.
+                </p>
+              </div>
+            </div>
+            <Separator />
+            <div className="flex items-start gap-3">
+              <span
+                className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-border bg-secondary text-foreground"
+                aria-hidden="true"
+              >
+                <HardDrive className="size-4" />
+              </span>
+              <p className="text-[13.5px] leading-relaxed text-foreground/85">
+                All profile details and workout logs stay on this device in your browser (with
+                export/import in Profile). Read{" "}
+                <a
+                  href="/legal.html"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="font-medium text-foreground underline underline-offset-4"
+                >
+                  Privacy &amp; terms
+                </a>
+                .
+              </p>
+            </div>
           </div>
 
           <div className="space-y-2 rounded-2xl border border-border bg-surface-muted/60 p-3">

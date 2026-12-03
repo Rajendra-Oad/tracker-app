@@ -22,6 +22,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "../components/ui/alert-dialog";
+import { Avatar, AvatarFallback } from "../components/ui/avatar";
 import { Button } from "../components/ui/button";
 import { Card } from "../components/ui/card";
 import { Drawer, DrawerContent, DrawerHeader, DrawerTitle } from "../components/ui/drawer";
@@ -176,12 +177,11 @@ export function ProfileDialog({
       >
         <DrawerContent className="max-h-[88dvh] rounded-t-3xl">
           <DrawerHeader className="flex-row items-center gap-3 px-5 pt-2 pb-3 text-left">
-            <span
-              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary text-sm font-bold text-primary-foreground"
-              aria-hidden="true"
-            >
-              {initials || <Icon name="user" size={20} />}
-            </span>
+            <Avatar className="h-11 w-11 shrink-0 rounded-xl after:rounded-xl" aria-hidden="true">
+              <AvatarFallback className="rounded-xl bg-primary text-sm font-bold text-primary-foreground">
+                {initials || <Icon name="user" size={20} />}
+              </AvatarFallback>
+            </Avatar>
             <div className="min-w-0 flex-1">
               <DrawerTitle className="truncate text-base font-semibold text-foreground">
                 {profile?.name || "Profile"}
