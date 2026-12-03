@@ -6139,3 +6139,8 @@ body {
     transition: none;
   }
 }
+
+[data-base-ui-inert],
+[data-base-ui-inert] * {
+  pointer-events: none !important;
+}
