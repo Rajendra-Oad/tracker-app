@@ -3,7 +3,7 @@ import { expect, test } from "@playwright/test";
 test("completes 6-step onboarding with name validation and plan generation", async ({ page }) => {
   await page.goto("/");
 
-  await page.getByLabel(/I understand that HTF is a fitness tracker/i).check();
+  await page.getByLabel(/I understand that PREZIV is a fitness tracker/i).check();
   await page.getByRole("button", { name: /Accept & continue/i }).click();
 
   // Step 1: check empty name validation

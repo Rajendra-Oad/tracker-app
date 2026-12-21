@@ -50,7 +50,13 @@ export function TopBar({
   return (
     <div className="app-header">
       <header className="app-topbar">
-        <span className="app-wordmark">HTF</span>
+        <img
+          className="app-wordmark app-preziv-wordmark"
+          src="/brand/preziv-logo-white.svg"
+          alt="PREZIV"
+          width={118}
+          height={30}
+        />
         <ProfileTrigger profile={profile} onOpen={onOpenProfile} />
       </header>
       <div className="app-subtitle-row">
@@ -77,6 +83,21 @@ export function Nav({
     ["plan", "calendar", "Plan"],
     ["progress", "trend", "Progress"],
   ];
+
+  const navRef = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    const nav = navRef.current;
+    if (!nav) return;
+    const root = document.documentElement;
+    const measure = () => root.style.setProperty("--nav-height", nav.offsetHeight + "px");
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(nav);
+    return () => {
+      observer.disconnect();
+      root.style.removeProperty("--nav-height");
+    };
+  }, []);
 
   const pillRef = useRef<HTMLSpanElement | null>(null);
   const tabRefs = useRef<Record<AppTab, HTMLButtonElement | null>>({
@@ -117,7 +138,7 @@ export function Nav({
   }, [tab, moveTo]);
 
   return (
-    <nav className="bottom-nav t-tabs" aria-label="Primary navigation">
+    <nav ref={navRef} className="bottom-nav t-tabs" aria-label="Primary navigation">
       <span ref={pillRef} className="t-tabs-pill" aria-hidden="true" />
       {items.map(([value, icon, label]) => {
         const active = tab === value;

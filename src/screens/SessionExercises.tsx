@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Button } from "../components/ui/button";
 import { Card } from "../components/ui/card";
-import { Icon } from "../components/ui/Icon";
+import { Icon, IconSwap } from "../components/ui/Icon";
 import { WARMUPS } from "../data/training";
 import { BODY_PARTS, formatElapsedTime } from "../features/dashboard/utils/dashboardUtils";
 import { useRubberBand } from "../hooks/useRubberBand";
@@ -101,7 +101,7 @@ export function SessionExercises({
               <strong>Warm-up</strong>
               <span>{warmupSubtitle}</span>
             </div>
-            <Icon name="down" size={16} />
+            <IconSwap active={warmupOpen} on="up" off="down" size={16} />
           </button>
           <div className="flex items-center gap-1.5">
             {!warmupSkipped && warmupSeconds > 0 && (
@@ -171,6 +171,7 @@ export function SessionExercises({
               <button
                 type="button"
                 className={`mobile-exercise-item ${doneCount === totalSets ? "completed" : ""}`}
+                data-origin={exercise.id}
                 key={exercise.id}
                 onClick={() => onOpenExercise(exercise.id)}
               >

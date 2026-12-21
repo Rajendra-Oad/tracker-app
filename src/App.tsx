@@ -1,8 +1,8 @@
 import {
   lazy,
-  startTransition,
   Suspense,
   useCallback,
+  useLayoutEffect,
   useEffect,
   useReducer,
   useRef,
@@ -74,6 +74,7 @@ import { useAppHistory, type AppOverlay } from "./hooks/useAppHistory";
 import { useAppPersistence } from "./hooks/useAppPersistence";
 import { useSwipeDismiss } from "./hooks/useSwipeDismiss";
 import { useWorkoutReminders } from "./hooks/useWorkoutReminders";
+import { runSpatialTransition, type SpatialDirection } from "./lib/spatialMotion";
 import type {
   AppState,
   AppTab,
@@ -210,6 +211,7 @@ function AppContent() {
     () => !shouldShowIosInstallPrompt(),
   );
   const [backupReminderAckCount, setBackupReminderAckCount] = useState(0);
+  const scrollPositionsRef = useRef(new Map<string, number>());
   const [guestExplore, setGuestExplore] = useState(() => {
     try {
       return window.sessionStorage.getItem("htf-guest-explore") === "1";
@@ -222,6 +224,10 @@ function AppContent() {
   const handleCookieConsent = useCallback((choice: CookieConsentChoice) => {
     setCookieConsent(choice);
     setCookieConsentState(choice);
+  }, []);
+
+  const openProfile = useCallback(() => {
+    runSpatialTransition(() => setMobileProfileOpen(true), "forward");
   }, []);
 
   const tab = state.tab || "today";
@@ -241,10 +247,11 @@ function AppContent() {
 
   const setTab = useCallback(
     (nextTab: AppTab) => {
-      setTabDirection(TAB_ORDER[nextTab] < TAB_ORDER[tab] ? "back" : "forward");
-      startTransition(() => {
+      const direction: SpatialDirection = TAB_ORDER[nextTab] < TAB_ORDER[tab] ? "back" : "forward";
+      setTabDirection(direction);
+      runSpatialTransition(() => {
         dispatch({ type: "SET_TAB", tab: nextTab });
-      });
+      }, direction);
     },
     [tab],
   );
@@ -263,21 +270,34 @@ function AppContent() {
 
   const handleHistoryNavigate = useCallback(
     (nextTab: AppTab, nextView: MobileView, nextOverlay: AppOverlay) => {
-      setTabDirection(TAB_ORDER[nextTab] < TAB_ORDER[tab] ? "back" : "forward");
-      startTransition(() => {
+      const direction: SpatialDirection =
+        TAB_ORDER[nextTab] < TAB_ORDER[tab] ||
+        (nextTab === tab &&
+          (nextView === "home" || (mobileView === "exercise" && nextView === "exercise-list")))
+          ? "back"
+          : "forward";
+      setTabDirection(direction);
+      runSpatialTransition(() => {
         dispatch({ type: "HISTORY_NAVIGATE", tab: nextTab, mobileView: nextView });
         setSetupOpen(nextOverlay === "setup");
         setMobileProfileEditOpen(nextOverlay === "profile-edit");
         setMobileProfileOpen(nextOverlay === "profile");
         if (nextOverlay !== "summary") setSessionSummary(null);
         if (nextOverlay !== "history-detail") setSelectedHistoryEntry(null);
-      });
+      }, direction);
     },
-    [tab],
+    [tab, mobileView],
   );
 
-  useEffect(() => {
-    window.scrollTo({ top: 0, behavior: "auto" });
+  useLayoutEffect(() => {
+    const routeKey = `${tab}:${mobileView}`;
+
+    const positions = scrollPositionsRef.current;
+    const savedScroll = positions.get(routeKey) ?? 0;
+    window.scrollTo({ top: savedScroll, behavior: "instant" });
+    return () => {
+      positions.set(routeKey, window.scrollY);
+    };
   }, [tab, mobileView]);
 
   useAppHistory({
@@ -297,7 +317,7 @@ function AppContent() {
       setResolvedTheme(theme);
       document.documentElement.dataset.theme = theme;
       document.documentElement.style.colorScheme = theme;
-      themeColor?.setAttribute("content", theme === "light" ? "#ffffff" : "#000000");
+      themeColor?.setAttribute("content", theme === "light" ? "#FFFFFF" : "#1C1C1E");
     };
     applyTheme();
     media.addEventListener("change", applyTheme);
@@ -394,11 +414,11 @@ function AppContent() {
   const resetAndStartWorkout = (patch: Partial<AppState>) => {
     setUndoToast(null);
     setPendingSwitchTarget(null);
-    dispatch({ type: "START_WORKOUT", patch });
+    runSpatialTransition(() => dispatch({ type: "START_WORKOUT", patch }), "forward");
   };
 
   const resumeMobileWorkout = () => {
-    dispatch({ type: "RESUME_WORKOUT" });
+    runSpatialTransition(() => dispatch({ type: "RESUME_WORKOUT" }), "forward");
   };
 
   const openMobileSession = (sessionIndex: number) => {
@@ -439,7 +459,7 @@ function AppContent() {
 
   const openMobileExercise = (exerciseId: string) => {
     setNavDirection("forward");
-    dispatch({ type: "OPEN_EXERCISE", exerciseId });
+    runSpatialTransition(() => dispatch({ type: "OPEN_EXERCISE", exerciseId }), "forward");
   };
 
   const changeExerciseLevel = (exerciseId: string, nextLevel: number) => {
@@ -508,7 +528,7 @@ function AppContent() {
       `${completedAt}-${Math.random().toString(36).slice(2, 8)}`;
     const { summary } = computeFinishSession(state, { completedAt, id });
     dispatch({ type: "FINISH_SESSION", completedAt, id });
-    if (summary) setSessionSummary(summary);
+    if (summary) runSpatialTransition(() => setSessionSummary(summary), "forward");
   };
 
   const exportBackup = () => {
@@ -777,7 +797,9 @@ function AppContent() {
           sets={state.sets}
           warmup={state.warmupSession || defaultState.warmupSession}
           onChangeWarmup={(updater) => dispatch({ type: "CHANGE_WARMUP", updater })}
-          onBack={() => dispatch({ type: "CLOSE_EXERCISE_LIST" })}
+          onBack={() =>
+            runSpatialTransition(() => dispatch({ type: "CLOSE_EXERCISE_LIST" }), "back")
+          }
           onOpenExercise={openMobileExercise}
           onFinish={() => {
             if (activeLoggedSetsCount > 0) finishSession();
@@ -881,7 +903,10 @@ function AppContent() {
           }}
           onBack={() => {
             setNavDirection("back");
-            dispatch({ type: "NAVIGATE_BACK", now: Date.now() });
+            runSpatialTransition(
+              () => dispatch({ type: "NAVIGATE_BACK", now: Date.now() }),
+              "back",
+            );
           }}
           onExitSession={() => setLeaveConfirmOpen(true)}
           onNextExercise={openMobileExercise}
@@ -953,7 +978,7 @@ function AppContent() {
               weekNumber={planWeek}
               activeSession={displaySession}
               planCount={planExercises.length}
-              onOpenProfile={() => setMobileProfileOpen(true)}
+              onOpenProfile={openProfile}
               onOpenSession={openMobileSession}
               onResumeWorkout={resumeMobileWorkout}
               onOpenBodyPart={openMobileBodyPart}
@@ -977,7 +1002,7 @@ function AppContent() {
               activeSession={displaySession}
               hasActiveWorkout={hasActiveWorkout}
               activeWorkoutLabel={activeWorkoutLabel}
-              onOpenProfile={() => setMobileProfileOpen(true)}
+              onOpenProfile={openProfile}
               onStartSession={openMobileSession}
               onResumeWorkout={resumeMobileWorkout}
               onChangeSessionPlan={(sessionIndex, nextIds) =>
@@ -1005,9 +1030,11 @@ function AppContent() {
               plannedWeekLogs={plannedWeekLogs}
               sessionTarget={sessionTarget}
               historyEntries={historyEntries}
-              onOpenProfile={() => setMobileProfileOpen(true)}
+              onOpenProfile={openProfile}
               onStartWorkout={() => setTab("today")}
-              onSelectHistoryEntry={setSelectedHistoryEntry}
+              onSelectHistoryEntry={(entry) =>
+                runSpatialTransition(() => setSelectedHistoryEntry(entry), "forward")
+              }
               onAddBodyWeight={(entry) => dispatch({ type: "ADD_BODY_WEIGHT", entry })}
               onDeleteBodyWeight={(id) => dispatch({ type: "DELETE_BODY_WEIGHT", id })}
               onAddMeasurement={(entry) => dispatch({ type: "ADD_MEASUREMENT", entry })}

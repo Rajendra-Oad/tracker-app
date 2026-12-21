@@ -156,6 +156,8 @@ export function ExerciseIllustration({
             src={imageUrl}
             alt={`${exercise?.name || "Exercise"} form demonstration`}
             className="exercise-illustration-image"
+            width={200}
+            height={200}
             loading="lazy"
             onError={() => setFailedImageUrl(imageUrl)}
           />

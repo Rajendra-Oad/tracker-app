@@ -1,0 +1,165 @@
+.pv-stage {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  background: #101010;
+  color: #eeede7;
+  display: grid;
+  place-items: center;
+  --ease: cubic-bezier(0.42, 0, 0.18, 1);
+}
+.pv-stage svg {
+  width: min(78vw, 380px);
+  animation: pv-in 250ms var(--ease) both;
+}
+.pv-stage[data-exit="true"] {
+  pointer-events: none;
+  animation: pv-exit 180ms 1200ms both;
+}
+.pv-stage[data-hidden="true"],
+.pv-stage[data-hidden="true"] * {
+  animation-play-state: paused !important;
+}
+.pv-stage[data-ready="false"] .pv-pulse {
+  animation: pv-loop 900ms ease-in-out infinite alternate;
+}
+.pv-pulse {
+  transition:
+    transform 250ms ease,
+    color 250ms ease;
+}
+.pv-new,
+.pv-inside {
+  opacity: 0;
+}
+.pv-left {
+  --offset: 126.5px;
+}
+.pv-right {
+  --offset: -126.5px;
+}
+.pv-left,
+.pv-right {
+  transform: translateX(var(--offset));
+}
+.pv-left .pv-old {
+  transform-origin: 0 40px;
+}
+.pv-right .pv-old {
+  transform-origin: 379px 40px;
+}
+.pv-stage[data-ready="true"] :is(.pv-left, .pv-right) {
+  animation: pv-expand 400ms 250ms var(--ease) both;
+}
+.pv-stage[data-ready="true"] .pv-old {
+  animation:
+    pv-fade 145ms 460ms reverse both,
+    pv-fit 260ms 250ms var(--ease) both;
+}
+@keyframes pv-fit {
+  to {
+    transform: scale(0.714);
+  }
+}
+.pv-stage[data-ready="true"] .pv-new {
+  animation: pv-fade 145ms 460ms both;
+}
+.pv-stage[data-ready="true"] .pv-mask {
+  transform-origin: 189.5px 40px;
+  animation: pv-open 500ms 400ms var(--ease) both;
+}
+.pv-stage[data-ready="true"] .pv-inside {
+  animation: pv-fade 200ms 400ms both;
+}
+.pv-stage[data-ready="true"] :is(.pv-pulse, .pv-inside) path {
+  fill: currentColor;
+}
+.pv-stage[data-ready="true"] {
+  color: white;
+}
+.pv-stage[data-ready="true"] svg {
+  animation:
+    pv-in 250ms var(--ease) both,
+    pv-spectrum 1100ms both;
+}
+.pv-stage[data-ready="true"] .pv-inside path {
+  animation: pv-tint 430ms 500ms both;
+}
+.pv-inside path:nth-child(2) {
+  animation-delay: 550ms !important;
+}
+.pv-inside path:nth-child(3) {
+  animation-delay: 600ms !important;
+}
+.pv-inside path:nth-child(4) {
+  animation-delay: 650ms !important;
+}
+.pv-stage[data-static="true"],
+.pv-stage[data-static="true"] * {
+  animation: none !important;
+  transition: none;
+}
+@keyframes pv-in {
+  from {
+    opacity: 0;
+    transform: scale(0.9);
+  }
+}
+@keyframes pv-loop {
+  from {
+    transform: translateY(-1px);
+  }
+  to {
+    transform: translateY(1px);
+    color: #c6dcff;
+  }
+}
+@keyframes pv-expand {
+  from {
+    transform: translateX(var(--offset));
+  }
+  to {
+    transform: none;
+  }
+}
+@keyframes pv-open {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+@keyframes pv-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes pv-spectrum {
+  0%,
+  40% {
+    color: #eeede7;
+  }
+  70% {
+    color: #e6efff;
+  }
+  100% {
+    color: white;
+  }
+}
+@keyframes pv-tint {
+  30% {
+    color: #b9dcff;
+  }
+  65% {
+    color: #ffead6;
+  }
+}
+@keyframes pv-exit {
+  to {
+    opacity: 0;
+  }
+}

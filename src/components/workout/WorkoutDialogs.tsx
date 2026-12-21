@@ -43,14 +43,14 @@ export function FullCueDialog({
       showSwipeHandle
     >
       <DrawerContent className="max-h-[88dvh] rounded-t-3xl">
-        <DrawerHeader className="flex-row items-center gap-3 px-5 pt-2 pb-3 text-left">
+        <DrawerHeader className="flex-row items-center gap-3 px-5 pt-2 pb-3 group-data-[swipe-axis=y]/drawer-popup:text-left">
           <span
             className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-border bg-secondary text-foreground"
             aria-hidden="true"
           >
             <Icon name="info" size={18} />
           </span>
-          <div className="min-w-0 flex-1">
+          <div className="min-w-0 flex-1 text-left">
             <DrawerTitle className="truncate text-base font-semibold text-foreground">
               {exercise.name}
             </DrawerTitle>
@@ -62,14 +62,14 @@ export function FullCueDialog({
             type="button"
             size="icon"
             variant="outline"
-            className="h-11 w-11 rounded-xl"
+            className="h-11 w-11 shrink-0 rounded-xl"
             aria-label="Close form guide"
             onClick={onClose}
           >
             <Icon name="close" size={16} />
           </Button>
         </DrawerHeader>
-        <div className="flex flex-col gap-4 overflow-y-auto px-5 pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))]">
+        <div className="flex flex-col gap-5 overflow-y-auto px-5 pt-1 pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))]">
           <p className="text-sm leading-relaxed text-muted-foreground">{exercise.description}</p>
           {Array.isArray(exercise.technique) && exercise.technique.length > 0 && (
             <div className="flex flex-col gap-2">
@@ -99,24 +99,34 @@ export function FullCueDialog({
               <h3 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
                 Change difficulty
               </h3>
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-2 gap-2.5">
                 <Button
                   type="button"
                   variant="secondary"
-                  className="h-10 rounded-xl font-medium"
+                  className="min-h-12 h-auto w-full flex-col items-start justify-center gap-0.5 rounded-xl px-3.5 py-2.5 text-left whitespace-normal"
                   disabled={!variant.hasEasier}
                   onClick={() => onChangeLevel?.(variant.level - 1)}
                 >
-                  Easier{variant.nextEasier ? ` (${variant.nextEasier.variation})` : ""}
+                  <span className="text-xs font-semibold">Easier</span>
+                  {variant.nextEasier && (
+                    <span className="line-clamp-1 text-[11px] font-normal text-muted-foreground">
+                      {variant.nextEasier.variation}
+                    </span>
+                  )}
                 </Button>
                 <Button
                   type="button"
                   variant="secondary"
-                  className="h-10 rounded-xl font-medium"
+                  className="min-h-12 h-auto w-full flex-col items-start justify-center gap-0.5 rounded-xl px-3.5 py-2.5 text-left whitespace-normal"
                   disabled={!variant.hasHarder}
                   onClick={() => onChangeLevel?.(variant.level + 1)}
                 >
-                  Harder{variant.nextHarder ? ` (${variant.nextHarder.variation})` : ""}
+                  <span className="text-xs font-semibold">Harder</span>
+                  {variant.nextHarder && (
+                    <span className="line-clamp-1 text-[11px] font-normal text-muted-foreground">
+                      {variant.nextHarder.variation}
+                    </span>
+                  )}
                 </Button>
               </div>
             </div>
@@ -160,7 +170,7 @@ export function LeaveSessionDialog({
         </AlertDialogHeader>
         <AlertDialogFooter className="flex-col gap-2 sm:flex-col">
           <AlertDialogAction
-            className="h-11 w-full rounded-xl font-semibold"
+            className="min-h-11 w-full rounded-xl px-4 font-semibold"
             onClick={onKeepTraining}
           >
             Keep training
@@ -169,7 +179,7 @@ export function LeaveSessionDialog({
             <Button
               type="button"
               variant="secondary"
-              className="h-10 w-full rounded-xl font-medium"
+              className="min-h-11 w-full rounded-xl px-4 font-medium"
               onClick={onSaveAndPause}
             >
               Save &amp; pause
@@ -177,7 +187,7 @@ export function LeaveSessionDialog({
           )}
           <AlertDialogCancel
             variant={loggedSetsCount > 0 ? "destructive" : "outline"}
-            className="h-10 w-full rounded-xl font-medium"
+            className="min-h-11 w-full rounded-xl px-4 font-medium"
             onClick={onDiscard}
           >
             {loggedSetsCount > 0 ? "Discard session" : "Exit to Train"}
@@ -220,12 +230,15 @@ export function SwitchSessionDialog({
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
-          <AlertDialogCancel className="h-10 rounded-xl font-medium" onClick={onKeepCurrent}>
+          <AlertDialogCancel
+            className="min-h-11 h-auto rounded-xl px-4 py-2.5 font-medium whitespace-normal"
+            onClick={onKeepCurrent}
+          >
             Resume {currentLabel}
           </AlertDialogCancel>
           <AlertDialogAction
             variant="destructive"
-            className="h-10 rounded-xl font-medium"
+            className="min-h-11 h-auto rounded-xl px-4 py-2.5 font-medium whitespace-normal"
             onClick={onConfirmSwitch}
           >
             Discard &amp; start {nextLabel}
@@ -265,12 +278,12 @@ export function StaleSessionDialog({
         <AlertDialogFooter>
           <AlertDialogCancel
             variant="destructive"
-            className="h-10 rounded-xl font-medium"
+            className="min-h-11 rounded-xl px-4 font-medium"
             onClick={onDiscard}
           >
             Discard session
           </AlertDialogCancel>
-          <AlertDialogAction className="h-10 rounded-xl font-medium" onClick={onResume}>
+          <AlertDialogAction className="min-h-11 rounded-xl px-4 font-semibold" onClick={onResume}>
             Resume workout
           </AlertDialogAction>
         </AlertDialogFooter>
@@ -323,8 +336,8 @@ export function HistoryDetailDialog({
       showSwipeHandle
     >
       <DrawerContent className="max-h-[88dvh] rounded-t-3xl">
-        <DrawerHeader className="flex-row items-center justify-between gap-3 px-5 pt-2 pb-3 text-left">
-          <div className="min-w-0 flex-1">
+        <DrawerHeader className="flex-row items-center justify-between gap-3 px-5 pt-2 pb-3 group-data-[swipe-axis=y]/drawer-popup:text-left">
+          <div className="min-w-0 flex-1 text-left">
             <DrawerTitle className="truncate text-base font-semibold text-foreground">
               {formatLogEntryTitle(entry)}
             </DrawerTitle>
@@ -334,7 +347,7 @@ export function HistoryDetailDialog({
             type="button"
             size="icon"
             variant="outline"
-            className="h-11 w-11 rounded-xl"
+            className="h-11 w-11 shrink-0 rounded-xl"
             aria-label="Close workout details"
             onClick={onClose}
           >
@@ -409,11 +422,11 @@ export function HistoryDetailDialog({
           {onDelete && (
             <div className="pt-1">
               {confirmDelete ? (
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-2 gap-2.5">
                   <Button
                     type="button"
                     variant="secondary"
-                    className="h-10 rounded-xl font-medium"
+                    className="min-h-11 rounded-xl px-4 font-medium"
                     onClick={() => setConfirmDelete(false)}
                   >
                     Cancel
@@ -421,7 +434,7 @@ export function HistoryDetailDialog({
                   <Button
                     type="button"
                     variant="destructive"
-                    className="h-10 rounded-xl font-medium"
+                    className="min-h-11 rounded-xl px-4 font-medium"
                     onClick={() => {
                       onDelete(entry);
                       onClose();
@@ -434,7 +447,7 @@ export function HistoryDetailDialog({
                 <Button
                   type="button"
                   variant="ghost"
-                  className="h-10 w-full rounded-xl font-medium text-destructive hover:text-destructive"
+                  className="min-h-11 w-full rounded-xl px-4 font-medium text-destructive hover:text-destructive"
                   onClick={() => setConfirmDelete(true)}
                 >
                   Delete workout entry

@@ -10,7 +10,7 @@ import {
   DropdownMenuTrigger,
 } from "../components/ui/dropdown-menu";
 import { ErrorBoundary } from "../components/ui/ErrorBoundary";
-import { Icon } from "../components/ui/Icon";
+import { Icon, IconSwap } from "../components/ui/Icon";
 import { ToggleGroup, ToggleGroupItem } from "../components/ui/toggle-group";
 import { FullCueDialog } from "../components/workout/WorkoutDialogs";
 import { useDialogBackHistory } from "../hooks/useAppHistory";
@@ -231,6 +231,7 @@ export function ExercisePlayer({
   };
   const [setReps, setSetReps] = useState(defaultReps);
   const [setWeight, setSetWeight] = useState<number>(getInitialWeight);
+  const [menuOpen, setMenuOpen] = useState(false);
   const [demoPlaying, setDemoPlaying] = useState(true);
   const [prefer2D, setPrefer2D] = useState(() => {
     if (getLowPower2DMode()) return true;
@@ -368,10 +369,12 @@ export function ExercisePlayer({
       setRestAnnouncement("10 seconds of rest remaining");
     } else if (restSeconds === 3 || restSeconds === 2 || restSeconds === 1) {
       if (restSeconds === 3) setRestAnnouncement("3 seconds");
+      navigator.vibrate?.(35);
       triggerHaptic(35);
       if (soundEnabled) playTimerTone(660, 0.08);
     } else if (restSeconds === 0) {
       setRestAnnouncement("Rest complete. Ready for next set.");
+      navigator.vibrate?.([140, 60, 140]);
       triggerHaptic([140, 60, 140]);
       if (soundEnabled) playTimerTone(880, 0.18);
       if (
@@ -504,7 +507,7 @@ export function ExercisePlayer({
           <h1>{exercise.name}</h1>
           <span>{headerSubtitle}</span>
         </div>
-        <DropdownMenu>
+        <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
           <DropdownMenuTrigger
             render={
               <Button
@@ -516,7 +519,7 @@ export function ExercisePlayer({
               />
             }
           >
-            <Icon name="more" size={18} />
+            <IconSwap active={menuOpen} on="close" off="more" size={18} />
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
             <DropdownMenuItem onClick={() => setFullCueOpen(true)}>
@@ -892,7 +895,7 @@ export function ExercisePlayer({
                     setDemoPlaying((value) => !value);
                   }}
                 >
-                  <Icon name={isModelPlaying ? "pause" : "play"} size={16} weight="Bold" />
+                  <IconSwap active={isModelPlaying} on="pause" off="play" size={16} weight="Bold" />
                 </Button>
               </div>
               {workingMusclesPanel}
@@ -1001,6 +1004,7 @@ export function ExercisePlayer({
                 className="h-14 flex-1 rounded-xl font-semibold"
                 onClick={() => {
                   unlockTimerAudio();
+                  navigator.vibrate?.(20);
                   triggerHaptic(20);
                   onCompleteSet(setReps, supportsLoad && setWeight > 0 ? setWeight : undefined);
                 }}

@@ -213,7 +213,7 @@ export function PlanGenerationScreen({ onFinished }: { onFinished: () => void })
         </div>
       </div>
       <div ref={heroRef} className="plan-generation-hero" aria-hidden={phase !== "reveal"}>
-        <div className="plan-generation-brand">HTF</div>
+        <div className="plan-generation-brand">PREZIV</div>
       </div>
     </main>
   );

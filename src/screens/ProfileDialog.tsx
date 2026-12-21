@@ -26,7 +26,7 @@ import { Avatar, AvatarFallback } from "../components/ui/avatar";
 import { Button } from "../components/ui/button";
 import { Card } from "../components/ui/card";
 import { Drawer, DrawerContent, DrawerHeader, DrawerTitle } from "../components/ui/drawer";
-import { Icon, type IconName } from "../components/ui/Icon";
+import { Icon, IconSwap, type IconName } from "../components/ui/Icon";
 import { Input } from "../components/ui/input";
 import { Separator } from "../components/ui/separator";
 import { ToggleGroup, ToggleGroupItem } from "../components/ui/toggle-group";
@@ -248,7 +248,7 @@ export function ProfileDialog({
                     value={value}
                     className="h-11 flex-1 gap-1.5 rounded-lg text-xs font-medium"
                   >
-                    <Icon name={icon} size={14} />
+                    <IconSwap active={theme === value} on="check" off={icon} size={14} />
                     <span>{label}</span>
                   </ToggleGroupItem>
                 ))}

@@ -141,6 +141,7 @@ export function TrainDashboard({
                 size="sm"
                 variant="outline"
                 className="h-11 px-3 rounded-xl text-xs font-medium"
+                data-origin="today"
                 onClick={() => onOpenSession(scheduledToday)}
               >
                 Session {scheduledToday + 1} today
@@ -173,7 +174,8 @@ export function TrainDashboard({
           {hasActiveWorkout && (
             <Card
               data-tone={activeResumeTone}
-              className="mobile-resume-card flex-row items-center justify-between gap-3 rounded-[28px] border border-border p-4"
+              data-origin="resume"
+              className="mobile-resume-card"
               aria-label="Active workout"
             >
               <div className="min-w-0 flex-1">
@@ -362,6 +364,7 @@ export function TrainDashboard({
             ) : hasActiveWorkout ? (
               <button
                 type="button"
+                data-origin="session"
                 className="mobile-session-preview scheduled"
                 onClick={() =>
                   !state.mobileBodyPartName && activeSession === scheduledSession
@@ -383,6 +386,7 @@ export function TrainDashboard({
             ) : (
               <button
                 type="button"
+                data-origin="session"
                 className="mobile-session-preview"
                 onClick={() => onOpenSession(scheduledSession)}
               >
@@ -469,6 +473,7 @@ export function TrainDashboard({
                 return (
                   <button
                     type="button"
+                    data-origin={part.name}
                     className="mobile-body-part"
                     data-tone={part.name.toLowerCase()}
                     key={part.name}

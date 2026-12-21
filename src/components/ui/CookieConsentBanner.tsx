@@ -19,7 +19,7 @@ export function CookieConsentBanner({ onSelect }: CookieConsentBannerProps) {
               Cookies &amp; local storage
             </h2>
             <p className="text-xs leading-relaxed text-muted-foreground">
-              HTF uses essential browser storage to save your workouts offline and, if accepted,
+              PREZIV uses essential browser storage to save your workouts offline and, if accepted,
               keeps startup assets cached. No tracking, analytics, or ad cookies are used.{" "}
               <a
                 href="/legal.html#cookies"

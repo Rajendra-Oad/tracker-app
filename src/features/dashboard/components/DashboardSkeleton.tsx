@@ -68,7 +68,7 @@ export function DashboardSkeletonContent() {
               >
                 <div className="grid gap-1.5">
                   <SkeletonBlock className="h-4 w-24" />
-                  <SkeletonBlock className="h-3 w-36" />
+                  <SkeletonBlock className="h-3 w-full max-w-36 min-w-0" />
                 </div>
                 <SkeletonBlock className="size-4 rounded-sm" />
               </div>

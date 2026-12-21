@@ -9,7 +9,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "../components/ui/dropdown-menu";
-import { Icon } from "../components/ui/Icon";
+import { Icon, IconSwap } from "../components/ui/Icon";
 import { Input } from "../components/ui/input";
 import { Separator } from "../components/ui/separator";
 import { EXERCISES } from "../data/training";
@@ -323,6 +323,7 @@ export function Plan({
             </p>
           )}
           <Button
+            data-origin="plan-start"
             type="button"
             className="w-full h-12 rounded-xl font-semibold"
             onClick={() => {
@@ -370,7 +371,7 @@ export function Plan({
                   days/wk
                   {state.profile?.reminderTime ? ` · ${state.profile.reminderTime}` : ""}
                 </span>
-                <Icon name="down" size={14} />
+                <IconSwap active={scheduleOpen} on="up" off="down" size={14} />
               </CollapsibleTrigger>
               <CollapsibleContent className="flex flex-col gap-2.5 pt-2">
                 <div
@@ -556,7 +557,7 @@ export function Plan({
                         · Rest {formatRestShort(restSeconds)}
                       </small>
                     </span>
-                    <Icon name="down" size={16} />
+                    <IconSwap active={open} on="up" off="down" size={16} />
                   </button>
                   {open && (
                     <div className="mobile-plan-exercise-details">

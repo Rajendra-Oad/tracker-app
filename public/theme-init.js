@@ -15,8 +15,9 @@
     document.documentElement.dataset.theme = theme;
     document.documentElement.style.colorScheme = theme;
     const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.setAttribute("content", theme === "light" ? "#ffffff" : "#000000");
+    if (meta) meta.setAttribute("content", theme === "light" ? "#FFFFFF" : "#1C1C1E");
   } catch {
     document.documentElement.dataset.theme = "dark";
+    document.documentElement.style.colorScheme = "dark";
   }
 })();

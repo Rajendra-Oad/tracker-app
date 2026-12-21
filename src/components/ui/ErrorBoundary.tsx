@@ -128,7 +128,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
     const safeUrl = `${window.location.origin}${window.location.pathname}`;
     const body = [
       "### What happened",
-      "HTF hit an unexpected error. (No workout or personal data is included.)",
+      "PREZIV hit an unexpected error. (No workout or personal data is included.)",
       "",
       "### Diagnostics",
       `- **Error**: \`${err?.name || "Error"}: ${err?.message || "Unknown error"}\``,
@@ -180,7 +180,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
             </button>
             <h1 className="text-xl font-semibold mt-5">That didn&apos;t work</h1>
             <p className="text-sm text-muted-foreground mt-2">
-              HTF hit an unexpected snag. Your workout data is saved locally on this device.
+              PREZIV hit an unexpected snag. Your workout data is saved locally on this device.
             </p>
             <Button
               type="button"

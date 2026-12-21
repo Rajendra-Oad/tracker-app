@@ -724,7 +724,7 @@ export function ProfileSetup({
       <section className={`setup-card setup-step-${step}`}>
         <div className="setup-topbar">
           <span aria-hidden="true" />
-          <div className="brand">HTF</div>
+          <div className="brand">PREZIV</div>
           <span className="setup-count">{nameOnly ? "Profile" : `${step}/6`}</span>
         </div>
         {!nameOnly && (

@@ -56,7 +56,7 @@ function pickActiveStage(manifest: StartupAssetItem[], pendingIds: Set<string>):
 
 export function useAssetPreloader({
   manifest,
-  minDisplayMs = 150,
+  minDisplayMs = 0,
   reducedMotion = false,
   loadAsset = loadStartupAsset,
 }: UseAssetPreloaderOptions): UseAssetPreloaderResult {

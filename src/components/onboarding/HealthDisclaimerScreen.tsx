@@ -33,7 +33,7 @@ export function HealthDisclaimerScreen({
       <section className="setup-card setup-step-1" aria-labelledby="disclaimer-title">
         <div className="setup-topbar">
           <span aria-hidden="true" />
-          <div className="brand">HTF</div>
+          <div className="brand">PREZIV</div>
           <span className="setup-count">Welcome</span>
         </div>
 
@@ -53,8 +53,8 @@ export function HealthDisclaimerScreen({
               </span>
               <div className="grid gap-1.5 text-[13.5px] leading-relaxed text-foreground/85">
                 <p>
-                  HTF offers general bodyweight workout guidance for users aged 13 and older. It is
-                  not medical advice.
+                  PREZIV offers general bodyweight workout guidance for users aged 13 and older. It
+                  is not medical advice.
                 </p>
                 <p className="text-muted-foreground">
                   Stop right away if you feel pain, dizziness, or unusual shortness of breath, and
@@ -133,8 +133,8 @@ export function HealthDisclaimerScreen({
                 }}
                 className="cursor-pointer text-[13.5px] leading-snug text-foreground/90 select-none"
               >
-                I understand that HTF is a fitness tracker, not medical advice, and that I train at
-                my own risk.
+                I understand that PREZIV is a fitness tracker, not medical advice, and that I train
+                at my own risk.
               </label>
             </div>
             {error && (

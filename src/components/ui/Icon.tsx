@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState } from "react";
 import {
   Calendar,
   Check,
   ChevronDown,
+  ChevronUp,
   ChevronLeft,
   ChevronRight,
   Clock,
@@ -40,6 +40,7 @@ export type IconName =
   | "plus"
   | "search"
   | "trash"
+  | "up"
   | "down"
   | "more"
   | "slow"
@@ -65,6 +66,7 @@ const LUCIDE_ICONS: Record<IconName, LucideIcon> = {
   plus: Plus,
   search: Search,
   trash: Trash2,
+  up: ChevronUp,
   down: ChevronDown,
   more: Ellipsis,
   slow: Clock,
@@ -89,44 +91,45 @@ export function Icon({
   className?: string;
 }) {
   const IconComponent = LUCIDE_ICONS[name];
-  const [pressed, setPressed] = useState(false);
-  const pulseTimerRef = useRef<number | null>(null);
-
-  useEffect(() => {
-    return () => {
-      if (pulseTimerRef.current) window.clearTimeout(pulseTimerRef.current);
-    };
-  }, []);
-
   if (!IconComponent) return null;
 
-  const computedStrokeWidth = strokeWidth ?? (pressed ? 2.35 : weight === "Bold" ? 2.15 : 1.75);
+  const computedStrokeWidth = strokeWidth ?? (weight === "Bold" ? 2.15 : 1.75);
 
   return (
     <span
       className={className ? `app-icon ${className}` : "app-icon"}
+      style={{ width: size, height: size }}
       data-weight={weight}
       aria-hidden="true"
-      onPointerDown={() => {
-        setPressed(true);
-        if (pulseTimerRef.current) window.clearTimeout(pulseTimerRef.current);
-        pulseTimerRef.current = window.setTimeout(() => {
-          setPressed(false);
-        }, 180);
-      }}
-      onPointerUp={() => setPressed(false)}
-      onPointerCancel={() => setPressed(false)}
-      onPointerLeave={() => setPressed(false)}
     >
-      <IconComponent
-        size={size}
-        strokeWidth={computedStrokeWidth}
-        style={{
-          transform: pressed ? "scale(0.92)" : "scale(1)",
-          transition:
-            "transform 150ms cubic-bezier(0.22, 1, 0.36, 1), stroke-width 150ms cubic-bezier(0.22, 1, 0.36, 1)",
-        }}
-      />
+      <IconComponent size={size} strokeWidth={computedStrokeWidth} />
+    </span>
+  );
+}
+
+export function IconSwap({
+  active,
+  on,
+  off,
+  size = 20,
+  weight = "Linear",
+  className,
+}: {
+  active: boolean;
+  on: IconName;
+  off: IconName;
+  size?: number;
+  weight?: IconWeight;
+  className?: string;
+}) {
+  return (
+    <span className={className ? `icon-swap ${className}` : "icon-swap"} aria-hidden="true">
+      <span className={`icon-swap__item ${active ? "is-active" : ""}`}>
+        <Icon name={on} size={size} weight={weight} />
+      </span>
+      <span className={`icon-swap__item ${active ? "" : "is-active"}`}>
+        <Icon name={off} size={size} weight={weight} />
+      </span>
     </span>
   );
 }

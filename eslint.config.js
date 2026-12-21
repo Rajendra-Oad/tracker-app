@@ -11,6 +11,7 @@ export default [
       "node_modules/**",
       "public/sw.js",
       ".agents/**",
+      ".github/modernize/.runtime/**",
       ".claude/**",
       "playwright-report/**",
       "test-results/**",

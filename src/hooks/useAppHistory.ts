@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import type { AppTab, MobileView } from "../types";
+import { runSpatialTransition } from "../lib/spatialMotion";
 
 export type AppOverlay = "profile" | "profile-edit" | "setup" | "summary" | "history-detail" | null;
 
@@ -186,7 +187,7 @@ export function useDialogBackHistory(open: boolean, onClose: () => void) {
     const handlePopState = () => {
       if (!pushedRef.current) return;
       pushedRef.current = false;
-      onCloseRef.current();
+      runSpatialTransition(() => onCloseRef.current(), "back");
     };
 
     window.addEventListener("popstate", handlePopState);
