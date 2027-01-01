@@ -5,7 +5,7 @@
   "outputDirectory": "dist",
   "rewrites": [
     {
-      "source": "/((?!assets/|models/|\\.well-known/|manifest\\.webmanifest$|sw\\.js$|robots\\.txt$|llms\\.txt$|legal\\.html$).*)",
+      "source": "/((?!assets/|models/|\\.well-known/|manifest\\.json$|manifest-light\\.webmanifest$|sw\\.js$|robots\\.txt$|llms\\.txt$|legal\\.html$).*)",
       "destination": "/index.html"
     }
   ],
@@ -35,7 +35,11 @@
       "headers": [{ "key": "Cache-Control", "value": "public, max-age=0, must-revalidate" }]
     },
     {
-      "source": "/manifest.webmanifest",
+      "source": "/manifest.json",
+      "headers": [{ "key": "Cache-Control", "value": "public, max-age=0, must-revalidate" }]
+    },
+    {
+      "source": "/manifest-light.webmanifest",
       "headers": [{ "key": "Cache-Control", "value": "public, max-age=0, must-revalidate" }]
     }
   ]

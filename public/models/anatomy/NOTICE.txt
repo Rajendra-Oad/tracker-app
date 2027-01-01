@@ -1,0 +1,26 @@
+PREZIV push-up anatomical mapping
+
+BodyParts3D - The Database Center for Life Science - CC-BY-SA 2.1 Japan
+https://lifesciencedb.jp/bp3d/
+https://creativecommons.org/licenses/by-sa/2.1/jp/
+Z-Anatomy - The open source atlas of anatomy - CC-BY-SA 4.0
+Human 3D models and anatomy by Kousaku Okubo and Gauthier Kervyn
+https://www.z-anatomy.com/
+https://creativecommons.org/licenses/by-sa/4.0/
+
+The bundled model notice credits BodyParts3D under CC BY-SA 2.1 Japan.
+The project's general credits list BodyParts3D under CC BY 4.0.
+https://creativecommons.org/licenses/by/4.0/
+https://docs.google.com/document/d/1peWW_7IiVgTTAwcI_auv38YSJ6qGWRuTMxzzhkRpXIk/edit
+
+Source and model notice for the 2026 snapshot
+https://github.com/Z-Anatomy/Unity-app_Z-Anatomy/blob/24cd3fb4873e546f5c569e80361fcd47de8a2936/Resources/Models/FBX/MuscularSystem100.fbx
+https://github.com/Z-Anatomy/Unity-app_Z-Anatomy/blob/24cd3fb4873e546f5c569e80361fcd47de8a2936/Resources/Models/License.txt
+
+Changes by the PREZIV project include anatomical landmark fitting, pose and
+surface deformation of reference muscles, visibility projection, grouping,
+boundary smoothing and conversion to a UV atlas on an existing character.
+The anatomical adaptations and associated maps are shared under CC BY-SA 4.0.
+Retain credit, license links, change notices and ShareAlike terms when sharing.
+No endorsement or clinical validation is implied. Rights in the underlying
+character, animation and branding are separate.

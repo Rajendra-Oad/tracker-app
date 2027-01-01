@@ -7,6 +7,8 @@ export interface UseRubberBandOptions {
   damping?: number;
   /** Axis to rubber-band along (default "y"). */
   axis?: "y" | "x";
+  /** Descendants with their own gesture handling, such as a 3D viewport. */
+  ignoreSelector?: string;
 }
 
 function dampRubber(delta: number, maxPull: number, damping: number): number {
@@ -21,7 +23,7 @@ function dampRubber(delta: number, maxPull: number, damping: number): number {
 export function useRubberBand<T extends HTMLElement = HTMLElement>(
   options: UseRubberBandOptions = {},
 ): RefObject<T | null> {
-  const { maxPull = 40, damping = 140, axis = "y" } = options;
+  const { maxPull = 40, damping = 140, axis = "y", ignoreSelector } = options;
   const ref = useRef<T | null>(null);
 
   useEffect(() => {
@@ -35,6 +37,7 @@ export function useRubberBand<T extends HTMLElement = HTMLElement>(
     }
 
     let startCoord = 0;
+    let tracking = false;
     let pulling = false;
     let activePull = 0;
     let resetTimer: number | null = null;
@@ -69,8 +72,17 @@ export function useRubberBand<T extends HTMLElement = HTMLElement>(
     };
 
     const onTouchStart = (event: TouchEvent) => {
-      if (event.touches.length !== 1) return;
-      clearResetTimer();
+      tracking =
+        event.touches.length === 1 &&
+        !(
+          ignoreSelector &&
+          event.target instanceof Element &&
+          event.target.closest(ignoreSelector)
+        );
+      if (!tracking) {
+        snapBack();
+        return;
+      }
       const touch = event.touches[0];
       startCoord = axis === "x" ? touch.clientX : touch.clientY;
       pulling = false;
@@ -78,13 +90,14 @@ export function useRubberBand<T extends HTMLElement = HTMLElement>(
     };
 
     const onTouchMove = (event: TouchEvent) => {
-      if (event.touches.length !== 1) return;
+      if (!tracking || event.touches.length !== 1) return;
       const touch = event.touches[0];
       const currentCoord = axis === "x" ? touch.clientX : touch.clientY;
       const delta = currentCoord - startCoord;
 
       if (!pulling) {
         if (Math.abs(delta) < 6 || !canPullAtEdge(delta)) return;
+        clearResetTimer();
         pulling = true;
         el.style.transition = "none";
         el.style.willChange = "transform";
@@ -105,6 +118,7 @@ export function useRubberBand<T extends HTMLElement = HTMLElement>(
     };
 
     const snapBack = () => {
+      tracking = false;
       if (!pulling && activePull === 0) return;
       pulling = false;
       activePull = 0;
@@ -136,7 +150,7 @@ export function useRubberBand<T extends HTMLElement = HTMLElement>(
       el.style.transformOrigin = "";
       el.style.willChange = "";
     };
-  }, [axis, damping, maxPull]);
+  }, [axis, damping, maxPull, ignoreSelector]);
 
   return ref;
 }

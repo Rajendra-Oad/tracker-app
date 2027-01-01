@@ -110,22 +110,30 @@ const Input = React.forwardRef<HTMLInputElement, InputProps>(
         setHasSelection(end !== null && start !== end);
 
         const style = window.getComputedStyle(el);
-        mirror.style.font = style.font;
+        // The font shorthand can be empty when the input uses tabular digits.
+        mirror.style.fontFamily = style.fontFamily;
+        mirror.style.fontSize = style.fontSize;
+        mirror.style.fontWeight = style.fontWeight;
+        mirror.style.fontStyle = style.fontStyle;
+        mirror.style.fontVariantNumeric = style.fontVariantNumeric;
         mirror.style.letterSpacing = style.letterSpacing;
         mirror.style.textTransform = style.textTransform;
 
-        const rawText = el.value.slice(0, start);
-        mirror.textContent = type === "password" ? "•".repeat(rawText.length) : rawText;
+        const text = type === "password" ? "•".repeat(el.value.length) : el.value;
 
         const paddingLeft = Number.parseFloat(style.paddingLeft) || 0;
         const paddingRight = Number.parseFloat(style.paddingRight) || 0;
         const fontSize = Number.parseFloat(style.fontSize) || 16;
-        const textWidth = mirror.getBoundingClientRect().width;
-        const maxLeft = Math.max(paddingLeft, el.clientWidth - paddingRight - 2);
-        const nextX = Math.min(
-          maxLeft,
-          Math.max(paddingLeft, paddingLeft + textWidth - el.scrollLeft),
-        );
+        const innerWidth = el.clientWidth - paddingLeft - paddingRight;
+        let offset = 0;
+        if (style.textAlign === "center" || style.textAlign === "right") {
+          mirror.textContent = text;
+          const space = Math.max(0, innerWidth - mirror.getBoundingClientRect().width);
+          offset = style.textAlign === "center" ? space / 2 : space;
+        }
+        mirror.textContent = text.slice(0, start);
+        const position = offset + mirror.getBoundingClientRect().width - el.scrollLeft;
+        const nextX = el.clientLeft + paddingLeft + Math.max(0, Math.min(innerWidth - 2, position));
 
         setCaretX(nextX);
         setCaretHeight(Math.round(fontSize * 1.25));
@@ -175,7 +183,8 @@ const Input = React.forwardRef<HTMLInputElement, InputProps>(
             requestAnimationFrame(() => syncCaret(false));
             const target = e.currentTarget;
             window.setTimeout(() => {
-              target?.scrollIntoView?.({
+              if (document.activeElement !== target) return;
+              target.scrollIntoView({
                 block: "center",
                 behavior: reducedMotion ? "auto" : "smooth",
               });
@@ -214,7 +223,7 @@ const Input = React.forwardRef<HTMLInputElement, InputProps>(
             <span
               ref={mirrorRef}
               aria-hidden="true"
-              className="pointer-events-none invisible absolute top-0 left-0 whitespace-pre"
+              className="pointer-events-none invisible absolute top-0 left-0 w-max whitespace-pre"
             />
             <span
               aria-hidden="true"

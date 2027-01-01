@@ -54,8 +54,8 @@ export function AssetLoadingScreen({
         onComplete={onComplete}
       />
       {status === "error" && (
-        <div className="fixed inset-x-6 bottom-8 z-[130] mx-auto flex max-w-[390px] flex-col items-center gap-3 rounded-[28px] border border-[#eeede733] bg-[#1a1a1a] p-4 text-center text-[#eeede7] shadow-2xl">
-          <p className="text-xs leading-relaxed text-[#eeede7bb]">
+        <div className="fixed inset-x-6 bottom-8 z-[130] mx-auto flex max-w-[390px] flex-col items-center gap-3 rounded-[28px] border border-border bg-surface p-4 text-center text-foreground shadow-2xl">
+          <p className="text-xs leading-relaxed text-muted-foreground">
             {criticalFailures.length > 0
               ? `Could not load ${criticalFailures.map((item) => item.label.toLowerCase()).join(", ")}.`
               : "Some startup resources failed to load."}
@@ -68,7 +68,7 @@ export function AssetLoadingScreen({
               type="button"
               size="sm"
               variant="outline"
-              className="h-11 flex-1 rounded-xl border-[#eeede733] bg-transparent text-[#eeede7]"
+              className="h-11 flex-1 rounded-xl"
               onClick={continueAnyway}
             >
               Continue

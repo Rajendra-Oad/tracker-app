@@ -2,15 +2,12 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta
-      name="viewport"
-      content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content"
-    />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta
       name="description"
       content="Guided bodyweight strength tracker with 3D form cues and offline rest timers."
     />
-    <meta name="theme-color" content="#1C1C1E" />
+    <meta name="theme-color" content="#1c1c1c" />
     <link
       rel="preload"
       href="/fonts/geist-variable.woff2"
@@ -18,7 +15,6 @@
       type="font/woff2"
       crossorigin
     />
-    <script src="/theme-init.js"></script>
     <style>
       @font-face {
         font-family: "Geist Variable";
@@ -30,7 +26,7 @@
       html,
       body {
         margin: 0;
-        background: #1c1c1e;
+        background: #1c1c1c;
         color: #f5f5f7;
         font-family:
           "Geist Variable",
@@ -51,16 +47,24 @@
         inset: 0;
         display: grid;
         place-items: center;
-        background: #101010;
+        background: #1c1c1c;
       }
       .preziv-boot-loop {
         width: 24vw;
         max-width: 115px;
       }
+      html[data-theme="light"] #htf-boot-splash {
+        background: #ffffff;
+      }
+      html[data-theme="light"] .preziv-boot-loop {
+        filter: invert(1);
+      }
     </style>
     <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="manifest" href="/manifest.json" />
+    <script src="/theme-init.js"></script>
     <link rel="icon" href="/icon-192.png" sizes="192x192" type="image/png" />
     <link rel="icon" href="/icon-512.png" sizes="512x512" type="image/png" />
     <link rel="icon" href="/icon-192.svg" type="image/svg+xml" />

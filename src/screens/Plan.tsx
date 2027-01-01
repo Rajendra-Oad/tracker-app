@@ -93,9 +93,9 @@ export function Plan({
   activeSession: number;
   hasActiveWorkout: boolean;
   activeWorkoutLabel: string;
-  onOpenProfile: () => void;
-  onStartSession: (sessionIndex: number) => void;
-  onResumeWorkout: () => void;
+  onOpenProfile: (source: HTMLElement) => void;
+  onStartSession: (sessionIndex: number, source?: HTMLElement) => void;
+  onResumeWorkout: (source?: HTMLElement) => void;
   onChangeSessionPlan: (sessionIndex: number, nextIds: string[]) => void;
   onUpdateOverride: (exerciseId: string, patch: PlanOverride) => void;
   onChangeLevel?: (exerciseId: string, nextLevel: number) => void;
@@ -323,19 +323,21 @@ export function Plan({
             </p>
           )}
           <Button
-            data-origin="plan-start"
+            data-origin={`plan-session-${selectedSession}`}
+            data-origin-id={`plan-session-${selectedSession}`}
             type="button"
             className="w-full h-12 rounded-xl font-semibold"
-            onClick={() => {
+            onClick={(event) => {
+              const source = event.currentTarget;
               if (!planExercises.length) {
                 setPickerOpen(true);
                 return;
               }
               if (isViewingActiveWorkout) {
-                onResumeWorkout();
+                onResumeWorkout(source);
                 return;
               }
-              onStartSession(selectedSession);
+              onStartSession(selectedSession, source);
             }}
           >
             {!planExercises.length

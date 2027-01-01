@@ -1,0 +1,492 @@
+[
+  {
+    "id": 1,
+    "anatomicalName": "Pectoralis major",
+    "parent": "chest",
+    "side": "left",
+    "faces": 2303
+  },
+  {
+    "id": 2,
+    "anatomicalName": "Pectoralis major",
+    "parent": "chest",
+    "side": "right",
+    "faces": 2138
+  },
+  {
+    "id": 3,
+    "anatomicalName": "Anterior deltoid",
+    "parent": "shoulders",
+    "side": "left",
+    "faces": 447
+  },
+  {
+    "id": 4,
+    "anatomicalName": "Anterior deltoid",
+    "parent": "shoulders",
+    "side": "right",
+    "faces": 447
+  },
+  {
+    "id": 5,
+    "anatomicalName": "Lateral deltoid",
+    "parent": "shoulders",
+    "side": "left",
+    "faces": 354
+  },
+  {
+    "id": 6,
+    "anatomicalName": "Lateral deltoid",
+    "parent": "shoulders",
+    "side": "right",
+    "faces": 351
+  },
+  {
+    "id": 7,
+    "anatomicalName": "Posterior deltoid",
+    "parent": "shoulders",
+    "side": "left",
+    "faces": 632
+  },
+  {
+    "id": 8,
+    "anatomicalName": "Posterior deltoid",
+    "parent": "shoulders",
+    "side": "right",
+    "faces": 734
+  },
+  {
+    "id": 9,
+    "anatomicalName": "Triceps brachii",
+    "parent": "triceps",
+    "side": "left",
+    "faces": 1465
+  },
+  {
+    "id": 10,
+    "anatomicalName": "Triceps brachii",
+    "parent": "triceps",
+    "side": "right",
+    "faces": 1564
+  },
+  {
+    "id": 11,
+    "anatomicalName": "Biceps brachii",
+    "parent": "biceps",
+    "side": "left",
+    "faces": 800
+  },
+  {
+    "id": 12,
+    "anatomicalName": "Biceps brachii",
+    "parent": "biceps",
+    "side": "right",
+    "faces": 827
+  },
+  {
+    "id": 13,
+    "anatomicalName": "Brachialis",
+    "parent": "biceps",
+    "side": "left",
+    "faces": 473
+  },
+  {
+    "id": 14,
+    "anatomicalName": "Brachialis",
+    "parent": "biceps",
+    "side": "right",
+    "faces": 478
+  },
+  {
+    "id": 15,
+    "anatomicalName": "Forearm flexors",
+    "parent": "forearms",
+    "side": "left",
+    "faces": 1930
+  },
+  {
+    "id": 16,
+    "anatomicalName": "Forearm flexors",
+    "parent": "forearms",
+    "side": "right",
+    "faces": 1952
+  },
+  {
+    "id": 17,
+    "anatomicalName": "Forearm extensors",
+    "parent": "forearms",
+    "side": "left",
+    "faces": 1139
+  },
+  {
+    "id": 18,
+    "anatomicalName": "Forearm extensors",
+    "parent": "forearms",
+    "side": "right",
+    "faces": 1369
+  },
+  {
+    "id": 19,
+    "anatomicalName": "Brachioradialis",
+    "parent": "forearms",
+    "side": "left",
+    "faces": 493
+  },
+  {
+    "id": 20,
+    "anatomicalName": "Brachioradialis",
+    "parent": "forearms",
+    "side": "right",
+    "faces": 389
+  },
+  {
+    "id": 21,
+    "anatomicalName": "Upper trapezius",
+    "parent": "back",
+    "side": "left",
+    "faces": 784
+  },
+  {
+    "id": 22,
+    "anatomicalName": "Upper trapezius",
+    "parent": "back",
+    "side": "right",
+    "faces": 776
+  },
+  {
+    "id": 23,
+    "anatomicalName": "Middle trapezius",
+    "parent": "back",
+    "side": "left",
+    "faces": 1027
+  },
+  {
+    "id": 24,
+    "anatomicalName": "Middle trapezius",
+    "parent": "back",
+    "side": "right",
+    "faces": 897
+  },
+  {
+    "id": 25,
+    "anatomicalName": "Lower trapezius",
+    "parent": "back",
+    "side": "left",
+    "faces": 1140
+  },
+  {
+    "id": 26,
+    "anatomicalName": "Lower trapezius",
+    "parent": "back",
+    "side": "right",
+    "faces": 851
+  },
+  {
+    "id": 27,
+    "anatomicalName": "Latissimus dorsi",
+    "parent": "back",
+    "side": "left",
+    "faces": 1954
+  },
+  {
+    "id": 28,
+    "anatomicalName": "Latissimus dorsi",
+    "parent": "back",
+    "side": "right",
+    "faces": 2040
+  },
+  {
+    "id": 29,
+    "anatomicalName": "Infraspinatus",
+    "parent": "back",
+    "side": "left",
+    "faces": 204
+  },
+  {
+    "id": 30,
+    "anatomicalName": "Infraspinatus",
+    "parent": "back",
+    "side": "right",
+    "faces": 287
+  },
+  {
+    "id": 31,
+    "anatomicalName": "Teres major",
+    "parent": "back",
+    "side": "left",
+    "faces": 0
+  },
+  {
+    "id": 32,
+    "anatomicalName": "Teres major",
+    "parent": "back",
+    "side": "right",
+    "faces": 0
+  },
+  {
+    "id": 33,
+    "anatomicalName": "Erector spinae",
+    "parent": "back",
+    "side": "left",
+    "faces": 0
+  },
+  {
+    "id": 34,
+    "anatomicalName": "Erector spinae",
+    "parent": "back",
+    "side": "right",
+    "faces": 0
+  },
+  {
+    "id": 35,
+    "anatomicalName": "Rectus abdominis",
+    "parent": "core",
+    "side": "left",
+    "faces": 1709
+  },
+  {
+    "id": 36,
+    "anatomicalName": "Rectus abdominis",
+    "parent": "core",
+    "side": "right",
+    "faces": 1914
+  },
+  {
+    "id": 37,
+    "anatomicalName": "External oblique",
+    "parent": "core",
+    "side": "left",
+    "faces": 2987
+  },
+  {
+    "id": 38,
+    "anatomicalName": "External oblique",
+    "parent": "core",
+    "side": "right",
+    "faces": 2826
+  },
+  {
+    "id": 39,
+    "anatomicalName": "Serratus anterior",
+    "parent": "core",
+    "side": "left",
+    "faces": 563
+  },
+  {
+    "id": 40,
+    "anatomicalName": "Serratus anterior",
+    "parent": "core",
+    "side": "right",
+    "faces": 510
+  },
+  {
+    "id": 41,
+    "anatomicalName": "Gluteus maximus",
+    "parent": "glutes",
+    "side": "left",
+    "faces": 1067
+  },
+  {
+    "id": 42,
+    "anatomicalName": "Gluteus maximus",
+    "parent": "glutes",
+    "side": "right",
+    "faces": 1088
+  },
+  {
+    "id": 43,
+    "anatomicalName": "Gluteus medius",
+    "parent": "glutes",
+    "side": "left",
+    "faces": 363
+  },
+  {
+    "id": 44,
+    "anatomicalName": "Gluteus medius",
+    "parent": "glutes",
+    "side": "right",
+    "faces": 505
+  },
+  {
+    "id": 45,
+    "anatomicalName": "Rectus femoris",
+    "parent": "quads",
+    "side": "left",
+    "faces": 1097
+  },
+  {
+    "id": 46,
+    "anatomicalName": "Rectus femoris",
+    "parent": "quads",
+    "side": "right",
+    "faces": 1062
+  },
+  {
+    "id": 47,
+    "anatomicalName": "Vastus lateralis",
+    "parent": "quads",
+    "side": "left",
+    "faces": 1042
+  },
+  {
+    "id": 48,
+    "anatomicalName": "Vastus lateralis",
+    "parent": "quads",
+    "side": "right",
+    "faces": 1044
+  },
+  {
+    "id": 49,
+    "anatomicalName": "Vastus medialis",
+    "parent": "quads",
+    "side": "left",
+    "faces": 808
+  },
+  {
+    "id": 50,
+    "anatomicalName": "Vastus medialis",
+    "parent": "quads",
+    "side": "right",
+    "faces": 848
+  },
+  {
+    "id": 51,
+    "anatomicalName": "Sartorius",
+    "parent": "quads",
+    "side": "left",
+    "faces": 1782
+  },
+  {
+    "id": 52,
+    "anatomicalName": "Sartorius",
+    "parent": "quads",
+    "side": "right",
+    "faces": 1584
+  },
+  {
+    "id": 53,
+    "anatomicalName": "Adductors",
+    "parent": "adductors",
+    "side": "left",
+    "faces": 606
+  },
+  {
+    "id": 54,
+    "anatomicalName": "Adductors",
+    "parent": "adductors",
+    "side": "right",
+    "faces": 614
+  },
+  {
+    "id": 55,
+    "anatomicalName": "Biceps femoris",
+    "parent": "hamstrings",
+    "side": "left",
+    "faces": 1416
+  },
+  {
+    "id": 56,
+    "anatomicalName": "Biceps femoris",
+    "parent": "hamstrings",
+    "side": "right",
+    "faces": 1399
+  },
+  {
+    "id": 57,
+    "anatomicalName": "Semitendinosus",
+    "parent": "hamstrings",
+    "side": "left",
+    "faces": 321
+  },
+  {
+    "id": 58,
+    "anatomicalName": "Semitendinosus",
+    "parent": "hamstrings",
+    "side": "right",
+    "faces": 359
+  },
+  {
+    "id": 59,
+    "anatomicalName": "Semimembranosus",
+    "parent": "hamstrings",
+    "side": "left",
+    "faces": 158
+  },
+  {
+    "id": 60,
+    "anatomicalName": "Semimembranosus",
+    "parent": "hamstrings",
+    "side": "right",
+    "faces": 208
+  },
+  {
+    "id": 61,
+    "anatomicalName": "Gastrocnemius",
+    "parent": "calves",
+    "side": "left",
+    "faces": 1544
+  },
+  {
+    "id": 62,
+    "anatomicalName": "Gastrocnemius",
+    "parent": "calves",
+    "side": "right",
+    "faces": 1541
+  },
+  {
+    "id": 63,
+    "anatomicalName": "Soleus",
+    "parent": "calves",
+    "side": "left",
+    "faces": 379
+  },
+  {
+    "id": 64,
+    "anatomicalName": "Soleus",
+    "parent": "calves",
+    "side": "right",
+    "faces": 434
+  },
+  {
+    "id": 65,
+    "anatomicalName": "Tibialis anterior",
+    "parent": "shin",
+    "side": "left",
+    "faces": 638
+  },
+  {
+    "id": 66,
+    "anatomicalName": "Tibialis anterior",
+    "parent": "shin",
+    "side": "right",
+    "faces": 659
+  },
+  {
+    "id": 67,
+    "anatomicalName": "Fibularis longus",
+    "parent": "shin",
+    "side": "left",
+    "faces": 368
+  },
+  {
+    "id": 68,
+    "anatomicalName": "Fibularis longus",
+    "parent": "shin",
+    "side": "right",
+    "faces": 386
+  },
+  {
+    "id": 69,
+    "anatomicalName": "Tensor fasciae latae",
+    "parent": "hip",
+    "side": "left",
+    "faces": 139
+  },
+  {
+    "id": 70,
+    "anatomicalName": "Tensor fasciae latae",
+    "parent": "hip",
+    "side": "right",
+    "faces": 117
+  }
+]

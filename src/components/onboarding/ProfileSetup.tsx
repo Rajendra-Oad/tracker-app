@@ -1,5 +1,6 @@
 import {
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type CSSProperties,
@@ -7,6 +8,8 @@ import {
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from "react";
+import { Check, ChevronLeft } from "lucide-react";
+import NumberFlow from "@number-flow/react";
 import { Button } from "../ui/button";
 import { SmoothCaretInput } from "../ui/input";
 import { ToggleGroup, ToggleGroupItem } from "../ui/toggle-group";
@@ -98,28 +101,26 @@ function ChoiceCard({
   selected,
   title,
   subtitle,
-  tall = false,
   onClick,
 }: {
   selected: boolean;
   title: string;
-  subtitle: string;
-  tall?: boolean;
+  subtitle?: string;
   onClick: () => void;
 }) {
   return (
     <button
       type="button"
       aria-pressed={selected}
-      className={`setup-choice${tall ? " setup-choice-tall" : ""}${selected ? " on" : ""}`}
+      className={`setup-choice${selected ? " on" : ""}`}
       onClick={onClick}
     >
       <span className="setup-choice-copy">
         <b>{title}</b>
-        <small>{subtitle}</small>
+        {subtitle && <small>{subtitle}</small>}
       </span>
       <span className="setup-choice-check" aria-hidden="true">
-        ✓
+        <Check size={13} strokeWidth={3} />
       </span>
     </button>
   );
@@ -142,7 +143,7 @@ export function ProfileSetup({
 }) {
   const [step, setStep] = useState<number>(nameOnly ? 1 : state.profileStep || 1);
   const [draft, setDraft] = useState<SetupDraftState>({
-    gender: state.profile?.gender || "male",
+    gender: state.profile?.gender || "other",
     frequency: String(state.profile?.frequency || 3),
     objective: state.profile?.objective || "muscle",
     age: String(state.profile?.age || 25),
@@ -165,11 +166,23 @@ export function ProfileSetup({
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [errorTick, setErrorTick] = useState(0);
   const [direction, setDirection] = useState<"forward" | "back">("forward");
-  const [heightUnit, setHeightUnit] = useState<HeightUnit>(state.profileDraft?.heightUnit || "cm");
-  const [weightUnit, setWeightUnit] = useState<WeightUnit>(state.profileDraft?.weightUnit || "kg");
-  const [rulerDirections, setRulerDirections] = useState<Record<string, "increase" | "decrease">>(
-    {},
+  const [heightUnit, setHeightUnit] = useState<HeightUnit>(
+    state.profileDraft?.heightUnit || state.profile?.heightUnit || "cm",
   );
+  const [weightUnit, setWeightUnit] = useState<WeightUnit>(
+    state.profileDraft?.weightUnit || state.profile?.weightUnit || "kg",
+  );
+  // Keep partial keyboard input separate from the validated metric draft used by the plan.
+  const [unitEntries, setUnitEntries] = useState<
+    Record<string, { parts: string[]; error: string }>
+  >({});
+  const validateEntries = () => {
+    const invalid = Object.entries(unitEntries).filter(([, entry]) => entry.error);
+    if (!invalid.length) return true;
+    setFieldErrors(Object.fromEntries(invalid.map(([key, entry]) => [key, entry.error])));
+    document.getElementById("measure-" + invalid[0][0])?.focus();
+    return false;
+  };
   const [activeRulerKey, setActiveRulerKey] = useState<string | null>(null);
   const [liveOffsets, setLiveOffsets] = useState<Record<string, number>>({});
   const rulerDrag = useRef<RulerDragState | null>(null);
@@ -183,17 +196,9 @@ export function ProfileSetup({
     });
   };
 
-  const keepNameInputVisible = () => {
-    window.setTimeout(
-      () =>
-        nameInputRef.current?.scrollIntoView({
-          behavior: "smooth",
-          block: "center",
-          inline: "nearest",
-        }),
-      120,
-    );
-  };
+  useLayoutEffect(() => {
+    window.scrollTo({ top: 0, behavior: "instant" });
+  }, [step]);
 
   useEffect(() => {
     const persistedDraft: ProfileDraft = { ...draft, heightUnit, weightUnit };
@@ -208,6 +213,7 @@ export function ProfileSetup({
   }, [draft, heightUnit, weightUnit, setState, step]);
 
   const goBack = () => {
+    setUnitEntries({});
     setFieldErrors({});
     if (step === 1) {
       onCancel?.();
@@ -219,6 +225,8 @@ export function ProfileSetup({
 
   const next = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (!validateEntries()) return;
+    setUnitEntries({});
     const persistedDraft: ProfileDraft = { ...draft, heightUnit, weightUnit };
     if (step === 1) {
       const nameCheck = ProfileSchema.shape.name.safeParse(draft.name);
@@ -282,11 +290,7 @@ export function ProfileSetup({
             ? `${(Math.round(minGoalKg * KG_TO_LBS * 10) / 10).toFixed(1)} lbs`
             : `${minGoalKg.toFixed(1)} kg`;
         nextErrors.goalW = `Goal weight is too low for your height (minimum ${minLabel}).`;
-      } else if (
-        !nextErrors.goalW &&
-        (draft.objective === "fat-loss" || draft.goal === "lose") &&
-        goalW >= weight
-      ) {
+      } else if (!nextErrors.goalW && draft.objective === "fat-loss" && goalW >= weight) {
         nextErrors.goalW = "Goal weight must be below your current weight for fat loss.";
       }
       if (Object.keys(nextErrors).length) {
@@ -310,7 +314,7 @@ export function ProfileSetup({
       draft.objective === "fat-loss"
         ? "lose"
         : draft.objective === "muscle"
-          ? goalW < weight
+          ? goalW <= weight
             ? "recomp"
             : "gain"
           : goalW > weight
@@ -337,9 +341,22 @@ export function ProfileSetup({
     };
     const parsedProfile = ProfileSchema.safeParse(candidateProfile);
     if (!parsedProfile.success) {
-      setFieldErrors({
-        name: parsedProfile.error.issues[0]?.message || "Check your profile details.",
-      });
+      const issue = parsedProfile.error.issues[0];
+      const field = String(issue?.path[0] ?? "name");
+      const steps: Record<string, number> = {
+        name: 1,
+        gender: 1,
+        frequency: 2,
+        objective: 3,
+        age: 4,
+        height: 4,
+        weight: 5,
+        goalW: 5,
+        equipment: 6,
+      };
+      setDirection("back");
+      setStep(steps[field] || 1);
+      setFieldErrors({ [field]: issue?.message || "Check your profile details." });
       return;
     }
     const profile: Profile = parsedProfile.data;
@@ -365,26 +382,22 @@ export function ProfileSetup({
 
   const titles = [
     "What should we call you?",
-    "Training rhythm",
-    "Your focus",
-    "Basic details",
-    "Your weight",
-    "Exercise level",
+    "How often can you train?",
+    "What’s your main goal?",
+    "Age and height",
+    "Current and goal weight",
+    "Your starting level",
   ];
-  function updateUnit<U extends HeightUnit | WeightUnit>(
-    key: "height" | "weight",
-    setUnit: (unit: U) => void,
-    unit: U,
-  ) {
-    setUnit(unit);
-    setDraft((value) => ({
-      ...value,
-      [key]: value[key],
-      ...(key === "height"
-        ? { heightUnit: unit as HeightUnit }
-        : { weightUnit: unit as WeightUnit }),
-    }));
-  }
+  const hints = [
+    "",
+    "Choose a weekly schedule you can keep up with.",
+    "Choose one focus for your workouts.",
+    "Tap a number to type or slide the scale.",
+    draft.objective === "fat-loss"
+      ? "Enter a goal below your current weight."
+      : "Check both weights before continuing.",
+    "",
+  ];
   function unitToggle<U extends HeightUnit | WeightUnit>(
     value: U,
     setValue: (unit: U) => void,
@@ -397,8 +410,11 @@ export function ProfileSetup({
         aria-label={`${draftKey} unit`}
         value={value}
         onValueChange={(option) => {
-          if (option)
-            updateUnit(draftKey === "height" ? "height" : "weight", setValue, option as U);
+          if (option && option !== value && validateEntries()) {
+            setUnitEntries({});
+            setFieldErrors({});
+            setValue(option as U);
+          }
         }}
       >
         {options.map((option) => (
@@ -418,19 +434,14 @@ export function ProfileSetup({
     return Number((Math.round(val / stepSize) * stepSize).toFixed(decimals));
   };
 
-  const updateRuler = (
-    key: string,
-    value: string,
-    onChange: (val: string) => void,
-    prevValue: number,
-  ) => {
-    setRulerDirections((current) => {
-      const previous = Number(prevValue);
-      const nextVal = Number(value);
-      return nextVal === previous
-        ? current
-        : { ...current, [key]: nextVal > previous ? "increase" : "decrease" };
+  const updateRuler = (key: string, value: string, onChange: (val: string) => void) => {
+    setUnitEntries((current) => {
+      if (!(key in current)) return current;
+      const next = { ...current };
+      delete next[key];
+      return next;
     });
+    clearFieldError(key);
     onChange(value);
   };
 
@@ -490,10 +501,9 @@ export function ProfileSetup({
     setLiveOffsets((current) => ({ ...current, [drag.key]: exactRaw }));
     const snapped = Math.min(drag.max, Math.max(drag.min, roundStep(exactRaw, drag.inputStep)));
     if (snapped !== drag.value) {
-      const prev = drag.value;
       drag.value = snapped;
       navigator.vibrate?.(4);
-      updateRuler(drag.key, String(snapped), drag.onChange, prev);
+      updateRuler(drag.key, String(snapped), drag.onChange);
     }
     event.preventDefault();
   };
@@ -502,7 +512,7 @@ export function ProfileSetup({
     const drag = rulerDrag.current;
     if (!drag || drag.pointerId !== event.pointerId) return;
     event.currentTarget.releasePointerCapture?.(event.pointerId);
-    if (!drag.moved) {
+    if (!drag.moved && event.type !== "pointercancel") {
       // Tap left or right of the center marker to nudge by one exact step.
       const center = drag.rectLeft + drag.rectWidth / 2;
       const tapOffset = event.clientX - center;
@@ -514,7 +524,7 @@ export function ProfileSetup({
         );
         if (nextVal !== drag.value) {
           navigator.vibrate?.(4);
-          updateRuler(drag.key, String(nextVal), drag.onChange, drag.value);
+          updateRuler(drag.key, String(nextVal), drag.onChange);
         }
       }
     }
@@ -528,10 +538,6 @@ export function ProfileSetup({
     rulerDrag.current = null;
   };
 
-  const weightDisplayKg = Math.round(+draft.weight * 10) / 10;
-  const weightDisplayLbs = Math.round(+draft.weight * KG_TO_LBS * 10) / 10;
-  const goalDisplayKg = Math.round(+draft.goalW * 10) / 10;
-  const goalDisplayLbs = Math.round(+draft.goalW * KG_TO_LBS * 10) / 10;
   const heightDisplayIn = Math.round(+draft.height / 2.54);
   const minSafeGoalKg = getMinimumSafeGoalWeightKg(+draft.height);
   const weightNotice =
@@ -539,7 +545,7 @@ export function ProfileSetup({
     +draft.goalW >= minSafeGoalKg &&
     draft.objective === "muscle" &&
     +draft.goalW <= +draft.weight
-      ? "Goal weight is at or below current weight — we'll treat this as body recomposition."
+      ? "Your plan will focus on building muscle while maintaining or losing weight."
       : "";
 
   const ruler = ({
@@ -563,6 +569,36 @@ export function ProfileSetup({
     const error = fieldErrors[key];
     const errorId = `setup-${key}-error`;
     const numValue = Number(value);
+    const imperial = unit === "ft / in";
+    const parts =
+      unitEntries[key]?.parts ??
+      (imperial ? [String(Math.floor(numValue / 12)), String(numValue % 12)] : [displayValue]);
+    const enterNumber = (index: number, text: string) => {
+      const next = [...parts];
+      next[index] = text.replace(",", ".");
+      const pattern = inputStep === 1 ? /^\d+$/ : /^\d+(?:\.\d?)?$/;
+      const amount = imperial ? Number(next[0]) * 12 + Number(next[1]) : Number(next[0]);
+      const valid =
+        next.every((part) => pattern.test(part)) &&
+        (!imperial || Number(next[1]) < 12) &&
+        amount >= min &&
+        amount <= max;
+      const message = imperial
+        ? "Enter a height from 3 ft 11 in to 7 ft 3 in."
+        : "Enter " +
+          min +
+          "–" +
+          max +
+          " " +
+          unit +
+          (inputStep < 1 ? " with up to one decimal." : ".");
+      setUnitEntries((current) => ({
+        ...current,
+        [key]: { parts: next, error: valid ? "" : message },
+      }));
+      clearFieldError(key);
+      if (valid) onChange(String(amount));
+    };
     const activeTrackVal =
       activeRulerKey === key && liveOffsets[key] !== undefined ? liveOffsets[key] : numValue;
     const totalSteps = Math.round((max - min) / tickStep);
@@ -572,24 +608,24 @@ export function ProfileSetup({
     const visibleTicks: Array<{ idx: number; mark: number; isMajor: boolean; isMid: boolean }> = [];
     for (let idx = startIdx; idx <= endIdx; idx += 1) {
       const mark = roundStep(min + idx * tickStep, tickStep);
-      const isMajor = idx % majorEvery === 0;
-      const isMid = !isMajor && midEvery > 0 && idx % midEvery === 0;
+      const isMajor = Math.round(mark / tickStep) % majorEvery === 0;
+      const isMid = !isMajor && midEvery > 0 && Math.round(mark / tickStep) % midEvery === 0;
       visibleTicks.push({ idx, mark, isMajor, isMid });
     }
     const offsetPx = -((activeTrackVal - min) / tickStep) * tickPx;
 
     return (
       <div className="ruler-field !grid-cols-1">
-        <div className="col-span-full flex items-center justify-between gap-3">
+        <div className="col-span-full flex min-h-10 items-center justify-between gap-3">
           <span className="text-sm font-bold text-[var(--muted)]">{label}</span>
           {switcher}
         </div>
-        <div className="col-span-full flex items-center justify-center gap-4">
+        <div className="col-span-full flex items-center justify-center gap-2">
           <Button
             type="button"
             size="icon"
             variant="outline"
-            className="h-9 w-9 rounded-xl"
+            className="size-11 rounded-xl"
             aria-label={`Decrease ${label}`}
             disabled={numValue <= min}
             onClick={() => {
@@ -598,26 +634,57 @@ export function ProfileSetup({
                 key,
                 String(Math.max(min, roundStep(numValue - inputStep, inputStep))),
                 onChange,
-                numValue,
               );
             }}
           >
             −
           </Button>
-          <b className="ruler-readout flex items-baseline justify-center gap-2">
-            <span
-              className={`ruler-value ruler-value-${rulerDirections[key] || "idle"}`}
-              key={`${key}-${value}`}
-            >
-              {displayValue}
-            </span>
-            <small>{unit}</small>
-          </b>
+          <div className="ruler-readout">
+            {parts.map((part, index) => {
+              const suffix = imperial ? (index ? "in" : "ft") : unit;
+              return (
+                <label key={suffix}>
+                  <span className="measurement-value">
+                    <SmoothCaretInput
+                      unstyled
+                      wrapperClassName="w-auto"
+                      id={"measure-" + key + (index ? "-in" : "")}
+                      aria-label={imperial ? "Height in " + (index ? "inches" : "feet") : label}
+                      type="text"
+                      inputMode={inputStep === 1 ? "numeric" : "decimal"}
+                      autoComplete="off"
+                      value={part}
+                      onFocus={(event) => event.currentTarget.select()}
+                      onChange={(event) => enterNumber(index, event.target.value)}
+                      onBlur={() => {
+                        const message = unitEntries[key]?.error;
+                        if (message) setFieldErrors((current) => ({ ...current, [key]: message }));
+                      }}
+                      aria-invalid={Boolean(error) || undefined}
+                      aria-describedby={error ? errorId : undefined}
+                    />
+                    {!unitEntries[key] && (
+                      <NumberFlow
+                        className="measurement-digits"
+                        aria-hidden="true"
+                        value={Number(part)}
+                        format={{
+                          minimumFractionDigits: inputStep < 1 ? 1 : 0,
+                          useGrouping: false,
+                        }}
+                      />
+                    )}
+                  </span>
+                  <small>{suffix}</small>
+                </label>
+              );
+            })}
+          </div>
           <Button
             type="button"
             size="icon"
             variant="outline"
-            className="h-9 w-9 rounded-xl"
+            className="size-11 rounded-xl"
             aria-label={`Increase ${label}`}
             disabled={numValue >= max}
             onClick={() => {
@@ -626,7 +693,6 @@ export function ProfileSetup({
                 key,
                 String(Math.min(max, roundStep(numValue + inputStep, inputStep))),
                 onChange,
-                numValue,
               );
             }}
           >
@@ -674,7 +740,7 @@ export function ProfileSetup({
             onClick={(event) => event.preventDefault()}
             onChange={(event) => {
               clearFieldError(key);
-              updateRuler(key, event.target.value, onChange, numValue);
+              updateRuler(key, event.target.value, onChange);
             }}
           />
           <div className="ruler-ticks" aria-hidden="true">
@@ -706,12 +772,6 @@ export function ProfileSetup({
     );
   };
 
-  const genderOptions: Array<[Gender, string, string | null]> = [
-    ["male", "Male", "/male_icon_smooth_rounded.svg"],
-    ["female", "Female", "/female_icon_smooth_rounded.svg"],
-    ["other", "Other / prefer not to say", null],
-  ];
-
   const objectiveOptions: Array<[Objective, string, string]> = [
     ["muscle", "Build muscle", "Strength and size"],
     ["fat-loss", "Burn fat", "Lean and athletic"],
@@ -723,7 +783,19 @@ export function ProfileSetup({
     <main className="setup-shell">
       <section className={`setup-card setup-step-${step}`}>
         <div className="setup-topbar">
-          <span aria-hidden="true" />
+          {step > 1 || state.profile ? (
+            <Button
+              size="icon"
+              variant="ghost"
+              className="-ml-2 rounded-full"
+              aria-label="Go back"
+              onClick={goBack}
+            >
+              <ChevronLeft className="size-5" />
+            </Button>
+          ) : (
+            <span />
+          )}
           <div className="brand">PREZIV</div>
           <span className="setup-count">{nameOnly ? "Profile" : `${step}/6`}</span>
         </div>
@@ -746,9 +818,9 @@ export function ProfileSetup({
           className={`setup-form slide-${direction}${nameOnly ? " setup-name-only" : ""}`}
           key={step}
         >
-          <div className={`setup-heading ${[3, 4, 6].includes(step) ? "pb-2" : ""}`}>
-            <span>Personalize your plan</span>
+          <div className="setup-heading">
             <h1>{titles[step - 1]}</h1>
+            {hints[step - 1] && <p>{hints[step - 1]}</p>}
           </div>
           {step === 1 && (
             <label className="setup-name-field">
@@ -765,7 +837,6 @@ export function ProfileSetup({
                 aria-invalid={Boolean(fieldErrors.name) || undefined}
                 aria-describedby={fieldErrors.name ? "setup-name-error" : "setup-name-hint"}
                 data-shake={errorTick % 2 === 0 ? "a" : "b"}
-                onFocus={keepNameInputVisible}
                 onChange={(event) => {
                   if (fieldErrors.name && event.target.value.trim()) clearFieldError("name");
                   setDraft((item) => ({ ...item, name: event.target.value }));
@@ -781,33 +852,45 @@ export function ProfileSetup({
                   {fieldErrors.name}
                 </p>
               ) : (
-                <small id="setup-name-hint">We&apos;ll use this name in your Train greeting.</small>
+                <small id="setup-name-hint">A first name or nickname is fine.</small>
               )}
             </label>
           )}
           {step === 1 && !nameOnly && (
-            <section className="gender-selection" aria-labelledby="gender-heading">
-              <h2 id="gender-heading">Gender</h2>
-              <div className="gender-grid">
-                {genderOptions.map(([value, label, image]) => (
-                  <button
-                    type="button"
-                    key={value}
-                    aria-pressed={draft.gender === value}
-                    className={`${draft.gender === value ? "gender-card on" : "gender-card"}${image ? "" : " gender-card-other"}`}
-                    onClick={() => setDraft((item) => ({ ...item, gender: value }))}
-                  >
-                    {image ? (
-                      <span className={`gender-figure ${value}`} aria-hidden="true">
-                        <img src={image} alt="" />
+            <section className="grid gap-2" aria-labelledby="gender-heading">
+              <h2 id="gender-heading" className="text-sm font-medium text-muted-foreground">
+                Gender (optional)
+              </h2>
+              <div className="setup-gender-options">
+                {(["male", "female", "other"] as const).map((gender) => {
+                  const selected = draft.gender === gender;
+                  return (
+                    <button
+                      key={gender}
+                      type="button"
+                      aria-pressed={selected}
+                      className={`setup-choice gender-option${selected ? " on" : ""}`}
+                      onClick={() => setDraft((item) => ({ ...item, gender }))}
+                    >
+                      {gender !== "other" && (
+                        <img
+                          src={`/${gender}_icon_smooth_rounded.svg`}
+                          alt=""
+                          width="131"
+                          height="243"
+                        />
+                      )}
+                      {gender === "male"
+                        ? "Male"
+                        : gender === "female"
+                          ? "Female"
+                          : "Other / prefer not to say"}
+                      <span className="setup-choice-check" aria-hidden="true">
+                        <Check size={13} strokeWidth={3} />
                       </span>
-                    ) : null}
-                    <strong>{label}</strong>
-                    <span className="gender-check" aria-hidden="true">
-                      ✓
-                    </span>
-                  </button>
-                ))}
+                    </button>
+                  );
+                })}
               </div>
             </section>
           )}
@@ -824,11 +907,7 @@ export function ProfileSetup({
                   selected={draft.frequency === value}
                   title={label}
                   subtitle={
-                    value === "3"
-                      ? "Best for beginners"
-                      : value === "6"
-                        ? "For a more intensive routine"
-                        : "A balanced weekly routine"
+                    String(7 - Number(value)) + (value === "6" ? " rest day" : " rest days")
                   }
                   onClick={() => setDraft((item) => ({ ...item, frequency: value }))}
                 />
@@ -836,11 +915,10 @@ export function ProfileSetup({
             </div>
           )}
           {step === 3 && (
-            <div className="focus-grid">
+            <div className="choice-grid">
               {objectiveOptions.map(([value, title, copy]) => (
                 <ChoiceCard
                   key={value}
-                  tall
                   selected={draft.objective === value}
                   title={title}
                   subtitle={copy}
@@ -893,8 +971,8 @@ export function ProfileSetup({
                 : ruler({
                     label: "Height",
                     key: "height",
-                    min: 48,
-                    max: 86,
+                    min: 47,
+                    max: 87,
                     unit: "ft / in",
                     value: heightDisplayIn,
                     displayValue: `${Math.floor(heightDisplayIn / 12)} ft ${heightDisplayIn % 12} in`,
@@ -906,7 +984,9 @@ export function ProfileSetup({
                     onChange: (inches) =>
                       setDraft((item) => ({
                         ...item,
-                        height: String(Math.round(Number(inches) * 2.54)),
+                        height: String(
+                          Math.max(120, Math.min(220, Math.round(Number(inches) * 2.54))),
+                        ),
                       })),
                     switcher: unitToggle(heightUnit, setHeightUnit, ["cm", "ft / in"], "height"),
                     tickLabel: (inches) => `${Math.floor(inches / 12)}'${inches % 12}"`,
@@ -915,171 +995,103 @@ export function ProfileSetup({
           )}
           {step === 5 && (
             <div className="ruler-stack">
-              {weightUnit === "kg"
-                ? ruler({
-                    label: "Current weight",
-                    key: "weight",
-                    min: 25,
-                    max: 250,
-                    unit: "kg",
-                    value: weightDisplayKg,
-                    displayValue: weightDisplayKg.toFixed(1),
-                    valueText: `${weightDisplayKg.toFixed(1)} kilograms`,
-                    inputStep: 0.1,
-                    tickStep: 0.1,
-                    tickPx: 12,
-                    majorEvery: 10,
-                    midEvery: 5,
-                    onChange: (value) => setDraft((item) => ({ ...item, weight: value })),
-                    switcher: unitToggle(weightUnit, setWeightUnit, ["kg", "lbs"], "weight"),
-                  })
-                : ruler({
-                    label: "Current weight",
-                    key: "weight",
-                    min: 55,
-                    max: 550,
-                    unit: "lbs",
-                    value: weightDisplayLbs,
-                    displayValue: weightDisplayLbs.toFixed(1),
-                    valueText: `${weightDisplayLbs.toFixed(1)} pounds`,
-                    inputStep: 0.1,
-                    tickStep: 0.1,
-                    tickPx: 12,
-                    majorEvery: 10,
-                    midEvery: 5,
-                    onChange: (lbs) =>
-                      setDraft((item) => ({
-                        ...item,
-                        weight: String(Math.round((Number(lbs) / KG_TO_LBS) * 100) / 100),
-                      })),
-                    switcher: unitToggle(weightUnit, setWeightUnit, ["kg", "lbs"], "weight"),
-                  })}
-              {weightUnit === "kg"
-                ? ruler({
-                    label: "Goal weight",
-                    key: "goalW",
-                    min: 25,
-                    max: 250,
-                    unit: "kg",
-                    value: goalDisplayKg,
-                    displayValue: goalDisplayKg.toFixed(1),
-                    valueText: `${goalDisplayKg.toFixed(1)} kilograms`,
-                    inputStep: 0.1,
-                    tickStep: 0.1,
-                    tickPx: 12,
-                    majorEvery: 10,
-                    midEvery: 5,
-                    onChange: (value) => setDraft((item) => ({ ...item, goalW: value })),
-                  })
-                : ruler({
-                    label: "Goal weight",
-                    key: "goalW",
-                    min: 55,
-                    max: 550,
-                    unit: "lbs",
-                    value: goalDisplayLbs,
-                    displayValue: goalDisplayLbs.toFixed(1),
-                    valueText: `${goalDisplayLbs.toFixed(1)} pounds`,
-                    inputStep: 0.1,
-                    tickStep: 0.1,
-                    tickPx: 12,
-                    majorEvery: 10,
-                    midEvery: 5,
-                    onChange: (lbs) =>
-                      setDraft((item) => ({
-                        ...item,
-                        goalW: String(Math.round((Number(lbs) / KG_TO_LBS) * 100) / 100),
-                      })),
-                  })}
+              {(["weight", "goalW"] as const).map((key) => {
+                const pounds = weightUnit === "lbs";
+                const factor = pounds ? KG_TO_LBS : 1;
+                const value = roundStep(Number(draft[key]) * factor, 0.1);
+                return (
+                  <div key={key}>
+                    {ruler({
+                      label: key === "weight" ? "Current weight" : "Goal weight",
+                      key,
+                      min: roundStep(25 * factor, 0.1),
+                      max: roundStep(250 * factor, 0.1),
+                      unit: weightUnit,
+                      value,
+                      displayValue: value.toFixed(1),
+                      inputStep: 0.1,
+                      tickStep: 0.1,
+                      tickPx: 12,
+                      majorEvery: 10,
+                      midEvery: 5,
+                      onChange: (raw) => {
+                        const kg = Math.round((Number(raw) / factor) * 100) / 100;
+                        setDraft((item) => ({
+                          ...item,
+                          [key]: String(Math.min(250, Math.max(25, kg))),
+                        }));
+                      },
+                      switcher:
+                        key === "weight"
+                          ? unitToggle(weightUnit, setWeightUnit, ["kg", "lbs"], "weight")
+                          : null,
+                    })}
+                  </div>
+                );
+              })}
             </div>
           )}
           {step === 6 && (
-            <div className="flex flex-col gap-5">
-              <div className="choice-grid">
+            <div className="grid gap-4">
+              <div className="choice-grid setup-levels">
                 {LEVELS.map((level, index) => (
                   <ChoiceCard
                     key={level}
                     selected={draft.plan === index}
                     title={LEVEL_NAMES[level]}
                     subtitle={
-                      [
-                        "Table and chair versions",
-                        "Floor work",
-                        "Advanced variations",
-                        "Hardest variations",
-                      ][index]
+                      ["Chair and table", "Floor work", "Harder variations", "Most demanding"][
+                        index
+                      ]
                     }
                     onClick={() => setDraft((item) => ({ ...item, plan: index }))}
                   />
                 ))}
               </div>
               <section className="flex flex-col gap-2" aria-labelledby="setup-equipment-heading">
-                <h2
-                  id="setup-equipment-heading"
-                  className="text-xs font-medium text-muted-foreground"
-                >
-                  Available equipment
+                <h2 id="setup-equipment-heading" className="text-sm font-semibold">
+                  Equipment (optional)
                 </h2>
-                <div className="choice-grid">
-                  {EQUIPMENT_OPTIONS.map((opt) => {
-                    const selected = opt.id === "bodyweight" || draft.equipment.includes(opt.id);
-                    return (
-                      <ChoiceCard
-                        key={opt.id}
-                        selected={selected}
-                        title={opt.label}
-                        subtitle={opt.hint}
-                        onClick={() => {
-                          if (opt.id === "bodyweight") return;
-                          setDraft((item) => {
-                            const has = item.equipment.includes(opt.id);
-                            const next = has
-                              ? item.equipment.filter((id) => id !== opt.id)
-                              : [...item.equipment, opt.id];
-                            return {
-                              ...item,
-                              equipment: next.includes("bodyweight")
-                                ? next
-                                : (["bodyweight", ...next] as Equipment[]),
-                            };
-                          });
-                        }}
-                      />
-                    );
-                  })}
+                <p className="text-sm text-muted-foreground">Bodyweight exercises are included.</p>
+                <div className="choice-grid setup-equipment">
+                  {EQUIPMENT_OPTIONS.filter((opt) => opt.id !== "bodyweight").map((opt) => (
+                    <ChoiceCard
+                      key={opt.id}
+                      selected={draft.equipment.includes(opt.id)}
+                      title={opt.label}
+                      onClick={() =>
+                        setDraft((item) => ({
+                          ...item,
+                          equipment: item.equipment.includes(opt.id)
+                            ? item.equipment.filter((id) => id !== opt.id)
+                            : [...item.equipment, opt.id],
+                        }))
+                      }
+                    />
+                  ))}
                 </div>
               </section>
             </div>
           )}
-          <div className="row !flex-col !items-stretch !justify-end !gap-3 setup-actions">
+          <div className="setup-actions grid gap-2">
             {weightNotice && (
               <p className="setup-inline-warning" role="status">
                 {weightNotice}
               </p>
             )}
-            <Button className="h-12 w-full rounded-xl font-semibold" type="submit">
-              {nameOnly ? "Save name" : step === 6 ? "Create my plan" : "Continue"}
-              <span aria-hidden="true">→</span>
-            </Button>
-            {step > 1 || state.profile ? (
-              <Button
-                type="button"
-                variant="ghost"
-                className="h-11 self-center rounded-xl px-5 font-medium text-muted-foreground hover:text-foreground"
-                onClick={goBack}
-              >
-                Go back
-              </Button>
-            ) : onSkip && !nameOnly ? (
+            {step === 1 && !state.profile && onSkip && !nameOnly ? (
               <Button
                 type="button"
                 variant="ghost"
                 className="h-11 self-center rounded-xl px-5 font-medium text-muted-foreground hover:text-foreground"
                 onClick={onSkip}
               >
-                Skip &amp; explore app
+                Explore without a plan
               </Button>
             ) : null}
+            <Button className="h-12 w-full rounded-xl font-semibold" type="submit">
+              {nameOnly ? "Save name" : step === 6 ? "Create my plan" : "Continue"}
+            </Button>
           </div>
         </form>
       </section>

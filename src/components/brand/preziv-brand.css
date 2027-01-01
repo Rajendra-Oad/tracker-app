@@ -2,8 +2,8 @@
   position: fixed;
   inset: 0;
   z-index: 120;
-  background: #101010;
-  color: #eeede7;
+  background: var(--page);
+  color: var(--text);
   display: grid;
   place-items: center;
   --ease: cubic-bezier(0.42, 0, 0.18, 1);
@@ -75,7 +75,7 @@
   fill: currentColor;
 }
 .pv-stage[data-ready="true"] {
-  color: white;
+  color: var(--text);
 }
 .pv-stage[data-ready="true"] svg {
   animation:
@@ -150,6 +150,21 @@
     color: white;
   }
 }
+@keyframes pv-spectrum-light {
+  0%,
+  40% {
+    color: #111827;
+  }
+  70% {
+    color: #525866;
+  }
+  100% {
+    color: #111827;
+  }
+}
+:root[data-theme="light"] .pv-stage[data-ready="true"] svg {
+  animation-name: pv-in, pv-spectrum-light;
+}
 @keyframes pv-tint {
   30% {
     color: #b9dcff;
@@ -157,6 +172,17 @@
   65% {
     color: #ffead6;
   }
+}
+@keyframes pv-tint-light {
+  30% {
+    color: #285d8f;
+  }
+  65% {
+    color: #8b4f1c;
+  }
+}
+:root[data-theme="light"] .pv-stage[data-ready="true"] .pv-inside path {
+  animation-name: pv-tint-light;
 }
 @keyframes pv-exit {
   to {

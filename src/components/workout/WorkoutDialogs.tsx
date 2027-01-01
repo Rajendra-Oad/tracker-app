@@ -21,12 +21,14 @@ import { Separator } from "../ui/separator";
 
 export function FullCueDialog({
   open,
+  cueSummary,
   exercise,
   variant,
   onClose,
   onChangeLevel,
 }: {
   open: boolean;
+  cueSummary?: string;
   exercise: ResolvedExercise | null | undefined;
   variant?: ExerciseVariantInfo | null;
   onClose: () => void;
@@ -70,7 +72,10 @@ export function FullCueDialog({
           </Button>
         </DrawerHeader>
         <div className="flex flex-col gap-5 overflow-y-auto px-5 pt-1 pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))]">
-          <p className="text-sm leading-relaxed text-muted-foreground">{exercise.description}</p>
+          <div className="space-y-1 text-sm leading-relaxed">
+            {cueSummary && <p className="font-medium">{cueSummary}</p>}
+            <p className="text-muted-foreground">{exercise.description}</p>
+          </div>
           {Array.isArray(exercise.technique) && exercise.technique.length > 0 && (
             <div className="flex flex-col gap-2">
               <h3 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
@@ -230,10 +235,7 @@ export function SwitchSessionDialog({
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
-          <AlertDialogCancel
-            className="min-h-11 h-auto rounded-xl px-4 py-2.5 font-medium whitespace-normal"
-            onClick={onKeepCurrent}
-          >
+          <AlertDialogCancel className="min-h-11 h-auto rounded-xl px-4 py-2.5 font-medium whitespace-normal">
             Resume {currentLabel}
           </AlertDialogCancel>
           <AlertDialogAction

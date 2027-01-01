@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { EXERCISE_MEDIA, getExerciseMedia } from "../exerciseMedia";
+import { EXERCISE_MEDIA, EXERCISE_MEDIA_V1_FALLBACK, getExerciseMedia } from "../exerciseMedia";
 import { EXERCISES, getExerciseVariant } from "../training";
 
 describe("getExerciseVariant", () => {
@@ -52,7 +52,10 @@ describe("EXERCISE_MEDIA", () => {
       expect(entry.cueSummary.trim().length).toBeGreaterThan(0);
     });
 
-    expect(getExerciseMedia("push-ups").modelUrl).toBe("/models/push-up.glb");
+    for (const { id } of EXERCISES) {
+      expect(getExerciseMedia(id).modelUrl).toBe(`/models/motions/v2/${id}.glb`);
+      expect(EXERCISE_MEDIA_V1_FALLBACK[id]).toBe(`/models/motions/${id}.glb`);
+    }
     expect(getExerciseMedia("unknown-id")).toEqual({
       modelUrl: null,
       imageUrl: null,

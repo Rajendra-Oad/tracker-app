@@ -1,12 +1,11 @@
-import { useState } from "react";
-import { Classic } from "@/components/classic";
+import { memo, useLayoutEffect, useRef, useState } from "react";
 import type { ExerciseMediaEntry } from "../../../data/exerciseMedia";
 import type { Exercise } from "../../../types";
 
 /**
  * Dedicated 2D movement guide & fallback stage:
  * - Renders a drop-in 2D image/animated WebP/GIF when `media.imageUrl` is configured and loads cleanly.
- * - Falls back to a monochrome vector biomechanical figure + movement cue for instant guidance
+ * - Falls back to a monochrome vector figure for instant guidance
  *   both when no 3D `.glb` exists yet and while a 3D `.glb` is loading.
  */
 const ILLUSTRATION_GROUPS: Record<string, string> = {
@@ -29,6 +28,82 @@ const ILLUSTRATION_GROUPS: Record<string, string> = {
   "leg-raises": "legraise",
   "russian-twists": "twist",
 };
+
+// Side view. The trunk pivots at the feet and the two arm segments meet at
+// the elbow while the hand stays planted on the selected support.
+const PushUpGuide = memo(function PushUpGuide({
+  variation,
+  playing,
+}: {
+  variation?: string;
+  playing: boolean;
+}) {
+  const svg = useRef<SVGSVGElement>(null);
+  const wall = variation === "Wall push-ups";
+  const table = variation === "Hands on table edge";
+  const [footX, footY, handX, handY, start, end] = wall
+    ? [130, 170, 25, 72, 65, 50]
+    : table
+      ? [170, 160, 40, 106, 45, 30]
+      : [165, 144, 55, 144, 26, 10];
+  const poses = Array.from({ length: 33 }, (_, i) => {
+    const angle = start + ((end - start) * (1 - Math.cos((Math.PI * i) / 16))) / 2;
+    const radians = (angle * Math.PI) / 180;
+    const x = footX - 122 * Math.cos(radians);
+    const y = footY - 122 * Math.sin(radians);
+    const dx = handX - x;
+    const dy = handY - y;
+    const bend = Math.sqrt(Math.max(0, 28 ** 2 / (dx ** 2 + dy ** 2) - 0.25));
+    const elbowX = (x + handX) / 2 + dy * bend;
+    const elbowY = (y + handY) / 2 - dx * bend;
+    return { angle, arm: `M${x} ${y} L${elbowX} ${elbowY} L${handX} ${handY}` };
+  });
+  useLayoutEffect(() => {
+    const guide = svg.current;
+    if (!guide) return;
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const sync = () => {
+      if (playing && !reduced.matches) guide.unpauseAnimations();
+      else guide.pauseAnimations();
+    };
+    sync();
+    reduced.addEventListener("change", sync);
+    return () => reduced.removeEventListener("change", sync);
+  }, [playing]);
+
+  return (
+    <svg ref={svg} viewBox="0 0 200 200" width="200" height="200" aria-hidden="true">
+      <circle cx="100" cy="100" r="82" className="illus-orbit" />
+      <path
+        className="illus-prop"
+        d={wall ? "M25 25 V174 H155" : table ? "M22 106 H52 V164 H182" : "M25 148 H180"}
+      />
+      <g transform={`translate(${footX} ${footY})`}>
+        <g transform={`rotate(${start})`}>
+          <animateTransform
+            attributeName="transform"
+            type="rotate"
+            dur="2.1s"
+            repeatCount="indefinite"
+            values={poses.map((pose) => pose.angle).join(";")}
+          />
+          <path className="illus-limb-strong" d="M0 0 H-128" />
+          <circle cx="-141" cy="0" r="10" className="illus-joint-fill" />
+        </g>
+      </g>
+      <path className="illus-limb" strokeLinejoin="round" d={poses[0].arm}>
+        <animate
+          attributeName="d"
+          dur="2.1s"
+          repeatCount="indefinite"
+          values={poses.map((pose) => pose.arm).join(";")}
+        />
+      </path>
+      <circle cx={handX} cy={handY} r="4" className="illus-joint" />
+      <circle cx={footX} cy={footY} r="4" className="illus-joint" />
+    </svg>
+  );
+});
 
 function renderFigure(group: string) {
   switch (group) {
@@ -123,33 +198,28 @@ export function ExerciseIllustration({
   exercise,
   playing,
   media = null,
-  loading3D = false,
+  hideBadge = false,
 }: {
   exercise?: Partial<Exercise> | null;
   playing: boolean;
   media?: ExerciseMediaEntry | null;
-  loading3D?: boolean;
+  hideBadge?: boolean;
 }) {
   const [failedImageUrl, setFailedImageUrl] = useState<string | null>(null);
   const group = (exercise?.id && ILLUSTRATION_GROUPS[exercise.id]) || "squat";
   const imageUrl = media?.imageUrl || null;
   const showImage = Boolean(imageUrl && failedImageUrl !== imageUrl);
-  const cueText = media?.cueSummary || exercise?.technique?.[0] || exercise?.variation || "";
-  const badgeText = loading3D
-    ? "Loading 3D · 2D guide"
-    : showImage
-      ? "2D form guide"
-      : `${exercise?.category || "Form guide"} · 2D`;
 
   return (
     <div
       className={`exercise-illustration ${playing ? "playing" : "paused"}`}
       aria-label={`${exercise?.name || "Exercise"} movement guide`}
     >
-      <div className="exercise-illustration-badge inline-flex items-center gap-1.5">
-        {loading3D && <Classic className="size-3.5 shrink-0" />}
-        <span>{badgeText}</span>
-      </div>
+      {!hideBadge && exercise?.category && (
+        <div className="exercise-illustration-badge inline-flex items-center">
+          <span className="truncate">{exercise.category}</span>
+        </div>
+      )}
       {showImage && imageUrl ? (
         <div className="exercise-illustration-media">
           <img
@@ -162,19 +232,14 @@ export function ExerciseIllustration({
             onError={() => setFailedImageUrl(imageUrl)}
           />
         </div>
+      ) : exercise?.id === "push-ups" ? (
+        <PushUpGuide variation={exercise.variation} playing={playing} />
       ) : (
         <svg viewBox="0 0 200 200" width="200" height="200" aria-hidden="true">
           <circle cx="100" cy="100" r="82" className="illus-orbit" />
           {renderFigure(group)}
         </svg>
       )}
-      <div className="exercise-illustration-caption">
-        <strong>
-          {exercise?.name}
-          {exercise?.variation ? ` · ${exercise.variation}` : ""}
-        </strong>
-        {cueText ? <span className="exercise-illustration-cue">{cueText}</span> : null}
-      </div>
     </div>
   );
 }

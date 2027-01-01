@@ -15,6 +15,7 @@ export default [
       ".claude/**",
       "playwright-report/**",
       "test-results/**",
+      "motion-evidence/**",
     ],
   },
   js.configs.recommended,
@@ -58,6 +59,15 @@ export default [
     rules: {
       "react/no-unknown-property": "off",
     },
+  },
+  {
+    files: ["assets-src/PREZIV-*-kit/*.mjs"],
+    languageOptions: { globals: globals.node },
+  },
+  {
+    files: ["assets-src/PREZIV-*-kit/*.cjs"],
+    languageOptions: { sourceType: "commonjs", globals: globals.node },
+    rules: { "@typescript-eslint/no-require-imports": "off" },
   },
   {
     files: ["*.config.{js,ts}", "server.js"],

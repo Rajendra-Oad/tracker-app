@@ -9,7 +9,7 @@ export function ProfileTrigger({
   onOpen,
 }: {
   profile: Profile | null;
-  onOpen: () => void;
+  onOpen: (source: HTMLElement) => void;
 }) {
   const initials = profile?.name
     ?.trim()
@@ -21,11 +21,12 @@ export function ProfileTrigger({
   return (
     <Button
       type="button"
+      data-origin-id="profile-trigger"
       size="icon"
       variant="outline"
       className="h-11 w-11 rounded-xl font-bold"
       aria-label={`Open ${profile?.name ? `${profile.name}'s profile` : "profile"}`}
-      onClick={onOpen}
+      onClick={(event) => onOpen(event.currentTarget)}
     >
       <Avatar className="size-full rounded-xl after:hidden" aria-hidden="true">
         <AvatarFallback className="rounded-xl bg-transparent font-bold text-foreground">
@@ -43,7 +44,7 @@ export function TopBar({
   rightSlot = null,
 }: {
   profile: Profile | null;
-  onOpenProfile: () => void;
+  onOpenProfile: (source: HTMLElement) => void;
   subtitle: ReactNode;
   rightSlot?: ReactNode;
 }) {
@@ -74,7 +75,7 @@ export function Nav({
   activeTone = "chest",
 }: {
   tab: AppTab;
-  setTab: (tab: AppTab) => void;
+  setTab: (tab: AppTab, source?: HTMLElement) => void;
   hasActiveWorkout?: boolean;
   activeTone?: string;
 }) {
@@ -152,7 +153,7 @@ export function Nav({
             className={`t-tab${active ? " on" : ""}`}
             aria-label={label}
             aria-current={active ? "page" : undefined}
-            onClick={() => setTab(value)}
+            onClick={(event) => setTab(value, event.currentTarget)}
           >
             <span className="nav-icon-wrap">
               <Icon name={icon} size={20} weight={active ? "Bold" : "Linear"} />

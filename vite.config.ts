@@ -20,7 +20,7 @@ export default defineConfig(({ command, mode }) => ({
           injectRegister: "script-defer",
           manifest: false,
           includeAssets: [
-            "manifest.webmanifest",
+            "manifest.json",
             "apple-touch-icon.png",
             "icon-192.png",
             "icon-512.png",
@@ -46,13 +46,13 @@ export default defineConfig(({ command, mode }) => ({
             ],
             runtimeCaching: [
               {
-                urlPattern: /\/models\/.*\.glb(\?.*)?$/i,
+                urlPattern: /\/models\/(?:.*\.glb|anatomy\/(?:1024|2048)\.png)(\?.*)?$/i,
                 handler: "CacheFirst",
                 options: {
                   cacheName: "htf-3d-models",
                   cacheableResponse: { statuses: [0, 200] },
                   expiration: {
-                    maxEntries: 24,
+                    maxEntries: 64,
                     maxAgeSeconds: 60 * 60 * 24 * 90,
                   },
                 },

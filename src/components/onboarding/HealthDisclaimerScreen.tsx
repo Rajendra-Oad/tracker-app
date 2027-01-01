@@ -4,8 +4,6 @@ import type { CookieConsentChoice } from "../../lib/cookieConsent";
 import { triggerHaptic } from "../../lib/visualPreferences";
 import { Button } from "../ui/button";
 import { Checkbox } from "../ui/checkbox";
-import { Separator } from "../ui/separator";
-import { ToggleGroup, ToggleGroupItem } from "../ui/toggle-group";
 
 export function HealthDisclaimerScreen({
   onAccept,
@@ -20,7 +18,7 @@ export function HealthDisclaimerScreen({
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!checked) {
-      setError("Please confirm that you understand this health notice before continuing.");
+      setError("Check the box to continue.");
       setErrorTick((tick) => tick + 1);
       triggerHaptic([18, 30, 24]);
       return;
@@ -30,113 +28,79 @@ export function HealthDisclaimerScreen({
 
   return (
     <main className="setup-shell bg-background">
-      <section className="setup-card setup-step-1" aria-labelledby="disclaimer-title">
-        <div className="setup-topbar">
-          <span aria-hidden="true" />
-          <div className="brand">PREZIV</div>
-          <span className="setup-count">Welcome</span>
-        </div>
-
-        <form onSubmit={handleSubmit} className="setup-form slide-forward" noValidate>
+      <section className="setup-card welcome-card" aria-labelledby="disclaimer-title">
+        <form onSubmit={handleSubmit} className="setup-form" noValidate>
           <div className="setup-heading">
-            <span>Before you begin</span>
-            <h1 id="disclaimer-title">Health &amp; local data notice</h1>
+            <h1 id="disclaimer-title">Welcome to PREZIV</h1>
+            <p>
+              Plan bodyweight workouts, follow exercise guides and track your progress on this
+              device.
+            </p>
           </div>
-
-          <div className="flex flex-col gap-3.5 py-1">
-            <div className="flex items-start gap-3">
-              <span
-                className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-border bg-secondary text-foreground"
-                aria-hidden="true"
-              >
-                <ShieldCheck className="size-4" />
-              </span>
-              <div className="grid gap-1.5 text-[13.5px] leading-relaxed text-foreground/85">
-                <p>
-                  PREZIV offers general bodyweight workout guidance for users aged 13 and older. It
-                  is not medical advice.
-                </p>
-                <p className="text-muted-foreground">
-                  Stop right away if you feel pain, dizziness, or unusual shortness of breath, and
-                  consult a healthcare professional if you have an injury or medical condition.
-                </p>
-              </div>
-            </div>
-            <Separator />
-            <div className="flex items-start gap-3">
-              <span
-                className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-border bg-secondary text-foreground"
-                aria-hidden="true"
-              >
-                <HardDrive className="size-4" />
-              </span>
-              <p className="text-[13.5px] leading-relaxed text-foreground/85">
-                All profile details and workout logs stay on this device in your browser (with
-                export/import in Profile). Read{" "}
-                <a
-                  href="/legal.html"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="font-medium text-foreground underline underline-offset-4"
-                >
-                  Privacy &amp; terms
-                </a>
-                .
-              </p>
-            </div>
+          <div className="welcome-notice">
+            <h2>
+              <ShieldCheck aria-hidden="true" />
+              Health notice
+            </h2>
+            <p>
+              For ages 13 and up. If you have an injury or medical condition, check with a
+              healthcare professional before training. Stop if you feel pain, dizziness or unusual
+              shortness of breath.
+            </p>
           </div>
-
-          <div className="space-y-2 rounded-2xl border border-border bg-surface-muted/60 p-3">
-            <span className="block text-xs font-medium text-muted-foreground">
-              Offline storage &amp; asset caching (no tracking)
+          <div className="welcome-notice">
+            <h2>
+              <HardDrive aria-hidden="true" />
+              Your data
+            </h2>
+            <p>
+              Your profile and workouts are saved in this browser. Export a backup from Profile
+              before clearing browser data.{" "}
+              <a href="/legal.html" target="_blank" rel="noopener noreferrer">
+                Privacy &amp; terms
+              </a>
+            </p>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={storageChoice === "accepted"}
+            aria-labelledby="startup-label"
+            aria-describedby="startup-description"
+            className="welcome-storage"
+            onClick={() =>
+              setStorageChoice((choice) => (choice === "accepted" ? "essential" : "accepted"))
+            }
+          >
+            <span>
+              <strong id="startup-label">Faster startup</strong>
+              <span id="startup-description">
+                {storageChoice === "accepted"
+                  ? "Keep startup files on this device."
+                  : "Essentials only"}
+              </span>
             </span>
-            <ToggleGroup
-              type="single"
-              value={storageChoice}
-              onValueChange={(val) => {
-                if (val === "accepted" || val === "essential") setStorageChoice(val);
-              }}
-              aria-label="Offline storage preference"
-              className="w-full"
-            >
-              <ToggleGroupItem value="accepted" className="h-11 flex-1 rounded-lg text-xs">
-                Cache offline assets
-              </ToggleGroupItem>
-              <ToggleGroupItem value="essential" className="h-11 flex-1 rounded-lg text-xs">
-                Essential only
-              </ToggleGroupItem>
-            </ToggleGroup>
-          </div>
+            <span className="welcome-switch" aria-hidden="true" />
+          </button>
 
-          <div className="space-y-2 pt-2">
-            <div className="flex items-start gap-3">
+          <div className="setup-actions grid gap-3">
+            <label className="welcome-confirm">
               <Checkbox
                 checked={checked}
-                className="mt-0.5"
+                className="size-5 mt-px border-input"
                 aria-labelledby="accept-notice-label"
                 aria-invalid={Boolean(error) || undefined}
                 aria-describedby={error ? "disclaimer-accept-error" : undefined}
-                onCheckedChange={(nextChecked) => {
-                  const isChecked = Boolean(nextChecked);
-                  setChecked(isChecked);
-                  if (isChecked && error) setError("");
+                onCheckedChange={(value) => {
+                  setChecked(value);
+                  if (value) setError("");
                 }}
               />
-              <label
-                id="accept-notice-label"
-                onClick={() => {
-                  setChecked((prev) => {
-                    const next = !prev;
-                    if (next && error) setError("");
-                    return next;
-                  });
-                }}
-                className="cursor-pointer text-[13.5px] leading-snug text-foreground/90 select-none"
-              >
+              <span id="accept-notice-label">
                 I understand that PREZIV is a fitness tracker, not medical advice, and that I train
                 at my own risk.
-              </label>
-            </div>
+              </span>
+            </label>
             {error && (
               <p
                 key={`disclaimer-error-${errorTick}`}
@@ -147,9 +111,6 @@ export function HealthDisclaimerScreen({
                 {error}
               </p>
             )}
-          </div>
-
-          <div className="row !flex-col !items-stretch !justify-end !gap-3 setup-actions">
             <Button className="w-full h-12 rounded-xl font-semibold" type="submit">
               Accept &amp; continue
             </Button>

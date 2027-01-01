@@ -68,7 +68,12 @@ export type AppAction =
   | { type: "ACCEPT_DISCLAIMER" }
   | { type: "SET_TAB"; tab: AppTab }
   | { type: "SET_THEME"; theme: ThemeMode }
-  | { type: "HISTORY_NAVIGATE"; tab: AppTab; mobileView: MobileView }
+  | {
+      type: "HISTORY_NAVIGATE";
+      tab: AppTab;
+      mobileView: MobileView;
+      screenState?: Record<string, string | number | boolean | null>;
+    }
   | { type: "PAUSE_ACTIVE_HOLD"; now: number }
   | { type: "START_WORKOUT"; patch?: Partial<AppState> }
   | { type: "RESUME_WORKOUT" }

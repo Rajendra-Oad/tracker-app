@@ -137,10 +137,11 @@ export function completeMobileSet(
   if (!rawExercise) return { state, loggedSet: null };
 
   const weekNumber = getPlanWeek(state, now);
+  // Ensure fresh state is passed to applyPlanOverride for consistency
   const activeExercise = applyPlanOverride(
     rawExercise,
-    state.planOverrides,
-    state.exerciseLevels,
+    state.planOverrides || {},
+    state.exerciseLevels || {},
     weekNumber,
   );
   const totalSets = activeExercise?.setsCount || 3;
@@ -252,9 +253,15 @@ export function finishSession(
   const catalog = state.customExercises?.length
     ? [...EXERCISES, ...state.customExercises]
     : EXERCISES;
+
+  // Validate that exercise IDs exist in the current catalog before processing
+  const validExerciseIds = exerciseIds.filter((exId) => {
+    return catalog.some((exercise) => exercise.id === exId);
+  });
+
   const muscles = [
     ...new Set(
-      exerciseIds.flatMap(
+      validExerciseIds.flatMap(
         (exId) => catalog.find((exercise) => exercise.id === exId)?.muscles || [],
       ),
     ),
@@ -266,7 +273,7 @@ export function finishSession(
   const prs: string[] = [];
   const progressionSuggestions: ProgressionSuggestion[] = [];
 
-  exerciseIds.forEach((exId) => {
+  validExerciseIds.forEach((exId) => {
     const rawExercise = catalog.find((item) => item.id === exId);
     const exercise = applyPlanOverride(
       rawExercise,
@@ -420,13 +427,47 @@ export function appReducer(state: AppState, action: AppAction): AppState {
     case "SET_THEME":
       return state.theme === action.theme ? state : { ...state, theme: action.theme };
 
-    case "HISTORY_NAVIGATE":
+    case "HISTORY_NAVIGATE": {
+      const screenState = action.screenState;
+      // A history entry can predate the first set. Only an explicit switch,
+      // finish or discard can change which workout owns the logged sets.
+      const hasWorkout = Boolean(
+        state.start || Object.values(state.sets).some((value) => value > 0),
+      );
+      const workout = hasWorkout ? state : screenState;
+      const sessionIndex = workout?.mobileSessionIndex;
+      const activeSession = workout?.activeSession;
+      const bodyPartName = workout?.mobileBodyPartName;
+      const exerciseId = screenState?.mobileExerciseId;
       return {
         ...state,
         tab: action.tab,
         mobileView: action.mobileView,
+        mobileSessionIndex:
+          typeof sessionIndex === "number" &&
+          Number.isInteger(sessionIndex) &&
+          sessionIndex >= 0 &&
+          sessionIndex < 6
+            ? sessionIndex
+            : state.mobileSessionIndex,
+        activeSession:
+          typeof activeSession === "number" &&
+          Number.isInteger(activeSession) &&
+          activeSession >= 0 &&
+          activeSession < 6
+            ? activeSession
+            : state.activeSession,
+        mobileBodyPartName:
+          bodyPartName === null || typeof bodyPartName === "string"
+            ? bodyPartName
+            : state.mobileBodyPartName,
+        mobileExerciseId:
+          exerciseId === null || typeof exerciseId === "string"
+            ? exerciseId
+            : state.mobileExerciseId,
         timerStartedAt: null,
       };
+    }
 
     case "PAUSE_ACTIVE_HOLD": {
       if (!state.timerStartedAt) return state;

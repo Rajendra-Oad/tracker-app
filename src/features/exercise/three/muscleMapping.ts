@@ -17,6 +17,8 @@ export const ALL_REGIONS = [
 
 export type MuscleRegion = (typeof ALL_REGIONS)[number];
 
+export { ANATOMY_PALETTE } from "../anatomyPalette";
+
 export interface ArmBound {
   origin: THREE.Vector3 | null;
   dir: THREE.Vector3 | null;
@@ -58,6 +60,7 @@ export function resolveMuscleRegions(muscles: string[] = []): Set<MuscleRegion> 
     else if (/tricep/.test(label)) regions.add("triceps");
     else if (/bicep/.test(label)) regions.add("biceps");
     else if (/forearm|grip|wrist/.test(label)) regions.add("forearms");
+    else if (/upper trap/.test(label)) regions.add("back");
     else if (/shoulder|delt|trap/.test(label)) regions.add("shoulders");
     else if (/core|ab|oblique|plank/.test(label)) regions.add("core");
     else if (/back|lat|rhomboid|erector|spine/.test(label)) regions.add("back");
@@ -107,8 +110,12 @@ export function regionToTone(region: MuscleRegion | string): string {
  * dedicated named anatomical sub-meshes/materials (e.g. "Triceps_Brachii").
  */
 export function resolveNamedMuscleRegion(name?: string | null): MuscleRegion | null {
-  const lower = String(name || "").toLowerCase();
+  const lower = String(name || "")
+    .toLowerCase()
+    .replace(/[\s-]+/g, "_");
   if (!lower) return null;
+  // Check lower-body compound names before the broad biceps match.
+  if (/hamstring|biceps?_femoris|semitendinosus|semimembranosus/.test(lower)) return "hamstrings";
   if (/chest|pectoral|pec_/.test(lower)) return "chest";
   if (/tricep/.test(lower)) return "triceps";
   if (/bicep|brachialis/.test(lower)) return "biceps";
@@ -162,7 +169,10 @@ function getAvgBonePos(map: Map<string, BoneSample>, pattern: RegExp): THREE.Vec
  * Infers character bind-pose anatomical axes (`upAxis`, `frontAxis`, `leftAxis`),
  * bone centroids, arm spans, and torso V-taper frame directly from mesh vertex weights.
  */
-export function buildAnatomyFrame(geometry: THREE.BufferGeometry, boneNames: string[]): AnatomyFrame {
+export function buildAnatomyFrame(
+  geometry: THREE.BufferGeometry,
+  boneNames: string[],
+): AnatomyFrame {
   const posAttr = geometry.attributes.position;
   const skinIndex = geometry.attributes.skinIndex;
   const skinWeight = geometry.attributes.skinWeight;
@@ -190,9 +200,8 @@ export function buildAnatomyFrame(geometry: THREE.BufferGeometry, boneNames: str
 
   const headPos = getAvgBonePos(boneTotals, /head|neck/);
   const lowerPos = getAvgBonePos(boneTotals, /foot|toebase|hips/);
-  const upAxis = headPos && lowerPos
-    ? headPos.clone().sub(lowerPos).normalize()
-    : new THREE.Vector3(0, 1, 0);
+  const upAxis =
+    headPos && lowerPos ? headPos.clone().sub(lowerPos).normalize() : new THREE.Vector3(0, 1, 0);
 
   const leftArmPos = getAvgBonePos(boneTotals, /left.*shoulder|left.*upleg|left.*arm/);
   const rightArmPos = getAvgBonePos(boneTotals, /right.*shoulder|right.*upleg|right.*arm/);
@@ -225,7 +234,10 @@ export function buildAnatomyFrame(geometry: THREE.BufferGeometry, boneNames: str
   const boneCentroids = new Map<string, THREE.Vector3>();
   for (const [name, entry] of boneTotals.entries()) {
     if (entry.count > 0) {
-      boneCentroids.set(name, new THREE.Vector3(entry.x / entry.count, entry.y / entry.count, entry.z / entry.count));
+      boneCentroids.set(
+        name,
+        new THREE.Vector3(entry.x / entry.count, entry.y / entry.count, entry.z / entry.count),
+      );
     }
   }
 
@@ -255,7 +267,7 @@ export function buildAnatomyFrame(geometry: THREE.BufferGeometry, boneNames: str
   }
   if (!Number.isFinite(torsoMinUp) || torsoMaxUp <= torsoMinUp) {
     torsoMinUp = -0.38;
-    torsoMaxUp = 0.30;
+    torsoMaxUp = 0.3;
   }
   let torsoHalfWidth = 0.18;
   if (Number.isFinite(torsoMinLat) && Number.isFinite(torsoMaxLat) && torsoMaxLat > torsoMinLat) {
@@ -349,21 +361,22 @@ export function computeVertexRegionWeights(
 
   // Chest: smooth pectoral band across the upper torso (`torsoU` ~ 0.62..0.95) with subtle sternum separation.
   const pecLowEdge = 0.64 - 0.04 * smoothstep(0.15, 0.75, torsoLat);
-  const chestBand = smoothstep(pecLowEdge - 0.09, pecLowEdge + 0.07, torsoU) *
-    (1 - smoothstep(0.88, 0.99, torsoU));
+  const chestBand =
+    smoothstep(pecLowEdge - 0.09, pecLowEdge + 0.07, torsoU) * (1 - smoothstep(0.88, 0.99, torsoU));
   const sternumFade = 0.68 + 0.32 * smoothstep(0.0, 0.12, torsoLat);
   const chestWidthMask = (1 - smoothstep(0.72, 1.05, torsoLat)) * sternumFade;
 
   // Core: athletic V-shape tapering smoothly downward from upper ribs (`torsoU ~ 0.68`) to pelvis (`torsoU ~ 0.08`).
   const coreVertBand = smoothstep(0.08, 0.24, torsoU) * (1 - smoothstep(0.58, 0.74, torsoU));
-  const vTaperWidth = THREE.MathUtils.lerp(0.24, 0.76, smoothstep(0.10, 0.62, torsoU));
+  const vTaperWidth = THREE.MathUtils.lerp(0.24, 0.76, smoothstep(0.1, 0.62, torsoU));
   const coreVShape = 1 - smoothstep(vTaperWidth - 0.18, vTaperWidth + 0.14, torsoLat);
 
   for (let lane = 0; lane < 4; lane += 1) {
     const w = boneWeights[lane];
     if (w <= 0.001) continue;
     const boneName = boneNames[boneIndices[lane]] || "";
-    if (!boneName || /head|neck|hand|thumb|index|middle|ring|pinky|toe|foot/.test(boneName)) continue;
+    if (!boneName || /head|neck|hand|thumb|index|middle|ring|pinky|toe|foot/.test(boneName))
+      continue;
 
     if (/forearm/.test(boneName)) {
       weights.forearms += w;
@@ -384,7 +397,7 @@ export function computeVertexRegionWeights(
       const shoulderCapWeight =
         (1 - smoothstep(0.14, 0.36, ratio)) *
         smoothstep(-0.22, 0.32, Math.max(upNormal, outwardDot, frontNormal));
-      const midArmEnvelope = smoothstep(0.14, 0.34, ratio) * (1 - smoothstep(0.72, 0.90, ratio));
+      const midArmEnvelope = smoothstep(0.14, 0.34, ratio) * (1 - smoothstep(0.72, 0.9, ratio));
       // Triceps wraps both the posterior surface and the lateral head while staying clear of the anterior biceps.
       const tricepsWrap =
         Math.max(backGrad, smoothstep(0.08, 0.55, outwardDot) * 0.9) *
@@ -398,7 +411,9 @@ export function computeVertexRegionWeights(
 
     if (/shoulder/.test(boneName)) {
       const outwardDot = /left/.test(boneName) ? leftNormal : -leftNormal;
-      const frontDeltoid = smoothstep(-0.20, 0.28, frontNormal) * smoothstep(-0.25, 0.25, Math.max(outwardDot, upNormal));
+      const frontDeltoid =
+        smoothstep(-0.2, 0.28, frontNormal) *
+        smoothstep(-0.25, 0.25, Math.max(outwardDot, upNormal));
       const rearShoulder = smoothstep(0.05, 0.45, -frontNormal);
       weights.shoulders += w * frontDeltoid;
       weights.back += w * rearShoulder;
@@ -455,7 +470,14 @@ export function classifyVertexRegion(
   if (!boneName || /head|neck|hand|thumb|index|middle|ring|pinky|toe|foot/.test(boneName)) {
     return "neutral";
   }
-  const weights = computeVertexRegionWeights([boneName], [0, 0, 0, 0], [1, 0, 0, 0], pos, normal, frame);
+  const weights = computeVertexRegionWeights(
+    [boneName],
+    [0, 0, 0, 0],
+    [1, 0, 0, 0],
+    pos,
+    normal,
+    frame,
+  );
   let bestRegion: MuscleRegion | "neutral" = "neutral";
   let bestWeight = 0.22;
   for (const r of ALL_REGIONS) {
@@ -510,13 +532,16 @@ export function blendVertexRegionColor({
     if (w <= 0.002) continue;
 
     const baseTone = regionToTone(region);
-    const isTarget = isolationMode && selectedRegions.size > 0
-      ? selectedRegions.has(region)
-      : (activeRegions.size > 0 ? activeRegions.has(region) : fallbackActiveTones.has(baseTone));
+    const isTarget =
+      isolationMode && selectedRegions.size > 0
+        ? selectedRegions.has(region)
+        : activeRegions.size > 0
+          ? activeRegions.has(region)
+          : fallbackActiveTones.has(baseTone);
 
     if (!isTarget) continue;
 
-    const c = toneColors[baseTone] || neutralColor;
+    const c = toneColors[region] || toneColors[baseTone] || neutralColor;
     accumR += c.r * w;
     accumG += c.g * w;
     accumB += c.b * w;
@@ -565,9 +590,8 @@ export function resolveRegionDisplayTone({
   }
 
   const baseTone = regionToTone(region);
-  const isWorked = activeRegions.size > 0
-    ? activeRegions.has(region)
-    : fallbackActiveTones.has(baseTone);
+  const isWorked =
+    activeRegions.size > 0 ? activeRegions.has(region) : fallbackActiveTones.has(baseTone);
 
   if (isolationMode && selectedRegions.size > 0) {
     if (selectedRegions.has(region)) {

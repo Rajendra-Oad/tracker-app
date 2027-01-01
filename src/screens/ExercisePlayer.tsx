@@ -1,5 +1,9 @@
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
-import { RotateCcw, Volume2, VolumeX } from "lucide-react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { ANATOMY_PALETTE, anatomyColor } from "../features/exercise/anatomyPalette";
+import { MuscleInspector } from "../features/exercise/components/MuscleInspector";
+import { fittedView, ModelZoom } from "../features/exercise/components/ModelZoom";
+import anatomyRows from "../data/pushUpAnatomy.json";
+import { View, Maximize, Minimize, RotateCcw, Volume2, VolumeX } from "lucide-react";
 import NumberFlow from "@number-flow/react";
 import { Button } from "../components/ui/button";
 import { Card } from "../components/ui/card";
@@ -14,7 +18,7 @@ import { Icon, IconSwap } from "../components/ui/Icon";
 import { ToggleGroup, ToggleGroupItem } from "../components/ui/toggle-group";
 import { FullCueDialog } from "../components/workout/WorkoutDialogs";
 import { useDialogBackHistory } from "../hooks/useAppHistory";
-import { getExerciseMedia } from "../data/exerciseMedia";
+import { getExerciseMedia, usesAnatomyAtlas, demoLabels } from "../data/exerciseMedia";
 import {
   formatElapsedTime,
   getMuscleTone,
@@ -34,6 +38,81 @@ import { getLowPower2DMode, triggerHaptic } from "../lib/visualPreferences";
 import type { EffortRating, ResolvedExercise, UndoSetSnapshot, WeightUnit } from "../types";
 
 const ExerciseScene = lazy(() => import("../features/exercise/three/ExerciseScene"));
+
+function WorkoutFullscreenButton() {
+  const root = document.documentElement;
+  const [active, setActive] = useState(document.fullscreenElement === root);
+  const [failed, setFailed] = useState(false);
+  const requested = useRef(false);
+
+  useEffect(() => {
+    const sync = () => {
+      const fullscreen = document.fullscreenElement === root;
+      if (!fullscreen) requested.current = false;
+      setActive(fullscreen);
+    };
+    document.addEventListener("fullscreenchange", sync);
+    return () => {
+      document.removeEventListener("fullscreenchange", sync);
+      if (requested.current && document.fullscreenElement === root) {
+        void document.exitFullscreen().catch(() => {});
+      }
+      requested.current = false;
+    };
+  }, [root]);
+
+  useEffect(() => {
+    if (!failed) return;
+    const timeout = window.setTimeout(() => setFailed(false), 2500);
+    return () => window.clearTimeout(timeout);
+  }, [failed]);
+
+  if (!document.fullscreenEnabled || !root.requestFullscreen || !document.exitFullscreen)
+    return null;
+
+  async function toggle() {
+    setFailed(false);
+    try {
+      if (document.fullscreenElement === root) {
+        await document.exitFullscreen();
+      } else if (!requested.current) {
+        // Include the portalled workout menus and dialogs in the fullscreen layer.
+        requested.current = true;
+        await root.requestFullscreen({ navigationUI: "hide" });
+        if (!requested.current && document.fullscreenElement === root) {
+          await document.exitFullscreen();
+        }
+      }
+    } catch {
+      requested.current = document.fullscreenElement === root;
+      setFailed(true);
+    }
+  }
+
+  const Icon = active ? Minimize : Maximize;
+  return (
+    <>
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon"
+        className="workout-fullscreen rounded-xl text-muted-foreground"
+        aria-label={active ? "Exit fullscreen" : "Enter fullscreen"}
+        onClick={toggle}
+      >
+        <Icon aria-hidden="true" />
+      </Button>
+      {failed && (
+        <span
+          role="status"
+          className="absolute top-full right-0 z-10 rounded-xl bg-card px-3 py-2 text-sm shadow-md"
+        >
+          Fullscreen unavailable
+        </span>
+      )}
+    </>
+  );
+}
 
 function CircularTimer({
   remaining,
@@ -192,7 +271,7 @@ export function ExercisePlayer({
   backLabel: string;
   navDirection: "forward" | "back";
   undoToast: UndoSetSnapshot | null;
-  onBack: () => void;
+  onBack: (source?: HTMLElement) => void;
   onExitSession: () => void;
   onNextExercise: (exerciseId: string) => void;
   onFinishWorkout: () => void;
@@ -206,13 +285,16 @@ export function ExercisePlayer({
   onAdjustRest: (delta: number) => void;
   onSkipRest: () => void;
 }) {
-  const stageSlotRef = useRubberBand<HTMLDivElement>();
+  const playerRef = useRubberBand<HTMLElement>({ maxPull: 24, ignoreSelector: ".stage" });
+  const modelStageRef = useRef<HTMLDivElement>(null);
+  const modelViewRef = useRef(fittedView);
   const running = Boolean(timerStartedAt);
   const nowMs = useLiveNow(Boolean(timerStartedAt || restEndsAt), 500);
   const elapsed =
     (timerBase || 0) +
     (timerStartedAt ? Math.max(0, Math.floor((nowMs - timerStartedAt) / 1000)) : 0);
-  const restSeconds = restEndsAt ? Math.max(0, Math.ceil((restEndsAt - nowMs) / 1000)) : 0;
+  // Ensure restSeconds is never negative
+  const restSeconds = Math.max(0, restEndsAt ? Math.ceil((restEndsAt - nowMs) / 1000) : 0);
 
   const totalSets = exercise.setsCount || 3;
   const restDuration = Math.max(15, restTotalSeconds || exercise.restSeconds || 90);
@@ -232,6 +314,10 @@ export function ExercisePlayer({
   const [setReps, setSetReps] = useState(defaultReps);
   const [setWeight, setSetWeight] = useState<number>(getInitialWeight);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [demoSpeed, setDemoSpeed] = useState(1);
+  const [replay, setReplay] = useState(0);
+  const [angle, setAngle] = useState(0);
+  const stageTouch = useRef({ x: 0, y: 0 });
   const [demoPlaying, setDemoPlaying] = useState(true);
   const [prefer2D, setPrefer2D] = useState(() => {
     if (getLowPower2DMode()) return true;
@@ -298,6 +384,10 @@ export function ExercisePlayer({
 
   useEffect(() => {
     setDemoPlaying(true);
+    setAngle(0);
+    setInspection([]);
+    setInspectorOpen(false);
+    modelViewRef.current = fittedView;
     lastCueSecondRef.current = null;
     setModel3DReady(false);
     setModel3DError(false);
@@ -338,7 +428,10 @@ export function ExercisePlayer({
     return () => {
       active = false;
       document.removeEventListener("visibilitychange", handleVisibility);
-      sentinel?.release?.().catch(() => {});
+      // Add a safety check to prevent calling release on potentially disposed wake lock
+      if (sentinel) {
+        sentinel.release().catch(() => {});
+      }
     };
   }, []);
 
@@ -394,11 +487,88 @@ export function ExercisePlayer({
     }
   }, [mode, restSeconds, restDuration, soundEnabled, exercise.name]);
 
-  const isModelPlaying = mode === "active" && !timed && demoPlaying;
+  const hasDemo = mode === "active" && (!timed || has3DModel);
+  const isModelPlaying = hasDemo && demoPlaying;
   const show3DStage = has3DModel && !prefer2D;
+  const [inspection, setInspection] = useState<number[]>([]);
+  const [inspectorOpen, setInspectorOpen] = useState(false);
+  const mapped = usesAnatomyAtlas(media.modelUrl);
+  const sideFirst = [
+    "plank",
+    "push-ups",
+    "bench-press",
+    "leg-raises",
+    "crunches",
+    "table-rows",
+    "leg-extensions",
+  ].includes(exercise.id);
+  // Every exercise cycles smoothly through Side, Front, 3/4, and Rear (no duplicate angles).
+  const views = sideFirst
+    ? (["right", "straight", "front", "rear"] as const)
+    : (["front", "straight", "right", "rear"] as const);
+  const viewNames = sideFirst ? ["Side", "Front", "3/4", "Rear"] : ["3/4", "Front", "Side", "Rear"];
+  const demoReady = show3DStage && model3DReady && !model3DError;
+  const legendStyle = mapped
+    ? ({
+        "--mix-chest": ANATOMY_PALETTE.chest,
+        "--mix-arms": exercise.muscles.includes("Biceps")
+          ? ANATOMY_PALETTE.biceps
+          : ANATOMY_PALETTE.triceps,
+        "--mix-arms-2": ANATOMY_PALETTE.forearms,
+        "--mix-back": ANATOMY_PALETTE.back,
+        "--mix-shoulders": ANATOMY_PALETTE.shoulders,
+        "--mix-core": ANATOMY_PALETTE.core,
+        "--mix-legs":
+          exercise.id === "calf-raises"
+            ? ANATOMY_PALETTE.calves
+            : exercise.id === "deadlifts"
+              ? ANATOMY_PALETTE.hamstrings
+              : ANATOMY_PALETTE.quads,
+        "--mix-legs-2": ANATOMY_PALETTE.glutes,
+        "--mix-legs-3": ANATOMY_PALETTE.hamstrings,
+      } as CSSProperties)
+    : undefined;
+  const variationIsTitle = exercise.variation?.toLowerCase().endsWith(exercise.name.toLowerCase());
+  const mappedPlayer = mapped && hasDemo;
+  const showInspector = mappedPlayer && show3DStage && inspectorOpen;
+  useDialogBackHistory(showInspector, () => setInspectorOpen(false));
+  const anatomy = useMemo(
+    () =>
+      mapped
+        ? {
+            ids: inspection,
+            selectedLabel:
+              selectedMuscleState.exerciseId === exercise.id ? selectedMuscleState.muscle : null,
+            primary: exercise.primary.flatMap(({ name }) =>
+              name === "Quadriceps"
+                ? ["Rectus femoris", "Vastus lateralis", "Vastus medialis"]
+                : [name],
+            ),
+            secondary: exercise.secondary.flatMap(({ name }) =>
+              name === "Hamstrings"
+                ? ["Biceps femoris", "Semitendinosus", "Semimembranosus"]
+                : [name],
+            ),
+            stabilizers: exercise.stabilizers.map((item) => item.name),
+          }
+        : undefined,
+    [
+      mapped,
+      inspection,
+      selectedMuscleState,
+      exercise.id,
+      exercise.primary,
+      exercise.secondary,
+      exercise.stabilizers,
+    ],
+  );
+  const inspecting = Boolean(anatomy?.ids.length);
+  const inspected = inspection.map((id) => anatomyRows[id - 1]);
+  const inspectedColors = [...new Set(inspected.map((row) => anatomyColor(row.parent)))];
   const selectedMuscle =
     selectedMuscleState.exerciseId === exercise.id ? selectedMuscleState.muscle : null;
   const toggleSelectedMuscle = (muscleName: string) => {
+    setInspection([]);
     setSelectedMuscleState((prev) => ({
       exerciseId: exercise.id,
       muscle: prev.exerciseId === exercise.id && prev.muscle === muscleName ? null : muscleName,
@@ -411,23 +581,23 @@ export function ExercisePlayer({
     : null;
 
   const workingMusclesPanel = (
-    <Card className="rounded-2xl border bg-card p-3.5 gap-2.5">
+    <Card
+      className="mobile-player-muscles rounded-2xl border bg-card p-3.5 gap-2"
+      data-mapped={mapped || undefined}
+    >
       <div className="mobile-muscle-live-head">
         <div>
           <strong>Working muscles</strong>
-          {exercise.variation && <span>{exercise.variation}</span>}
         </div>
-        <Button
+        <button
           type="button"
-          size="sm"
-          variant="outline"
-          className="h-11 px-3 rounded-xl text-xs font-medium"
+          className="inline-flex h-11 items-center justify-center gap-1.5 rounded-lg px-1 text-xs font-medium text-muted-foreground hover:text-foreground"
           aria-label={`Open form guide for ${exercise.name}`}
           onClick={() => setFullCueOpen(true)}
         >
           <Icon name="info" size={14} />
-          <span>Form guide</span>
-        </Button>
+          Guide
+        </button>
       </div>
       {muscleShares.length > 0 && (
         <>
@@ -474,6 +644,19 @@ export function ExercisePlayer({
               );
             })}
           </div>
+          {mapped && (
+            <button
+              type="button"
+              className="mobile-muscle-helper"
+              aria-haspopup={show3DStage ? "dialog" : undefined}
+              aria-expanded={show3DStage ? showInspector : undefined}
+              aria-label={show3DStage ? "Inspect individual muscles" : undefined}
+              onClick={() => (show3DStage ? setInspectorOpen(true) : setPrefer2D(false))}
+            >
+              {show3DStage ? "Inspect muscles" : "Show muscle highlights in 3D"}
+              <Icon name={show3DStage ? "up" : "right"} size={14} />
+            </button>
+          )}
         </>
       )}
     </Card>
@@ -491,7 +674,13 @@ export function ExercisePlayer({
     sessionTotalSets > 0 ? Math.min(100, (sessionLoggedSets / sessionTotalSets) * 100) : 0;
 
   return (
-    <main className="mobile-player-shell">
+    <main
+      ref={playerRef}
+      className="mobile-player-shell rubber-section"
+      data-mapped={mappedPlayer || undefined}
+      data-demo={hasDemo || undefined}
+      style={legendStyle}
+    >
       <header className="mobile-player-topbar">
         <Button
           type="button"
@@ -499,14 +688,20 @@ export function ExercisePlayer({
           variant="outline"
           className="h-11 w-11 rounded-xl"
           aria-label={backLabel || "Back"}
-          onClick={onBack}
+          onClick={(event) => onBack(event.currentTarget)}
         >
           <Icon name="left" size={18} />
         </Button>
         <div className="mobile-player-title-wrap">
-          <h1>{exercise.name}</h1>
-          <span>{headerSubtitle}</span>
+          <h1>{variationIsTitle ? exercise.variation : exercise.name}</h1>
+          <span>
+            {!variationIsTitle && exercise.variation && mode === "active" && (
+              <span className="truncate">{exercise.variation} · </span>
+            )}
+            {headerSubtitle}
+          </span>
         </div>
+        <WorkoutFullscreenButton />
         <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
           <DropdownMenuTrigger
             render={
@@ -583,7 +778,7 @@ export function ExercisePlayer({
         className={`mobile-player-workspace ios-step-${navDirection || "forward"}`}
         key={exercise.id}
       >
-        <div ref={stageSlotRef} className="mobile-player-stage-slot rubber-section">
+        <div className="mobile-player-stage-slot">
           {mode === "rest" ? (
             <section
               className={`mobile-rest-open ${restFinished ? "is-rest-done" : restSeconds <= 3 && restSeconds > 0 ? "is-rest-countdown" : ""}`}
@@ -704,7 +899,7 @@ export function ExercisePlayer({
                 <p className="mobile-rest-ready">All exercises for this session are logged.</p>
               )}
             </section>
-          ) : timed ? (
+          ) : timed && !has3DModel ? (
             <section className="mobile-timed-open" aria-label={`${exercise.name} hold timer`}>
               <CircularTimer
                 remaining={holdRemaining}
@@ -738,10 +933,19 @@ export function ExercisePlayer({
               {workingMusclesPanel}
             </section>
           ) : (
-            <div className="mobile-active-stage-col">
+            <div className="mobile-active-stage-col" data-mapped={mapped || undefined}>
               <div
                 className="mobile-player-stage"
-                onClick={() => setDemoPlaying((value) => !value)}
+                onPointerDown={(e) => {
+                  stageTouch.current = { x: e.clientX, y: e.clientY };
+                }}
+                onClick={(e) => {
+                  if (
+                    Math.hypot(e.clientX - stageTouch.current.x, e.clientY - stageTouch.current.y) <
+                    6
+                  )
+                    setDemoPlaying((value) => !value);
+                }}
               >
                 {has3DModel ? (
                   <>
@@ -759,25 +963,28 @@ export function ExercisePlayer({
                           />
                         }
                       >
-                        <div className="stage">
+                        <div className="stage" ref={modelStageRef}>
                           <Suspense fallback={null}>
-                            {!model3DError && (
+                            {show3DStage && !model3DError && (
                               <ExerciseScene
                                 key={`${exercise.id}-${model3DRetryKey}`}
                                 exercise={exercise.name}
                                 modelUrl={media.modelUrl}
                                 groundContact={Boolean(media.groundContact)}
                                 muscles={exercise.muscles}
+                                anatomy={anatomy}
+                                viewRef={mapped ? modelViewRef : undefined}
                                 theme={theme}
                                 playing={isModelPlaying && show3DStage}
-                                autoRotate={isModelPlaying && show3DStage}
+                                autoRotate={false}
                                 slow={false}
-                                speed={1}
+                                speed={demoSpeed}
+                                restartKey={replay}
                                 loop
                                 musclesVisible
                                 selectedMuscle={selectedMuscle}
-                                isolationMode={Boolean(selectedMuscle)}
-                                cameraView="front"
+                                isolationMode={Boolean(selectedMuscle) || inspecting}
+                                cameraView={views[angle]}
                                 onReady={() => setModel3DReady(true)}
                                 onContextLost={() => setModel3DError(true)}
                               />
@@ -794,7 +1001,7 @@ export function ExercisePlayer({
                         exercise={exercise}
                         playing={isModelPlaying && (!show3DStage || !model3DReady || model3DError)}
                         media={media}
-                        loading3D={show3DStage && !model3DReady && !model3DError}
+                        hideBadge={show3DStage}
                       />
                     </div>
                     {show3DStage && !model3DReady && !model3DError && (
@@ -835,7 +1042,28 @@ export function ExercisePlayer({
                     />
                   </div>
                 )}
-                {show3DStage && selectedMuscle && (
+                {show3DStage && model3DReady && !model3DError && inspecting && (
+                  <button
+                    type="button"
+                    className="mobile-stage-muscle-pill"
+                    aria-label="Clear individual muscle selection"
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      setInspection([]);
+                    }}
+                  >
+                    {inspectedColors.slice(0, 3).map((color) => (
+                      <i key={color} aria-hidden="true" style={{ backgroundColor: color }} />
+                    ))}
+                    <span>
+                      {inspected.length === 1
+                        ? `${inspected[0].side === "left" ? "L" : "R"} · ${inspected[0].anatomicalName}`
+                        : `${inspected.length} selected`}
+                    </span>
+                    <Icon name="close" size={14} />
+                  </button>
+                )}
+                {show3DStage && model3DReady && !model3DError && selectedMuscle && (
                   <button
                     type="button"
                     className="mobile-stage-muscle-pill"
@@ -864,31 +1092,82 @@ export function ExercisePlayer({
                     type="single"
                     value={show3DStage ? "3d" : "2d"}
                     onValueChange={(value) => {
-                      if (value) setPrefer2D(value === "2d");
+                      if (value) {
+                        if (value === "2d") {
+                          setModel3DReady(false);
+                          modelViewRef.current = fittedView;
+                        }
+                        setPrefer2D(value === "2d");
+                      }
                     }}
                     aria-label="View mode"
-                    className="mobile-stage-mode-pill w-auto gap-0.5 rounded-xl border border-border bg-background/85 p-0.5"
+                    className="mobile-stage-mode-pill h-7 w-auto gap-0 rounded-full border border-white/10 bg-black/40 p-0.5 backdrop-blur-md"
                     onClick={(event) => event.stopPropagation()}
                   >
-                    <ToggleGroupItem
-                      value="3d"
-                      className="h-11 min-w-0 rounded-lg px-2.5 text-xs font-medium"
-                    >
-                      3D
-                    </ToggleGroupItem>
-                    <ToggleGroupItem
-                      value="2d"
-                      className="h-11 min-w-0 rounded-lg px-2.5 text-xs font-medium"
-                    >
-                      2D
-                    </ToggleGroupItem>
+                    {["3d", "2d"].map((value) => (
+                      <ToggleGroupItem
+                        key={value}
+                        value={value}
+                        className="h-full w-10 rounded-full px-0 text-xs font-medium text-zinc-400 hover:bg-white/10 hover:text-white data-pressed:bg-white data-pressed:text-black"
+                      >
+                        {value.toUpperCase()}
+                      </ToggleGroupItem>
+                    ))}
                   </ToggleGroup>
+                )}
+                {demoReady && !inspecting && !selectedMuscle && (
+                  <span className="pointer-events-none absolute top-3 left-3 z-2 max-w-[calc(100%-120px)] text-xs leading-7 font-medium text-muted-foreground">
+                    {demoLabels[exercise.id]}
+                  </span>
+                )}
+                {demoReady && (
+                  <div
+                    className="mobile-stage-zoom absolute bottom-3 right-14 z-2 flex h-8 items-center rounded-full border border-white/10 bg-black/40 text-white backdrop-blur-md"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    <button
+                      type="button"
+                      aria-label="Replay animation"
+                      onClick={() => {
+                        setReplay((v) => v + 1);
+                        setDemoPlaying(true);
+                      }}
+                    >
+                      <RotateCcw size={14} />
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={`Animation speed ${demoSpeed}x`}
+                      className="text-xs font-medium tabular-nums"
+                      onClick={() =>
+                        setDemoSpeed((v) =>
+                          v === 1 ? 0.5 : v === 0.5 ? 0.75 : v === 0.75 ? 1.5 : 1,
+                        )
+                      }
+                    >
+                      {demoSpeed}&times;
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={`Camera view ${viewNames[angle]}`}
+                      title="Change camera view"
+                      onClick={() => {
+                        setInspection([]);
+                        setSelectedMuscleState({ exerciseId: exercise.id, muscle: null });
+                        setAngle((v) => (v + 1) % views.length);
+                      }}
+                    >
+                      <View size={15} />
+                    </button>
+                  </div>
+                )}
+                {mapped && show3DStage && model3DReady && !model3DError && (
+                  <ModelZoom stageRef={modelStageRef} viewRef={modelViewRef} />
                 )}
                 <Button
                   type="button"
                   size="icon"
-                  variant="outline"
-                  className="mobile-stage-demo-pill h-11 w-11 rounded-xl"
+                  className="mobile-stage-demo-pill h-8 w-8 rounded-full border-white/10 bg-black/40 text-white backdrop-blur-md hover:bg-black/55"
                   aria-label={isModelPlaying ? "Pause animation" : "Play animation"}
                   onClick={(event) => {
                     event.stopPropagation();
@@ -911,6 +1190,19 @@ export function ExercisePlayer({
               onUndo={onUndoLastSet}
               onDismiss={onDismissUndoToast}
             />
+          )}
+          {hasDemo && timed && (
+            <section className="flex items-center gap-2" aria-label={`${exercise.name} hold timer`}>
+              <strong role="timer" className="mr-auto text-2xl tabular-nums">
+                {formatElapsedTime(holdRemaining)}
+              </strong>
+              <Button type="button" className="h-11 min-w-20" onClick={onToggleTimer}>
+                {running ? "Pause" : "Start"}
+              </Button>
+              <Button type="button" className="h-11" variant="outline" onClick={onResetTimer}>
+                Reset
+              </Button>
+            </section>
           )}
           {mode === "active" && (
             <div className="mobile-active-context-line">
@@ -1036,8 +1328,24 @@ export function ExercisePlayer({
         </footer>
       </div>
 
+      {anatomy && (
+        <MuscleInspector
+          open={showInspector}
+          selected={inspection}
+          primary={anatomy.primary}
+          onClose={() => setInspectorOpen(false)}
+          onClear={() => setInspection([])}
+          onToggle={(id) => {
+            setSelectedMuscleState({ exerciseId: exercise.id, muscle: null });
+            setInspection((current) =>
+              current.includes(id) ? current.filter((value) => value !== id) : [...current, id],
+            );
+          }}
+        />
+      )}
       <FullCueDialog
         open={fullCueOpen}
+        cueSummary={media.cueSummary}
         exercise={exercise}
         variant={exercise.variant}
         onClose={() => setFullCueOpen(false)}

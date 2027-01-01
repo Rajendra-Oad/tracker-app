@@ -6,13 +6,16 @@ const isCI = Boolean(
 
 export default defineConfig({
   testDir: "./e2e",
+  outputDir: "motion-evidence",
   fullyParallel: true,
   forbidOnly: isCI,
   retries: isCI ? 1 : 0,
   reporter: isCI ? "html" : "list",
   use: {
     baseURL: "http://localhost:4173",
-    trace: "on-first-retry",
+    trace: "on",
+    video: "on",
+    reducedMotion: "no-preference",
     screenshot: "only-on-failure",
     launchOptions: {
       args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
@@ -29,6 +32,10 @@ export default defineConfig({
         ...devices["Pixel 7"],
         viewport: { width: 360, height: 640 },
       },
+    },
+    {
+      name: "webkit-mobile",
+      use: { ...devices["iPhone 13"] },
     },
   ],
   webServer: {

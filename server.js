@@ -35,11 +35,12 @@ app.use(
 function setCacheHeaders(res, filePath) {
   const normalized = filePath.replace(/\\/g, "/");
   if (
-    normalized.endsWith("/index.html")
-    || normalized.endsWith("/sw.js")
-    || /\/workbox-[^/]+\.js$/.test(normalized)
-    || normalized.endsWith("/registerSW.js")
-    || normalized.endsWith("/manifest.webmanifest")
+    normalized.endsWith("/index.html") ||
+    normalized.endsWith("/sw.js") ||
+    /\/workbox-[^/]+\.js$/.test(normalized) ||
+    normalized.endsWith("/registerSW.js") ||
+    normalized.endsWith("/manifest.json") ||
+    normalized.endsWith("/manifest-light.webmanifest")
   ) {
     res.setHeader("Cache-Control", "no-cache");
     return;

@@ -9,7 +9,12 @@ import {
   useState,
   type ComponentType,
 } from "react";
+import { PlanGenerationScreen } from "./components/onboarding/PlanGenerationScreen";
 import { EXERCISES } from "./data/training";
+// Commit both workout shells in the navigation snapshot. The 3D scene
+// and its model still load on demand inside the mounted player.
+import { ExercisePlayer } from "./screens/ExercisePlayer";
+import { SessionExercises } from "./screens/SessionExercises";
 import {
   defaultState,
   loadState,
@@ -104,10 +109,6 @@ const Plan = lazyNamed<Parameters<(typeof import("./screens/Plan"))["Plan"]>[0]>
 const ProgressView = lazyNamed<
   Parameters<(typeof import("./screens/ProgressCharts"))["ProgressView"]>[0]
 >(() => import("./screens/ProgressCharts"), "ProgressView");
-const PlanGenerationScreen = lazyNamed<{ onFinished: () => void }>(
-  () => import("./components/onboarding/PlanGenerationScreen"),
-  "PlanGenerationScreen",
-);
 const ProfileSetup = lazyNamed<
   Parameters<(typeof import("./components/onboarding/ProfileSetup"))["ProfileSetup"]>[0]
 >(() => import("./components/onboarding/ProfileSetup"), "ProfileSetup");
@@ -117,12 +118,6 @@ const ProfileDialog = lazyNamed<
 const ProfileEdit = lazyNamed<
   Parameters<(typeof import("./screens/ProfileEdit"))["ProfileEdit"]>[0]
 >(() => import("./screens/ProfileEdit"), "ProfileEdit");
-const ExercisePlayer = lazyNamed<
-  Parameters<(typeof import("./screens/ExercisePlayer"))["ExercisePlayer"]>[0]
->(() => import("./screens/ExercisePlayer"), "ExercisePlayer");
-const SessionExercises = lazyNamed<
-  Parameters<(typeof import("./screens/SessionExercises"))["SessionExercises"]>[0]
->(() => import("./screens/SessionExercises"), "SessionExercises");
 const WorkoutSummary = lazyNamed<
   Parameters<(typeof import("./screens/WorkoutSummary"))["WorkoutSummary"]>[0]
 >(() => import("./screens/WorkoutSummary"), "WorkoutSummary");
@@ -200,6 +195,7 @@ function AppContent() {
     ),
   );
   const [pendingSwitchTarget, setPendingSwitchTarget] = useState<PendingSwitchTarget | null>(null);
+  const [warmupOpen, setWarmupOpen] = useState(false);
   const [storageError, setStorageError] = useState("");
   const [navDirection, setNavDirection] = useState<"forward" | "back">("forward");
   const [tabDirection, setTabDirection] = useState<"forward" | "back">("forward");
@@ -227,7 +223,9 @@ function AppContent() {
   }, []);
 
   const openProfile = useCallback(() => {
-    runSpatialTransition(() => setMobileProfileOpen(true), "forward");
+    // Profile is a local drawer. Its Drawer primitive owns the panel and
+    // backdrop motion; a document View Transition would animate both layers.
+    setMobileProfileOpen(true);
   }, []);
 
   const tab = state.tab || "today";
@@ -246,12 +244,12 @@ function AppContent() {
   }, []);
 
   const setTab = useCallback(
-    (nextTab: AppTab) => {
+    (nextTab: AppTab, _source?: HTMLElement) => {
       const direction: SpatialDirection = TAB_ORDER[nextTab] < TAB_ORDER[tab] ? "back" : "forward";
       setTabDirection(direction);
-      runSpatialTransition(() => {
-        dispatch({ type: "SET_TAB", tab: nextTab });
-      }, direction);
+      // Tabs have a persistent app shell and a local content transition. A
+      // document View Transition also moves the header and bottom navigation.
+      dispatch({ type: "SET_TAB", tab: nextTab });
     },
     [tab],
   );
@@ -269,7 +267,12 @@ function AppContent() {
             : null;
 
   const handleHistoryNavigate = useCallback(
-    (nextTab: AppTab, nextView: MobileView, nextOverlay: AppOverlay) => {
+    (
+      nextTab: AppTab,
+      nextView: MobileView,
+      nextOverlay: AppOverlay,
+      screenState?: Record<string, string | number | boolean | null>,
+    ) => {
       const direction: SpatialDirection =
         TAB_ORDER[nextTab] < TAB_ORDER[tab] ||
         (nextTab === tab &&
@@ -277,34 +280,44 @@ function AppContent() {
           ? "back"
           : "forward";
       setTabDirection(direction);
-      runSpatialTransition(() => {
-        dispatch({ type: "HISTORY_NAVIGATE", tab: nextTab, mobileView: nextView });
-        setSetupOpen(nextOverlay === "setup");
-        setMobileProfileEditOpen(nextOverlay === "profile-edit");
-        setMobileProfileOpen(nextOverlay === "profile");
-        if (nextOverlay !== "summary") setSessionSummary(null);
-        if (nextOverlay !== "history-detail") setSelectedHistoryEntry(null);
-      }, direction);
+      dispatch({ type: "HISTORY_NAVIGATE", tab: nextTab, mobileView: nextView, screenState });
+      setSetupOpen(nextOverlay === "setup");
+      setMobileProfileEditOpen(nextOverlay === "profile-edit");
+      setMobileProfileOpen(nextOverlay === "profile");
+      if (nextOverlay !== "summary") setSessionSummary(null);
+      if (nextOverlay !== "history-detail") setSelectedHistoryEntry(null);
     },
     [tab, mobileView],
   );
 
-  useLayoutEffect(() => {
-    const routeKey = `${tab}:${mobileView}`;
+  // Only full pages replace the document scroll position. Drawers keep their parent in place.
+  const routeKey =
+    activeOverlay === "profile-edit" || activeOverlay === "summary" || activeOverlay === "setup"
+      ? activeOverlay
+      : `${tab}:${mobileView}`;
 
+  useLayoutEffect(() => {
     const positions = scrollPositionsRef.current;
     const savedScroll = positions.get(routeKey) ?? 0;
-    window.scrollTo({ top: savedScroll, behavior: "instant" });
+    if (!document.documentElement.hasAttribute("data-spatial-restoring")) {
+      window.scrollTo({ top: savedScroll, behavior: "instant" });
+    }
     return () => {
       positions.set(routeKey, window.scrollY);
     };
-  }, [tab, mobileView]);
+  }, [routeKey]);
 
   useAppHistory({
     enabled: Boolean(state.profile),
     tab,
     mobileView,
     overlay: activeOverlay,
+    screenState: {
+      activeSession,
+      mobileSessionIndex,
+      mobileBodyPartName: state.mobileBodyPartName,
+      mobileExerciseId,
+    },
     onNavigate: handleHistoryNavigate,
   });
 
@@ -316,10 +329,21 @@ function AppContent() {
         state.theme === "system" ? (media.matches ? "dark" : "light") : state.theme;
       setResolvedTheme(theme);
       document.documentElement.dataset.theme = theme;
+      document.documentElement.dataset.themePreference = state.theme;
       document.documentElement.style.colorScheme = theme;
-      themeColor?.setAttribute("content", theme === "light" ? "#FFFFFF" : "#1C1C1E");
+      themeColor?.setAttribute("content", theme === "light" ? "#FFFFFF" : "#1c1c1c");
+      document
+        .querySelector('meta[name="apple-mobile-web-app-status-bar-style"]')
+        ?.setAttribute("content", theme === "light" ? "default" : "black-translucent");
+      document
+        .querySelector<HTMLLinkElement>('link[rel="manifest"]')
+        ?.setAttribute(
+          "href",
+          theme === "light" ? "/manifest-light.webmanifest" : "/manifest.json",
+        );
     };
     applyTheme();
+    if (state.theme !== "system") return;
     media.addEventListener("change", applyTheme);
     return () => media.removeEventListener("change", applyTheme);
   }, [state.theme]);
@@ -411,20 +435,21 @@ function AppContent() {
   const hasActiveWorkout = Boolean(state.start || activeLoggedSetsCount > 0);
   const activeWorkoutLabel = state.mobileBodyPartName || `Session ${mobileSessionIndex + 1}`;
 
-  const resetAndStartWorkout = (patch: Partial<AppState>) => {
+  const resetAndStartWorkout = (patch: Partial<AppState>, source?: HTMLElement) => {
+    setWarmupOpen(false);
     setUndoToast(null);
     setPendingSwitchTarget(null);
-    runSpatialTransition(() => dispatch({ type: "START_WORKOUT", patch }), "forward");
+    runSpatialTransition(() => dispatch({ type: "START_WORKOUT", patch }), "forward", { source });
   };
 
-  const resumeMobileWorkout = () => {
-    runSpatialTransition(() => dispatch({ type: "RESUME_WORKOUT" }), "forward");
+  const resumeMobileWorkout = (source?: HTMLElement) => {
+    runSpatialTransition(() => dispatch({ type: "RESUME_WORKOUT" }), "forward", { source });
   };
 
-  const openMobileSession = (sessionIndex: number) => {
+  const openMobileSession = (sessionIndex: number, source?: HTMLElement) => {
     if (hasActiveWorkout) {
       if (!state.mobileBodyPartName && mobileSessionIndex === sessionIndex) {
-        resumeMobileWorkout();
+        runSpatialTransition(() => dispatch({ type: "RESUME_WORKOUT" }), "forward", { source });
         return;
       }
       setPendingSwitchTarget({
@@ -434,32 +459,46 @@ function AppContent() {
       });
       return;
     }
-    resetAndStartWorkout({
-      activeSession: sessionIndex,
-      mobileSessionIndex: sessionIndex,
-      mobileBodyPartName: null,
-    });
+    resetAndStartWorkout(
+      {
+        activeSession: sessionIndex,
+        mobileSessionIndex: sessionIndex,
+        mobileBodyPartName: null,
+      },
+      source,
+    );
   };
 
-  const openMobileBodyPart = (part: BodyPartDefinition) => {
+  const openMobileBodyPart = (part: BodyPartDefinition, source?: HTMLElement) => {
     if (hasActiveWorkout) {
       if (state.mobileBodyPartName === part.name) {
-        resumeMobileWorkout();
+        runSpatialTransition(() => dispatch({ type: "RESUME_WORKOUT" }), "forward", { source });
         return;
       }
       setPendingSwitchTarget({ type: "bodyPart", part, label: part.name });
       return;
     }
-    resetAndStartWorkout({
-      activeSession: nextOpenSession,
-      mobileSessionIndex: nextOpenSession,
-      mobileBodyPartName: part.name,
+    resetAndStartWorkout(
+      {
+        activeSession: nextOpenSession,
+        mobileSessionIndex: nextOpenSession,
+        mobileBodyPartName: part.name,
+      },
+      source,
+    );
+  };
+
+  const openMobileExercise = (exerciseId: string, source?: HTMLElement) => {
+    setNavDirection("forward");
+    runSpatialTransition(() => dispatch({ type: "OPEN_EXERCISE", exerciseId }), "forward", {
+      source,
     });
   };
 
-  const openMobileExercise = (exerciseId: string) => {
-    setNavDirection("forward");
-    runSpatialTransition(() => dispatch({ type: "OPEN_EXERCISE", exerciseId }), "forward");
+  const navigateBack = (fallback: () => void) => {
+    const route = window.history.state as { trackerApp?: boolean; trackerRoot?: boolean } | null;
+    if (route?.trackerApp && !route.trackerRoot) window.history.back();
+    else fallback();
   };
 
   const changeExerciseLevel = (exerciseId: string, nextLevel: number) => {
@@ -663,7 +702,10 @@ function AppContent() {
     return (
       <>
         {storageBanner}
-        <PlanGenerationScreen onFinished={finishPlanGeneration} />
+        <PlanGenerationScreen
+          frequency={state.profile?.frequency}
+          onFinished={finishPlanGeneration}
+        />
       </>
     );
   }
@@ -796,10 +838,10 @@ function AppContent() {
           exercises={exercises}
           sets={state.sets}
           warmup={state.warmupSession || defaultState.warmupSession}
+          warmupOpen={warmupOpen}
+          onWarmupOpenChange={setWarmupOpen}
           onChangeWarmup={(updater) => dispatch({ type: "CHANGE_WARMUP", updater })}
-          onBack={() =>
-            runSpatialTransition(() => dispatch({ type: "CLOSE_EXERCISE_LIST" }), "back")
-          }
+          onBack={() => navigateBack(() => dispatch({ type: "CLOSE_EXERCISE_LIST" }))}
           onOpenExercise={openMobileExercise}
           onFinish={() => {
             if (activeLoggedSetsCount > 0) finishSession();
@@ -901,13 +943,15 @@ function AppContent() {
             if (undoTimerRef.current) window.clearTimeout(undoTimerRef.current);
             setUndoToast(null);
           }}
-          onBack={() => {
-            setNavDirection("back");
-            runSpatialTransition(
-              () => dispatch({ type: "NAVIGATE_BACK", now: Date.now() }),
-              "back",
-            );
-          }}
+          onBack={() =>
+            navigateBack(() => {
+              setNavDirection("back");
+              runSpatialTransition(
+                () => dispatch({ type: "NAVIGATE_BACK", now: Date.now() }),
+                "back",
+              );
+            })
+          }
           onExitSession={() => setLeaveConfirmOpen(true)}
           onNextExercise={openMobileExercise}
           onFinishWorkout={finishSession}
@@ -1032,8 +1076,8 @@ function AppContent() {
               historyEntries={historyEntries}
               onOpenProfile={openProfile}
               onStartWorkout={() => setTab("today")}
-              onSelectHistoryEntry={(entry) =>
-                runSpatialTransition(() => setSelectedHistoryEntry(entry), "forward")
+              onSelectHistoryEntry={(entry, source) =>
+                runSpatialTransition(() => setSelectedHistoryEntry(entry), "forward", { source })
               }
               onAddBodyWeight={(entry) => dispatch({ type: "ADD_BODY_WEIGHT", entry })}
               onDeleteBodyWeight={(id) => dispatch({ type: "DELETE_BODY_WEIGHT", id })}

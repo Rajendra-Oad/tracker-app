@@ -5,14 +5,16 @@ import {
   LEGACY_STORAGE_KEY,
   MAX_CORRUPT_BACKUPS,
   normalizeLoadedState,
+  resolveThemePreference,
   saveRecoveryBackup,
   STORAGE_KEY,
   STORAGE_VERSION,
+  THEME_STORAGE_KEY,
   type LocalBackupEntry,
 } from "../app/appState";
 import type { AppState, BodyMeasurementEntry, BodyWeightEntry, Exercise, LogEntry } from "../types";
 
-export const THEME_STORAGE_KEY = "htf-theme";
+export { THEME_STORAGE_KEY };
 export const BOOT_META_STORAGE_KEY = "htf-boot-meta";
 
 export interface AppMetaRecord {
@@ -104,7 +106,26 @@ function normalizeWorkoutsForDb(log: LogEntry[]): StoredLogEntry[] {
 export function writeBootFlags(state: Pick<AppState, "theme" | "profile" | "tab">): void {
   try {
     if (typeof window === "undefined" || !window.localStorage) return;
-    window.localStorage.setItem(THEME_STORAGE_KEY, state.theme || "system");
+    const preference = state.theme || "system";
+    window.localStorage.setItem(THEME_STORAGE_KEY, preference);
+    const storedState = window.localStorage.getItem(STORAGE_KEY);
+    if (storedState) {
+      try {
+        const parsed: unknown = JSON.parse(storedState);
+        if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return;
+        const snapshot = parsed as Record<string, unknown>;
+        const version = snapshot._version;
+        if (typeof version === "number" && version > STORAGE_VERSION) return;
+        if (snapshot.theme !== preference) {
+          window.localStorage.setItem(
+            STORAGE_KEY,
+            JSON.stringify({ ...snapshot, theme: preference }),
+          );
+        }
+      } catch {
+        // Keep malformed state intact for the recovery flow.
+      }
+    }
     window.localStorage.setItem(
       BOOT_META_STORAGE_KEY,
       JSON.stringify({
@@ -226,7 +247,11 @@ export async function hydrateAppStateFromDb(): Promise<AppState | null> {
   if (legacyRaw) {
     try {
       const parsed: unknown = JSON.parse(legacyRaw);
-      const migrated = normalizeLoadedState(parsed);
+      const normalized = normalizeLoadedState(parsed);
+      const migrated = {
+        ...normalized,
+        theme: resolveThemePreference(normalized.theme),
+      };
       if (migrated._newerVersion) {
         return migrated;
       }
@@ -260,8 +285,9 @@ export async function hydrateAppStateFromDb(): Promise<AppState | null> {
     measurementsLog: measurements,
   };
   const normalized = normalizeLoadedState(combined);
-  writeBootFlags(normalized);
-  return normalized;
+  const hydrated = { ...normalized, theme: resolveThemePreference(normalized.theme) };
+  writeBootFlags(hydrated);
+  return hydrated;
 }
 
 export async function saveRecoveryBackupToDb(raw: string): Promise<void> {

@@ -24,10 +24,12 @@ import type {
   LogEntry,
   PlanOverride,
   RestPendingTarget,
+  ThemeMode,
 } from "../types";
 
 export const STORAGE_KEY = "bw-tracker-v2";
 export const LEGACY_STORAGE_KEY = "bw-tracker-v1";
+export const THEME_STORAGE_KEY = "htf-theme";
 export const BACKUP_PREFIX = "bw-tracker-backup-";
 export const MAX_CORRUPT_BACKUPS = 3;
 export const STORAGE_VERSION = 2;
@@ -566,14 +568,58 @@ export function loadState(): AppState {
   let raw: string | null = null;
   try {
     raw = localStorage.getItem(STORAGE_KEY) || localStorage.getItem(LEGACY_STORAGE_KEY);
-    if (!raw) return defaultState;
+    if (!raw) return { ...defaultState, theme: resolveThemePreference(undefined) };
     const parsed: unknown = JSON.parse(raw);
-    return normalizeLoadedState(parsed);
+    // Validate the parsed structure before proceeding
+    if (!isRecord(parsed)) {
+      return { ...defaultState, theme: resolveThemePreference(undefined) };
+    }
+    const normalized = normalizeLoadedState(parsed);
+    const theme = resolveThemePreference(isRecord(parsed) ? parsed.theme : undefined);
+    syncThemeInLocalSnapshot(theme);
+    // Final validation of the normalized state
+    const finalState = {
+      ...normalized,
+      theme,
+    };
+    return finalState;
   } catch {
     if (typeof raw === "string" && raw.length > 0) {
       saveRecoveryBackup(raw);
     }
-    return defaultState;
+    return { ...defaultState, theme: resolveThemePreference(undefined) };
+  }
+}
+
+function syncThemeInLocalSnapshot(theme: ThemeMode): void {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return;
+    const parsed: unknown = JSON.parse(raw);
+    if (!isRecord(parsed)) return;
+    if (typeof parsed._version === "number" && parsed._version > STORAGE_VERSION) return;
+    if (parsed.theme === theme) return;
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...parsed, theme }));
+  } catch {
+    // Keep unreadable or future-version storage untouched.
+  }
+}
+
+/** htf-theme is the synchronous preference; AppState.theme remains its database/backup mirror. */
+export function resolveThemePreference(storedTheme: unknown): ThemeMode {
+  const bootTheme = readBootThemePreference();
+  if (bootTheme) return bootTheme;
+  const result = ThemeModeSchema.safeParse(storedTheme);
+  return result.success ? result.data : "system";
+}
+
+function readBootThemePreference(): ThemeMode | null {
+  try {
+    if (typeof localStorage === "undefined") return null;
+    const result = ThemeModeSchema.safeParse(localStorage.getItem(THEME_STORAGE_KEY));
+    return result.success ? result.data : null;
+  } catch {
+    return null;
   }
 }
 

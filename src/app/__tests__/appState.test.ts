@@ -6,6 +6,7 @@ import {
   normalizeLoadedState,
   STORAGE_KEY,
   STORAGE_VERSION,
+  THEME_STORAGE_KEY,
 } from "../appState";
 import { EXERCISES } from "../../data/training";
 
@@ -131,6 +132,39 @@ describe("appState loadState & normalizeLoadedState", () => {
     vi.stubGlobal("localStorage", storage);
 
     expect(loadState()).toEqual(defaultState);
+  });
+
+  it("uses the synchronous theme preference over a stale app-state mirror", () => {
+    const storage = createMemoryStorage({
+      [STORAGE_KEY]: JSON.stringify({ ...defaultState, theme: "light" }),
+      [THEME_STORAGE_KEY]: "dark",
+    });
+    vi.stubGlobal("localStorage", storage);
+
+    expect(loadState().theme).toBe("dark");
+    expect(JSON.parse(storage.getItem(STORAGE_KEY) || "{}").theme).toBe("dark");
+  });
+
+  it("uses the boot mirror for database-only startup and missing legacy theme fields", () => {
+    const storage = createMemoryStorage({ [THEME_STORAGE_KEY]: "dark" });
+    vi.stubGlobal("localStorage", storage);
+    expect(loadState().theme).toBe("dark");
+
+    storage.setItem(STORAGE_KEY, JSON.stringify({ ...defaultState, theme: undefined }));
+    expect(loadState().theme).toBe("dark");
+  });
+
+  it("keeps System as an explicit preference and safely ignores invalid boot values", () => {
+    const storage = createMemoryStorage({
+      [STORAGE_KEY]: JSON.stringify({ ...defaultState, theme: "system" }),
+      [THEME_STORAGE_KEY]: "not-a-theme",
+    });
+    vi.stubGlobal("localStorage", storage);
+
+    expect(loadState().theme).toBe("system");
+
+    storage.setItem(STORAGE_KEY, JSON.stringify({ ...defaultState, theme: 123 }));
+    expect(loadState().theme).toBe("system");
   });
 
   it("loads valid v2 state cleanly via AppStateSchema", () => {

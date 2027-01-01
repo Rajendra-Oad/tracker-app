@@ -20,7 +20,7 @@ export function ProgressCharts({
 }: {
   log: LogEntry[];
   startedAt?: number | null;
-  onStartWorkout: () => void;
+  onStartWorkout: (source?: HTMLElement) => void;
 }) {
   const [showFocusInfo, setShowFocusInfo] = useState(false);
   const [chartMetric, setChartMetric] = useState<"sessions" | "reps">("sessions");
@@ -154,8 +154,9 @@ export function ProgressCharts({
             <p>Complete your first workout to see your progress.</p>
             <Button
               type="button"
+              data-origin-id="progress-start-workout"
               className="h-10 px-5 rounded-xl font-medium"
-              onClick={onStartWorkout}
+              onClick={(event) => onStartWorkout(event.currentTarget)}
             >
               Start workout →
             </Button>
@@ -324,9 +325,9 @@ export function ProgressView({
   plannedWeekLogs: LogEntry[];
   sessionTarget: number;
   historyEntries: LogEntry[];
-  onOpenProfile: () => void;
-  onStartWorkout: () => void;
-  onSelectHistoryEntry: (entry: LogEntry) => void;
+  onOpenProfile: (source: HTMLElement) => void;
+  onStartWorkout: (source?: HTMLElement) => void;
+  onSelectHistoryEntry: (entry: LogEntry, source?: HTMLElement) => void;
   onAddBodyWeight: (entry: BodyWeightEntry) => void;
   onDeleteBodyWeight: (id: string) => void;
   onAddMeasurement?: (entry: BodyMeasurementEntry) => void;
@@ -399,7 +400,7 @@ export function ProgressView({
               type="button"
               className="exercise-row training-history-row training-history-btn"
               key={entry.id || `${entry.d}-${index}`}
-              onClick={() => onSelectHistoryEntry(entry)}
+              onClick={(event) => onSelectHistoryEntry(entry, event.currentTarget)}
             >
               <div>
                 <b>

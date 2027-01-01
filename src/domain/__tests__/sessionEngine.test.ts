@@ -28,6 +28,52 @@ function createTestState(overrides: Partial<AppState> = {}): AppState {
 }
 
 describe("sessionEngine", () => {
+  it("keeps a logged Chest set with Chest when Back restores an older Train page", () => {
+    const active = createTestState({
+      mobileView: "exercise-list",
+      mobileBodyPartName: "Chest",
+      sets: { "chair-dips-0": 6 },
+      start: 1700000000000,
+    });
+    const home = appReducer(active, {
+      type: "HISTORY_NAVIGATE",
+      tab: "today",
+      mobileView: "home",
+      screenState: { mobileBodyPartName: null, mobileSessionIndex: 1, activeSession: 1 },
+    });
+    const resumed = appReducer(home, { type: "RESUME_WORKOUT" });
+    expect(resumed).toMatchObject({
+      mobileBodyPartName: "Chest",
+      mobileView: "exercise-list",
+      sets: active.sets,
+    });
+    const finished = finishSession(resumed, { completedAt: 1700000010000, id: "chest" });
+    expect(finished.state.log.at(-1)).toMatchObject({
+      kind: "body-part",
+      bodyPart: "Chest",
+      session: null,
+      exerciseSets: { "chair-dips": [6] },
+    });
+    expect(finished.state.done).toBe(active.done);
+  });
+
+  it("preserves the active planned session but lets Back leave an unstarted card", () => {
+    const back = {
+      type: "HISTORY_NAVIGATE",
+      tab: "today",
+      mobileView: "home",
+      screenState: { mobileBodyPartName: null, activeSession: 0, mobileSessionIndex: 0 },
+    } as const;
+    const planned = createTestState({
+      activeSession: 2,
+      mobileSessionIndex: 2,
+      sets: { "push-ups-0": 10 },
+    });
+    expect(appReducer(planned, back)).toMatchObject({ activeSession: 2, mobileSessionIndex: 2 });
+    const draft = createTestState({ mobileBodyPartName: "Chest", mobileView: "exercise-list" });
+    expect(appReducer(draft, back).mobileBodyPartName).toBeNull();
+  });
+
   it("logs sets, starts timer on first set, and caps inter-set gaps at 10 minutes", () => {
     const t0 = 1_700_000_000_000;
     const state = createTestState();

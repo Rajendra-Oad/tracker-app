@@ -50,10 +50,10 @@ export function TrainDashboard({
   weekNumber: number;
   activeSession: number;
   planCount: number;
-  onOpenProfile: () => void;
-  onOpenSession: (sessionIndex: number) => void;
-  onResumeWorkout: () => void;
-  onOpenBodyPart: (part: BodyPartDefinition) => void;
+  onOpenProfile: (source: HTMLElement) => void;
+  onOpenSession: (sessionIndex: number, source?: HTMLElement) => void;
+  onResumeWorkout: (source?: HTMLElement) => void;
+  onOpenBodyPart: (part: BodyPartDefinition, source?: HTMLElement) => void;
   onManagePlan: () => void;
   onPersonalize?: () => void;
   onSetReadiness?: (date: string, status: "fresh" | "moderate" | "sore") => void;
@@ -142,7 +142,8 @@ export function TrainDashboard({
                 variant="outline"
                 className="h-11 px-3 rounded-xl text-xs font-medium"
                 data-origin="today"
-                onClick={() => onOpenSession(scheduledToday)}
+                data-origin-id={`train-session-today-${scheduledToday}`}
+                onClick={(event) => onOpenSession(scheduledToday, event.currentTarget)}
               >
                 Session {scheduledToday + 1} today
               </Button>
@@ -195,8 +196,9 @@ export function TrainDashboard({
               </div>
               <Button
                 type="button"
+                data-origin-id="train-resume"
                 className="h-10 shrink-0 px-5 rounded-xl font-medium"
-                onClick={onResumeWorkout}
+                onClick={(event) => onResumeWorkout(event.currentTarget)}
               >
                 Resume
               </Button>
@@ -364,12 +366,13 @@ export function TrainDashboard({
             ) : hasActiveWorkout ? (
               <button
                 type="button"
-                data-origin="session"
+                data-origin={`session-${scheduledSession}`}
+                data-origin-id={`train-session-${scheduledSession}`}
                 className="mobile-session-preview scheduled"
-                onClick={() =>
+                onClick={(event) =>
                   !state.mobileBodyPartName && activeSession === scheduledSession
-                    ? onResumeWorkout()
-                    : onOpenSession(scheduledSession)
+                    ? onResumeWorkout(event.currentTarget)
+                    : onOpenSession(scheduledSession, event.currentTarget)
                 }
               >
                 <span>
@@ -386,9 +389,10 @@ export function TrainDashboard({
             ) : (
               <button
                 type="button"
-                data-origin="session"
+                data-origin={`session-${scheduledSession}`}
+                data-origin-id={`train-session-${scheduledSession}`}
                 className="mobile-session-preview"
-                onClick={() => onOpenSession(scheduledSession)}
+                onClick={(event) => onOpenSession(scheduledSession, event.currentTarget)}
               >
                 <span>
                   Session {scheduledSession + 1} ·{" "}
@@ -474,10 +478,11 @@ export function TrainDashboard({
                   <button
                     type="button"
                     data-origin={part.name}
+                    data-origin-id={`train-bodypart-${part.name}`}
                     className="mobile-body-part"
                     data-tone={part.name.toLowerCase()}
                     key={part.name}
-                    onClick={() => onOpenBodyPart(part)}
+                    onClick={(event) => onOpenBodyPart(part, event.currentTarget)}
                   >
                     <span>
                       <strong>{part.name}</strong>

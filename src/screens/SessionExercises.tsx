@@ -13,6 +13,8 @@ export function SessionExercises({
   exercises,
   sets,
   warmup,
+  warmupOpen,
+  onWarmupOpenChange,
   onChangeWarmup,
   onBack,
   onOpenExercise,
@@ -23,13 +25,14 @@ export function SessionExercises({
   exercises: ResolvedExercise[];
   sets: Record<string, number>;
   warmup: WarmupSession;
+  warmupOpen: boolean;
+  onWarmupOpenChange: (open: boolean) => void;
   onChangeWarmup: (updater: WarmupSession | ((prev: WarmupSession) => WarmupSession)) => void;
-  onBack: () => void;
-  onOpenExercise: (exerciseId: string) => void;
+  onBack: (source?: HTMLElement) => void;
+  onOpenExercise: (exerciseId: string, source?: HTMLElement) => void;
   onFinish: () => void;
 }) {
   const tone = BODY_PARTS.find((part) => part.name === title)?.name.toLowerCase();
-  const [warmupOpen, setWarmupOpen] = useState(false);
   const [warmupRunning, setWarmupRunning] = useState(false);
   const warmupDone = warmup?.done || {};
   const warmupSeconds = typeof warmup?.seconds === "number" ? warmup.seconds : 150;
@@ -77,7 +80,7 @@ export function SessionExercises({
           variant="outline"
           className="h-11 w-11 rounded-xl"
           aria-label="Back to Train"
-          onClick={onBack}
+          onClick={(event) => onBack(event.currentTarget)}
         >
           <Icon name="left" size={18} />
         </Button>
@@ -95,7 +98,7 @@ export function SessionExercises({
             type="button"
             className="mobile-warmup-toggle"
             aria-expanded={warmupOpen}
-            onClick={() => setWarmupOpen((value) => !value)}
+            onClick={() => onWarmupOpenChange(!warmupOpen)}
           >
             <div>
               <strong>Warm-up</strong>
@@ -127,7 +130,7 @@ export function SessionExercises({
                 } else {
                   setWarmupRunning(false);
                   onChangeWarmup((current) => ({ ...current, skipped: true }));
-                  setWarmupOpen(false);
+                  onWarmupOpenChange(false);
                 }
               }}
             >
@@ -172,8 +175,9 @@ export function SessionExercises({
                 type="button"
                 className={`mobile-exercise-item ${doneCount === totalSets ? "completed" : ""}`}
                 data-origin={exercise.id}
+                data-origin-id={`session-exercise-${exercise.id}`}
                 key={exercise.id}
-                onClick={() => onOpenExercise(exercise.id)}
+                onClick={(event) => onOpenExercise(exercise.id, event.currentTarget)}
               >
                 <span>
                   <strong>
@@ -204,7 +208,8 @@ export function SessionExercises({
               <Button
                 type="button"
                 className="w-full h-12 rounded-xl font-semibold"
-                onClick={() => onOpenExercise(exercises[0].id)}
+                data-origin-id="session-start"
+                onClick={(event) => onOpenExercise(exercises[0].id, event.currentTarget)}
               >
                 Start workout →
               </Button>
@@ -231,7 +236,8 @@ export function SessionExercises({
             <Button
               type="button"
               className="w-full h-12 rounded-xl font-semibold"
-              onClick={() => onOpenExercise(nextExercise.id)}
+              data-origin-id="session-continue"
+              onClick={(event) => onOpenExercise(nextExercise.id, event.currentTarget)}
             >
               Continue: {nextExercise.name} →
             </Button>
